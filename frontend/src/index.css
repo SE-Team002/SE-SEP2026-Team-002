@@ -1,0 +1,218 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  body {
+    min-height: 100vh;
+    background: #ffffff;
+    color: #000000;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    background: #ffffff;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+@layer components {
+  /* ── Pill Buttons ── */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus:outline-none disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+
+  .btn-primary {
+    @apply btn font-bold;
+    background: #000000;
+    color: #ffffff;
+    border: 1px solid #000000;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  }
+  .btn-primary:hover {
+    background: #27272a;
+    border-color: #27272a;
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  }
+
+  .btn-saffron {
+    @apply btn font-bold;
+    background: #000000;
+    color: #ffffff;
+    border: 1px solid #000000;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  }
+  .btn-saffron:hover {
+    background: #27272a;
+    border-color: #27272a;
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  }
+
+  .btn-secondary {
+    @apply btn;
+    background: #ffffff;
+    color: #000000;
+    border: 1px solid #d4d4d8;
+  }
+  .btn-secondary:hover {
+    background: #f4f4f5;
+    border-color: #a1a1aa;
+    color: #000000;
+    transform: translateY(-1px);
+  }
+
+  .btn-danger {
+    @apply btn;
+    background: #ffffff;
+    color: #000000;
+    border: 1px solid #71717a;
+  }
+  .btn-danger:hover {
+    background: #000000;
+    color: #ffffff;
+    border-color: #000000;
+    transform: translateY(-1px);
+  }
+
+  .btn-ghost {
+    @apply btn text-zinc-700;
+    background: transparent;
+  }
+  .btn-ghost:hover {
+    background: #f4f4f5;
+    color: #000000;
+  }
+
+  /* ── Clean Monochrome Cards ── */
+  .card {
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 1.25rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+
+  .stat-card {
+    @apply card p-5 flex flex-col gap-1;
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 1.25rem;
+  }
+
+  /* ── Inputs ── */
+  .input {
+    @apply w-full rounded-2xl px-4 py-2.5 text-sm text-black placeholder-zinc-400 focus:outline-none disabled:opacity-40;
+    background: #ffffff;
+    border: 1px solid #d4d4d8;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .input:focus {
+    border-color: #000000;
+    box-shadow: 0 0 0 1px #000000;
+  }
+  .input option {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  /* ── Labels ── */
+  .label {
+    @apply block text-xs font-bold mb-1.5 uppercase tracking-wider text-zinc-700;
+  }
+
+  /* ── Monochrome Badges (Pills) ── */
+  .badge {
+    @apply inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold;
+    background: #f4f4f5;
+    border: 1px solid #e4e4e7;
+    color: #18181b;
+  }
+
+  .badge-saffron {
+    @apply inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold;
+    background: #000000;
+    border: 1px solid #000000;
+    color: #ffffff;
+  }
+
+  .badge-crimson {
+    @apply inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold;
+    background: #f4f4f5;
+    border: 1px solid #d4d4d8;
+    color: #27272a;
+  }
+
+  .badge-chrome {
+    @apply inline-flex items-center rounded-full px-3 py-0.5 text-xs font-semibold;
+    background: #f4f4f5;
+    border: 1px solid #e4e4e7;
+    color: #3f3f46;
+  }
+}
+
+/* ── Monochrome Sidebar ── */
+.glass-sidebar {
+  background: #ffffff;
+  border-right: 1px solid #e4e4e7;
+}
+
+/* ── Nav Active (Black Accent) ── */
+.nav-active {
+  background: #000000;
+  color: #ffffff !important;
+  font-weight: 700;
+  border-radius: 1rem;
+}
+.nav-active svg {
+  color: #ffffff !important;
+}
+
+/* ── Custom Scrollbar ── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track { background: #fafafa; }
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+
+/* ── Animations ── */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+.float-anim { animation: float 6s ease-in-out infinite; }
+
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  border-color: #a1a1aa;
+}
+
+textarea.input { resize: none; }
