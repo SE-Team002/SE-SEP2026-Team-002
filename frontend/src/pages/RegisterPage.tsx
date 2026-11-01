@@ -30,28 +30,26 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-black flex items-center justify-center px-4 py-8 relative">
-      <div className="w-full max-w-md relative">
-        <div className="flex flex-col items-center mb-8">
-          <div className="float-anim flex items-center justify-center w-16 h-16 rounded-3xl bg-black text-white font-bold mb-4 shadow-md">
-            <GraduationCap size={32} />
+    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative bg-transparent text-black dark:text-white">
+      <div className="w-full max-w-sm">
+        <div className="flex flex-col items-center mb-6">
+          <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold mb-3 shadow-[0_4px_20px_rgba(5,150,105,0.4)]">
+            <GraduationCap size={24} />
           </div>
-          <h1 className="text-3xl font-extrabold text-black tracking-tight">Join MentorLink</h1>
-          <p className="text-zinc-600 mt-1 text-sm font-medium">
-            IITM BS Mentoring & Career Support Platform
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">Join MentorLink</h1>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">IIT Madras BS Mentoring</p>
         </div>
 
-        <div className="card p-8 bg-white border border-zinc-200 shadow-sm rounded-3xl">
-          <h2 className="text-xl font-bold text-black mb-6">Create Account</h2>
+        <div className="card p-6">
+          <h2 className="text-lg font-bold text-black dark:text-white mb-4">Create Account</h2>
 
           {error && (
-            <div className="mb-5 rounded-2xl p-3.5 text-xs font-medium bg-zinc-100 border border-zinc-300 text-black">
+            <div className="mb-4 rounded-lg p-2.5 text-xs font-bold bg-yellow-400 text-black">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="label">Full Name</label>
               <input
@@ -67,7 +65,7 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="label">Institutional Email</label>
+              <label className="label">Email</label>
               <input
                 id="email"
                 name="email"
@@ -76,8 +74,22 @@ export default function RegisterPage() {
                 value={form.email}
                 onChange={handleChange}
                 className="input"
-                placeholder="you@ds.study.iitm.ac.in"
+                placeholder="user@study.iitm.ac.in"
               />
+            </div>
+
+            <div>
+              <label className="label">Role</label>
+              <select
+                id="role"
+                name="role"
+                value={form.role}
+                onChange={handleChange}
+                className="input"
+              >
+                <option value="student" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Student (Mentee)</option>
+                <option value="mentor" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Mentor (Alumni)</option>
+              </select>
             </div>
 
             <div>
@@ -88,45 +100,33 @@ export default function RegisterPage() {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={8}
                   value={form.password}
                   onChange={handleChange}
-                  className="input pr-10"
-                  placeholder="Min. 8 characters"
+                  className="input pr-9"
+                  placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-black transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label className="label">Registering As</label>
-              <select id="role" name="role" value={form.role} onChange={handleChange} className="input">
-                <option value="student">Student (IITM BS Degree)</option>
-                <option value="mentor">Alumni Mentor</option>
-              </select>
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full py-3 text-base mt-2"
+              className="btn-primary w-full py-2.5 text-xs font-bold mt-2"
             >
-              {loading ? 'Creating account…' : 'Create Account'}
+              {loading ? 'Creating...' : 'Register'}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-zinc-500">
-            Already registered?{' '}
-            <Link
-              to="/login"
-              className="font-semibold text-black underline hover:text-zinc-700 transition-colors"
-            >
+          <p className="mt-5 text-center text-xs text-black/50 dark:text-white/50">
+            Already have an account?{' '}
+            <Link to="/login" className="font-bold text-emerald-400 hover:underline">
               Sign In
             </Link>
           </p>

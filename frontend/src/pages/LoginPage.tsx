@@ -20,7 +20,7 @@ export default function LoginPage() {
       await login(email, password);
       navigate('/');
     } catch {
-      setError('Credentials not found or backend offline. Use the 1-click demo buttons below.');
+      setError('Credentials not found. Use 1-click demo portals below.');
     } finally {
       setLoading(false);
     }
@@ -32,41 +32,38 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-black flex items-center justify-center px-4 py-8 relative">
-      <div className="w-full max-w-md relative">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="float-anim flex items-center justify-center w-16 h-16 rounded-3xl bg-black text-white font-bold mb-4 shadow-md">
-            <GraduationCap size={32} />
+    <div className="min-h-screen flex items-center justify-center px-4 py-8 relative bg-transparent text-black dark:text-white">
+      <div className="w-full max-w-sm">
+        {/* Brand */}
+        <div className="flex flex-col items-center mb-6">
+          <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold mb-3 shadow-[0_4px_20px_rgba(5,150,105,0.4)]">
+            <GraduationCap size={24} />
           </div>
-          <h1 className="text-3xl font-extrabold text-black tracking-tight">MentorLink</h1>
-          <p className="text-zinc-600 mt-1 text-sm font-medium">
-            IITM BS Mentoring & Career Support Platform
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">MentorLink</h1>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">IIT Madras BS Mentoring</p>
         </div>
 
-        {/* Card */}
-        <div className="card p-8 bg-white border border-zinc-200 shadow-sm rounded-3xl">
-          <h2 className="text-xl font-bold text-black mb-6">Sign In</h2>
+        {/* Glass Card */}
+        <div className="card p-6">
+          <h2 className="text-lg font-bold text-black dark:text-white mb-4">Sign In</h2>
 
           {error && (
-            <div className="mb-5 rounded-2xl p-3.5 text-xs font-medium bg-zinc-100 border border-zinc-300 text-black">
+            <div className="mb-4 rounded-lg p-2.5 text-xs font-bold bg-yellow-400 text-black">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
-              <label className="label">Institutional Email</label>
+              <label className="label">Email</label>
               <input
                 id="email"
                 type="email"
-                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="input"
-                placeholder="you@ds.study.iitm.ac.in"
+                placeholder="user@study.iitm.ac.in"
               />
             </div>
 
@@ -76,19 +73,18 @@ export default function LoginPage() {
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="input pr-10"
+                  className="input pr-9"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-black transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
               </div>
             </div>
@@ -96,58 +92,50 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full py-3 text-base mt-2"
+              className="btn-primary w-full py-2.5 text-xs font-bold mt-2"
             >
-              {loading ? 'Signing in…' : 'Sign In'}
+              {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
           {/* 1-Click Role Switcher */}
-          <div className="mt-7 pt-6 border-t border-zinc-200">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 mb-4 text-center">
+          <div className="mt-6 pt-5 border-t border-black/10 dark:border-white/10">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40 mb-3 text-center">
               1-Click Demo Portals
             </p>
-            <div className="grid grid-cols-3 gap-2.5">
-              {[
-                {
-                  role: 'student' as const,
-                  label: 'Student',
-                  sub: 'Primary User',
-                  icon: GraduationCap,
-                },
-                {
-                  role: 'mentor' as const,
-                  label: 'Mentor',
-                  sub: 'Alumni Guide',
-                  icon: Briefcase,
-                },
-                {
-                  role: 'admin' as const,
-                  label: 'Admin (Tertiary)',
-                  sub: 'Oversight/Reports',
-                  icon: ShieldCheck,
-                },
-              ].map(({ role, label, sub, icon: Icon }) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => handleDemo(role)}
-                  className="flex flex-col items-center gap-1.5 py-3 px-2 rounded-2xl bg-zinc-50 border border-zinc-200 hover:bg-zinc-100 transition-all duration-200"
-                >
-                  <Icon size={18} className="text-black" />
-                  <span className="text-xs font-bold text-black">{label}</span>
-                  <span className="text-[10px] text-zinc-500">{sub}</span>
-                </button>
-              ))}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleDemo('student')}
+                className="flex flex-col items-center gap-1 p-2 rounded-xl border border-black/10 dark:border-white/10 hover:border-emerald-500 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition"
+              >
+                <GraduationCap size={16} className="text-emerald-400" />
+                <span className="text-xs font-bold text-black dark:text-white">Student</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDemo('mentor')}
+                className="flex flex-col items-center gap-1 p-2 rounded-xl border border-black/10 dark:border-white/10 hover:border-yellow-400 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition"
+              >
+                <Briefcase size={16} className="text-yellow-400" />
+                <span className="text-xs font-bold text-black dark:text-white">Mentor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDemo('admin')}
+                className="flex flex-col items-center gap-1 p-2 rounded-xl border border-black/10 dark:border-white/10 hover:border-black/30 dark:hover:border-white/30 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition"
+              >
+                <ShieldCheck size={16} className="text-black dark:text-white" />
+                <span className="text-xs font-bold text-black dark:text-white">Admin</span>
+              </button>
             </div>
           </div>
 
-          <p className="mt-6 text-center text-sm text-zinc-500">
-            New to MentorLink?{' '}
-            <Link
-              to="/register"
-              className="font-semibold text-black underline hover:text-zinc-700 transition-colors"
-            >
+          <p className="mt-5 text-center text-xs text-black/50 dark:text-white/50">
+            New here?{' '}
+            <Link to="/register" className="font-bold text-emerald-400 hover:underline">
               Create account
             </Link>
           </p>
