@@ -1,11 +1,20 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Lock, Shield, CheckCircle2 } from 'lucide-react';
+import { Send, Shield } from 'lucide-react';
 
-const mockMessages = [
-  { id: '1', senderName: 'Aman Sagar', content: 'Hi Rahul! Looking forward to our mentoring roadmap. I want to build a portfolio project that stands out for ML roles.', sentAt: '10:05 AM', isOwn: false },
-  { id: '2', senderName: 'Me', content: "Great to connect, Aman! A recommendation system or real-time inference pipeline project is ideal. It proves you understand both modeling and serving.", sentAt: '10:08 AM', isOwn: true },
-  { id: '3', senderName: 'Aman Sagar', content: 'That sounds great. Should I start with PyTorch or TensorFlow?', sentAt: '10:10 AM', isOwn: false },
-  { id: '4', senderName: 'Me', content: "Either works well! PyTorch is standard across most top labs now. Let's discuss your architecture during our Friday sync.", sentAt: '10:13 AM', isOwn: true },
+interface ChatMessage {
+  id: string;
+  senderName: string;
+  content: string;
+  sentAt: string;
+  isOwn: boolean;
+}
+
+const mockMessages: ChatMessage[] = [
+  { id: '1', senderName: 'Me', content: 'Hi Ananya! Looking forward to our mentoring journey. What specific areas would you like to focus on first?', sentAt: '10:00 AM', isOwn: true },
+  { id: '2', senderName: 'Ananya Sharma', content: 'Hi Rahul! I want to start with building an end-to-end ML project to add to my portfolio.', sentAt: '10:05 AM', isOwn: false },
+  { id: '3', senderName: 'Me', content: "Great! I'd suggest a recommendation system project — it covers deep learning and real-time serving.", sentAt: '10:08 AM', isOwn: true },
+  { id: '4', senderName: 'Ananya Sharma', content: "That sounds perfect! Should I use PyTorch or TensorFlow?", sentAt: '10:10 AM', isOwn: false },
+  { id: '5', senderName: 'Me', content: "PyTorch is great for production. Let's review the architecture in our Friday sync!", sentAt: '10:13 AM', isOwn: true },
 ];
 
 export default function MentorMessages() {
@@ -34,49 +43,52 @@ export default function MentorMessages() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-white text-black">
-      {/* Header */}
-      <div className="px-6 py-4 flex items-center justify-between bg-white border-b border-zinc-200">
+    <div className="card p-0 flex flex-col h-[calc(100vh-120px)] overflow-hidden m-6 text-black dark:text-white">
+      {/* ══ Header ══ */}
+      <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-white text-base bg-black shadow-sm">
-            A
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-black text-sm bg-yellow-400 shadow-[0_2px_8px_rgba(234,179,8,0.3)]">
+            AS
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-extrabold text-black text-base">Aman Sagar</h2>
-              <span className="badge text-[10px] flex items-center gap-1 font-bold bg-zinc-100 text-zinc-900 border-zinc-300">
-                <CheckCircle2 size={10} className="text-black" /> Active Mentee
-              </span>
+              <h2 className="font-bold text-black dark:text-white text-sm">Ananya Sharma</h2>
+              <span className="badge-emerald text-[10px]">1:1 Mentee</span>
             </div>
-            <p className="text-xs text-zinc-500">IITM BS Data Science • Level 3</p>
+            <p className="text-xs text-black/50 dark:text-white/50">IITM BS • Data Science & Applications</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs text-zinc-500 font-medium">
-          <Shield size={12} className="text-black" /> Confidential
+        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+          <Shield size={13} />
+          <span>Confidential Chat</span>
         </div>
       </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-white">
+      {/* ══ Messages Feed ══ */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-transparent">
+        <div className="flex justify-center">
+          <span className="badge-black text-[10px]">Today</span>
+        </div>
+
         {messages.map((msg) => (
-          <div key={msg.id} className={`flex gap-3 ${msg.isOwn ? 'flex-row-reverse' : ''}`}>
+          <div key={msg.id} className={`flex gap-2.5 ${msg.isOwn ? 'flex-row-reverse' : ''}`}>
             {!msg.isOwn && (
-              <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-white text-xs shrink-0 mt-0.5 bg-black">
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-yellow-400 shadow-xs">
                 {msg.senderName.charAt(0)}
               </div>
             )}
-            <div className={`max-w-[75%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
+            <div className={`max-w-[70%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
               <div
-                className={`px-4 py-2.5 text-sm ${
+                className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl ${
                   msg.isOwn
-                    ? 'bg-black text-white rounded-2xl rounded-br-sm shadow-sm'
-                    : 'bg-zinc-100 text-black border border-zinc-200 rounded-2xl rounded-bl-sm'
+                    ? 'bg-emerald-600 text-white font-medium shadow-[0_2px_12px_rgba(5,150,105,0.35)]'
+                    : 'bg-black/5 dark:bg-white/10 text-black dark:text-white border border-black/10 dark:border-white/10 font-medium backdrop-blur-md'
                 }`}
               >
                 {msg.content}
               </div>
-              <p className={`text-[11px] text-zinc-400 mt-1 ${msg.isOwn ? 'text-right' : ''}`}>
+              <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
                 {msg.sentAt}
               </p>
             </div>
@@ -85,23 +97,23 @@ export default function MentorMessages() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input */}
-      <div className="px-6 py-4 bg-white border-t border-zinc-200">
-        <form onSubmit={sendMessage} className="flex gap-3">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Type guidance advice for your mentee…"
-            className="input flex-1"
-          />
-          <button type="submit" disabled={!input.trim()} className="btn-primary px-5">
-            <Send size={16} />
-          </button>
-        </form>
-        <p className="text-[11px] text-zinc-400 mt-2 text-center flex items-center justify-center gap-1">
-          <Lock size={10} /> Private & Confidential
-        </p>
-      </div>
+      {/* ══ Input Bar ══ */}
+      <form onSubmit={sendMessage} className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2">
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Message mentee privately (Confidential channel)..."
+          className="input flex-1 text-xs"
+        />
+        <button
+          type="submit"
+          className="btn-primary py-2 px-4 flex items-center gap-1.5 text-xs font-bold shadow-xs cursor-pointer"
+        >
+          <Send size={13} />
+          <span>Send</span>
+        </button>
+      </form>
     </div>
   );
 }
