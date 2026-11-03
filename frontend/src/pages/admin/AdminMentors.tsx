@@ -58,95 +58,78 @@ const initialMentors: MentorRecord[] = [
     isAvailable: true,
     activeMentees: 1,
     maxMentees: 1,
-    skills: ['Product Strategy', 'Agile', 'User Research', 'Analytics'],
-    bio: 'Transitioned from SWE to PM using BS degree learnings. Passionate about helping students break into tech PM.',
+    skills: ['Product Strategy', 'User Research', 'Analytics', 'A/B Testing'],
+    bio: 'Product manager at Swiggy, guiding students on PM case studies and consumer tech product sense.',
   },
   {
     id: '3',
-    name: 'Arjun Mehta',
-    email: 'arjun.mehta@alumni.iitm.ac.in',
-    role: 'Data Scientist',
-    company: 'PhonePe',
-    industry: 'Fintech',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2022,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: false,
-    activeMentees: 1,
-    maxMentees: 1,
-    skills: ['Statistics', 'SQL', 'A/B Testing', 'Python'],
-    bio: 'Fintech data science specialist. Guides students on experimental testing and business analytics.',
-  },
-  {
-    id: '4',
     name: 'Sneha Kulkarni',
-    email: 'sneha.k@alumni.iitm.ac.in',
+    email: 'sneha.k@microsoft.com',
     role: 'SWE II',
     company: 'Microsoft',
     industry: 'Technology',
     category: 'btech_alumni',
-    degreeTrack: 'B.Tech Computer Science (IIT Madras)',
+    degreeTrack: 'B.Tech Computer Science & Engineering',
     graduationYear: 2020,
     source: 'iitm_alumni_association',
     isVerified: true,
     isAvailable: true,
     activeMentees: 1,
-    maxMentees: 2,
+    maxMentees: 1,
     skills: ['DSA', 'System Design', 'C++', 'Distributed Systems'],
-    bio: 'IIT Madras B.Tech alumna. Mentors students on DSA problem solving and distributed architectures.',
+    bio: 'IIT Madras B.Tech alum. Mentors students on algorithmic problem solving and low-level systems engineering.',
   },
   {
-    id: '5',
+    id: '4',
     name: 'Dr. Anand Rajan',
     email: 'anand.rajan@adobe.com',
     role: 'Staff Research Scientist',
     company: 'Adobe Research',
-    industry: 'Technology',
+    industry: 'Research',
     category: 'ms_alumni',
-    degreeTrack: 'MS by Research (IIT Madras)',
+    degreeTrack: 'MS by Research (CSE, IIT Madras)',
     graduationYear: 2018,
     source: 'iitm_alumni_association',
     isVerified: true,
-    isAvailable: true,
+    isAvailable: false,
     activeMentees: 1,
-    maxMentees: 2,
-    skills: ['Computer Vision', 'Deep Learning', 'PyTorch', 'Research Publications'],
-    bio: 'IITM MS alumnus focusing on generative visual computing. Guides students interested in R&D and research publications.',
+    maxMentees: 1,
+    skills: ['Computer Vision', 'Deep Learning', 'Research Publications', 'PyTorch'],
+    bio: 'MS by Research graduate from IIT Madras. Guides students on academic research pathways and publications.',
   },
   {
-    id: '6',
-    name: 'Vikram Seth',
-    email: 'vikram.seth@tcs.com',
-    role: 'VP & Technical Lead',
-    company: 'TCS Innovation Labs',
-    industry: 'Technology',
+    id: '5',
+    name: 'Vikram Patel',
+    email: 'vikram.patel@tcsfoundation.org',
+    role: 'Director of Technology',
+    company: 'TCS Foundation',
+    industry: 'Consulting',
     category: 'iic_csr_sponsor',
-    csrPartnerOrg: 'TCS Foundation & IIC CSR',
+    csrPartnerOrg: 'TCS Foundation CSR Initiative',
     source: 'csr_partner',
     isVerified: true,
     isAvailable: true,
-    activeMentees: 1,
-    maxMentees: 2,
-    skills: ['Cloud Architecture', 'Enterprise Solutions', 'DevOps'],
-    bio: 'Industry leader volunteering through corporate CSR partnership with IIC for the IITM BS Degree.',
+    activeMentees: 0,
+    maxMentees: 1,
+    skills: ['Enterprise Architecture', 'Cloud Solutions', 'IT Leadership'],
+    bio: 'Corporate mentor representing TCS Foundation scholarship program. Guides students on enterprise careers.',
   },
 ];
 
-const categoryFilters = [
-  { id: 'all', label: 'All Mentors' },
-  { id: 'bs_alumni', label: 'BS Degree Alumni (Majority)' },
-  { id: 'btech_alumni', label: 'IITM B.Tech Alumni' },
-  { id: 'ms_alumni', label: 'IITM MS / Research' },
-  { id: 'iic_csr_sponsor', label: 'IIC / CSR Sponsors' },
+const categoryFilters: { id: 'all' | MentorCategory; label: string }[] = [
+  { id: 'all', label: 'All Categories' },
+  { id: 'bs_alumni', label: 'BS Alumni (~75%)' },
+  { id: 'btech_alumni', label: 'IITM B.Tech (~15%)' },
+  { id: 'ms_alumni', label: 'MS / Research (~7%)' },
+  { id: 'iic_csr_sponsor', label: 'CSR Sponsors (~5%)' },
 ];
 
 export default function AdminMentors() {
   const [mentorsList, setMentorsList] = useState<MentorRecord[]>(initialMentors);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | MentorCategory>('all');
   const [search, setSearch] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+
   const [newMentor, setNewMentor] = useState({
     name: '',
     email: '',
@@ -167,18 +150,16 @@ export default function AdminMentors() {
 
   function handleAddMentor(e: React.FormEvent) {
     e.preventDefault();
-    if (!newMentor.name || !newMentor.email) return;
-
     const created: MentorRecord = {
       id: Date.now().toString(),
       name: newMentor.name,
       email: newMentor.email,
-      role: newMentor.role || 'Senior Professional',
-      company: newMentor.company || 'Tech Partner',
+      role: newMentor.role,
+      company: newMentor.company,
       industry: newMentor.industry,
       category: newMentor.category,
       degreeTrack: newMentor.category === 'iic_csr_sponsor' ? undefined : newMentor.degreeTrack,
-      graduationYear: newMentor.category === 'iic_csr_sponsor' ? undefined : Number(newMentor.graduationYear),
+      graduationYear: newMentor.category === 'iic_csr_sponsor' ? undefined : parseInt(newMentor.graduationYear, 10),
       csrPartnerOrg: newMentor.category === 'iic_csr_sponsor' ? newMentor.csrPartnerOrg : undefined,
       source: newMentor.category === 'iic_csr_sponsor' ? 'csr_partner' : 'bs_alumni_portal',
       isVerified: true,
@@ -186,9 +167,8 @@ export default function AdminMentors() {
       activeMentees: 0,
       maxMentees: 1,
       skills: newMentor.skills.split(',').map((s) => s.trim()).filter(Boolean),
-      bio: newMentor.bio || 'Voluntary mentor dedicated to guiding IITM BS degree students.',
+      bio: newMentor.bio,
     };
-
     setMentorsList([created, ...mentorsList]);
     setShowAddForm(false);
     setNewMentor({
@@ -228,55 +208,55 @@ export default function AdminMentors() {
   const csrCount = mentorsList.filter((m) => m.category === 'iic_csr_sponsor').length;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 bg-white text-black">
+    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-black">Mentor Directory</h1>
-          <p className="text-zinc-600 text-sm mt-0.5">
-            {mentorsList.length} registered mentors ({mentorsList.filter((m) => m.isAvailable).length} available for allotment)
+          <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Directory</h1>
+          <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+            {mentorsList.length} registered mentors ({mentorsList.filter((m) => m.isAvailable).length} available for 1:1 blind allotment)
           </p>
         </div>
 
         <button
           onClick={() => setShowAddForm(!showAddForm)}
-          className="btn-primary text-sm px-5 py-2.5 flex items-center gap-2 shrink-0 self-start sm:self-auto"
+          className="btn-primary text-xs px-5 py-2.5 flex items-center gap-2 shrink-0 self-start sm:self-auto shadow-xs cursor-pointer"
         >
           <Plus size={16} /> Onboard Mentor
         </button>
       </div>
 
-      {/* Pool Breakdown Stats */}
+      {/* Pool Breakdown Stats (Strict 4 Colors) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="card p-3.5 bg-white border border-zinc-200">
-          <div className="flex items-center gap-2 text-black text-xs font-bold">
+        <div className="card p-4 hover-lift">
+          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
             <GraduationCap size={16} /> BS Alumni Pool
           </div>
-          <p className="text-xl font-extrabold text-black mt-1">{bsAlumniCount}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">Primary Pool (~75% target)</p>
+          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{bsAlumniCount}</p>
+          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Primary Pool (~75% target)</p>
         </div>
 
-        <div className="card p-3.5 bg-white border border-zinc-200">
-          <div className="flex items-center gap-2 text-black text-xs font-bold">
-            <GraduationCap size={16} /> IITM B.Tech
+        <div className="card p-4 hover-lift">
+          <div className="flex items-center gap-2 text-yellow-500 dark:text-yellow-400 text-xs font-bold">
+            <GraduationCap size={16} className="text-yellow-500 dark:text-yellow-400" /> IITM B.Tech
           </div>
-          <p className="text-xl font-extrabold text-black mt-1">{btechCount}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">Core Systems / SWE</p>
+          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{btechCount}</p>
+          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Core Systems / SWE</p>
         </div>
 
-        <div className="card p-3.5 bg-white border border-zinc-200">
-          <div className="flex items-center gap-2 text-black text-xs font-bold">
-            <Award size={16} /> IITM MS / Research
+        <div className="card p-4 hover-lift">
+          <div className="flex items-center gap-2 text-yellow-500 dark:text-yellow-400 text-xs font-bold">
+            <Award size={16} className="text-yellow-500 dark:text-yellow-400" /> IITM MS / Research
           </div>
-          <p className="text-xl font-extrabold text-black mt-1">{msCount}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">R&D / Higher Studies</p>
+          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{msCount}</p>
+          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">R&D / Higher Studies</p>
         </div>
 
-        <div className="card p-3.5 bg-white border border-zinc-200">
-          <div className="flex items-center gap-2 text-black text-xs font-bold">
+        <div className="card p-4 hover-lift">
+          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
             <Building2 size={16} /> IIC / CSR Sponsors
           </div>
-          <p className="text-xl font-extrabold text-black mt-1">{csrCount}</p>
-          <p className="text-[11px] text-zinc-500 mt-0.5 font-medium">Corporate CSR Partners</p>
+          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{csrCount}</p>
+          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Corporate CSR Partners</p>
         </div>
       </div>
 
@@ -284,10 +264,10 @@ export default function AdminMentors() {
       {showAddForm && (
         <form
           onSubmit={handleAddMentor}
-          className="card p-6 bg-zinc-50 border border-zinc-300"
+          className="card p-6 animate-in fade-in"
         >
-          <h2 className="font-bold text-black text-base mb-1">Onboard & Register Mentor</h2>
-          <p className="text-xs text-zinc-600 mb-4">
+          <h2 className="font-bold text-black dark:text-white text-base mb-1">Onboard & Register Mentor</h2>
+          <p className="text-xs text-black/50 dark:text-white/50 mb-4">
             Select the appropriate alumni category or corporate CSR sponsor relationship.
           </p>
 
@@ -358,7 +338,7 @@ export default function AdminMentors() {
                     type="number"
                     value={newMentor.graduationYear}
                     onChange={handleChange}
-                    className="input"
+                    className="input font-mono"
                     placeholder="2022"
                   />
                 </div>
@@ -411,7 +391,7 @@ export default function AdminMentors() {
           </div>
 
           <div className="flex gap-3">
-            <button type="submit" className="btn-primary text-xs py-2 px-4">
+            <button type="submit" className="btn-primary text-xs py-2 px-5 shadow-xs">
               Register & Auto-Verify Mentor
             </button>
             <button
@@ -426,18 +406,18 @@ export default function AdminMentors() {
       )}
 
       {/* Category Tabs */}
-      <div className="card p-3 overflow-x-auto bg-white border border-zinc-200">
+      <div className="card p-3 overflow-x-auto">
         <div className="flex items-center gap-2 min-w-max">
-          <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider pl-2 pr-1">Category:</span>
+          <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider pl-2 pr-1">Category:</span>
           {categoryFilters.map((cat) => (
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
               className={cn(
-                'rounded-full px-4 py-1.5 text-xs font-semibold transition flex items-center gap-1.5',
+                'rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer',
                 selectedCategory === cat.id
-                  ? 'bg-black text-white font-bold shadow-sm'
-                  : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
+                  ? 'bg-emerald-600 text-white font-bold border border-white/20 shadow-xs'
+                  : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/70 dark:text-white/70 hover:border-black/20 dark:hover:border-white/20 hover:bg-black/10 dark:hover:bg-white/10 hover:text-black dark:hover:text-white'
               )}
             >
               <span>{cat.label}</span>
@@ -447,123 +427,121 @@ export default function AdminMentors() {
       </div>
 
       {/* Search Bar */}
-      <div className="card p-4 bg-white border border-zinc-200">
+      <div className="card p-4">
         <div className="relative">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search mentors by name, role, company, or technical skill…"
-            className="input pl-10 text-xs sm:text-sm"
+            className="input pl-10 text-xs"
           />
         </div>
       </div>
 
       {/* Mentor Cards */}
       <div className="space-y-4">
-        {filtered.map((mentor) => {
-          return (
-            <div key={mentor.id} className="card p-5 hover-lift bg-white border border-zinc-200">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-white text-lg shrink-0 bg-black shadow-sm">
-                  {mentor.name.charAt(0)}
-                </div>
+        {filtered.map((mentor) => (
+          <div key={mentor.id} className="card p-5 hover-lift">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-black text-lg shrink-0 bg-yellow-400 shadow-xs">
+                {mentor.name.charAt(0)}
+              </div>
 
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-extrabold text-black text-base">{mentor.name}</h3>
-                        {mentor.isVerified && (
-                          <span className="badge bg-zinc-100 border border-zinc-300 text-black text-[10px] flex items-center gap-1 font-bold">
-                            <Shield size={10} className="text-black" /> Verified
-                          </span>
-                        )}
-
-                        {/* Category Badge */}
-                        {mentor.category === 'bs_alumni' && (
-                          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-                            <GraduationCap size={11} className="text-black" /> BS Degree Alum ({mentor.graduationYear})
-                          </span>
-                        )}
-                        {mentor.category === 'btech_alumni' && (
-                          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-                            <GraduationCap size={11} className="text-black" /> IITM B.Tech Alum ({mentor.graduationYear})
-                          </span>
-                        )}
-                        {mentor.category === 'ms_alumni' && (
-                          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-                            <Award size={11} className="text-black" /> IITM MS Research ({mentor.graduationYear})
-                          </span>
-                        )}
-                        {mentor.category === 'iic_csr_sponsor' && (
-                          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-                            <Building2 size={11} className="text-black" /> IIC CSR Sponsor Partner
-                          </span>
-                        )}
-
-                        <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold bg-zinc-100 border border-zinc-300 text-black">
-                          {mentor.isAvailable ? 'Capacity Open' : 'Capacity Full (1/1)'}
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-black dark:text-white text-base tracking-tight">{mentor.name}</h3>
+                      {mentor.isVerified && (
+                        <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
+                          <Shield size={10} className="text-white" /> Verified
                         </span>
-                      </div>
+                      )}
 
-                      <div className="flex items-center gap-2 mt-1 text-xs text-zinc-600 flex-wrap">
-                        <span className="flex items-center gap-1 text-black font-medium">
-                          <Briefcase size={12} className="text-black" /> {mentor.role} at {mentor.company}
+                      {/* Category Badges in 4 Colors */}
+                      {mentor.category === 'bs_alumni' && (
+                        <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
+                          <GraduationCap size={11} className="text-white" /> BS Degree Alum ({mentor.graduationYear})
                         </span>
-                        <span>•</span>
-                        <span>{mentor.industry}</span>
-                        {mentor.degreeTrack && (
-                          <>
-                            <span>•</span>
-                            <span className="text-zinc-700 font-semibold">{mentor.degreeTrack}</span>
-                          </>
-                        )}
-                        {mentor.csrPartnerOrg && (
-                          <>
-                            <span>•</span>
-                            <span className="text-zinc-700 font-semibold">{mentor.csrPartnerOrg}</span>
-                          </>
-                        )}
-                      </div>
+                      )}
+                      {mentor.category === 'btech_alumni' && (
+                        <span className="badge-yellow text-[10px] flex items-center gap-1 font-bold">
+                          <GraduationCap size={11} className="text-black" /> IITM B.Tech Alum ({mentor.graduationYear})
+                        </span>
+                      )}
+                      {mentor.category === 'ms_alumni' && (
+                        <span className="badge-yellow text-[10px] flex items-center gap-1 font-bold">
+                          <Award size={11} className="text-black" /> IITM MS Research ({mentor.graduationYear})
+                        </span>
+                      )}
+                      {mentor.category === 'iic_csr_sponsor' && (
+                        <span className="badge-black text-[10px] flex items-center gap-1 font-bold">
+                          <Building2 size={11} /> IIC CSR Sponsor Partner
+                        </span>
+                      )}
+
+                      <span className="badge-black text-[10px] font-bold">
+                        {mentor.isAvailable ? 'Capacity Open' : 'Capacity Full (1/1)'}
+                      </span>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <p className="text-xs font-semibold text-zinc-600">
-                        {mentor.activeMentees} / {mentor.maxMentees} active mentee allotment
-                      </p>
-                      {!mentor.isVerified && (
-                        <button
-                          onClick={() => handleVerify(mentor.id)}
-                          className="btn-primary text-xs py-1 px-3 mt-1.5 flex items-center gap-1"
-                        >
-                          <CheckCircle2 size={12} /> Verify
-                        </button>
+                    <div className="flex items-center gap-2 mt-1 text-xs text-black/50 dark:text-white/50 flex-wrap">
+                      <span className="flex items-center gap-1 text-black dark:text-white font-medium">
+                        <Briefcase size={12} className="text-black/40 dark:text-white/40" /> {mentor.role} at {mentor.company}
+                      </span>
+                      <span>•</span>
+                      <span>{mentor.industry}</span>
+                      {mentor.degreeTrack && (
+                        <>
+                          <span>•</span>
+                          <span className="text-black dark:text-white font-medium">{mentor.degreeTrack}</span>
+                        </>
+                      )}
+                      {mentor.csrPartnerOrg && (
+                        <>
+                          <span>•</span>
+                          <span className="text-black dark:text-white font-medium">{mentor.csrPartnerOrg}</span>
+                        </>
                       )}
                     </div>
                   </div>
 
-                  <p className="text-xs text-zinc-600">{mentor.bio}</p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {mentor.skills.map((s) => (
-                      <span
-                        key={s}
-                        className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-zinc-100 border border-zinc-200 text-zinc-800"
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-semibold text-black/50 dark:text-white/50">
+                      {mentor.activeMentees} / {mentor.maxMentees} active mentee (1:1 Invariant)
+                    </p>
+                    {!mentor.isVerified && (
+                      <button
+                        onClick={() => handleVerify(mentor.id)}
+                        className="btn-primary text-xs py-1 px-3 mt-1.5 flex items-center gap-1"
                       >
-                        {s}
-                      </span>
-                    ))}
+                        <CheckCircle2 size={12} /> Verify
+                      </button>
+                    )}
                   </div>
+                </div>
+
+                <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
+
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {mentor.skills.map((s) => (
+                    <span
+                      key={s}
+                      className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold"
+                    >
+                      {s}
+                    </span>
+                  ))}
                 </div>
               </div>
             </div>
-          );
-        })}
+          </div>
+        ))}
 
         {filtered.length === 0 && (
-          <div className="card p-8 text-center text-zinc-500 text-sm bg-white border border-zinc-200">
+          <div className="card p-8 text-center text-black/50 dark:text-white/50 text-sm">
             No mentors found matching your filters.
           </div>
         )}
