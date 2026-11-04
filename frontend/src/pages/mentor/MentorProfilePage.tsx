@@ -93,60 +93,42 @@ export default function MentorProfilePage() {
           </button>
         </div>
 
-        {/* Alumni Background & Category */}
         <div className="card p-6 space-y-4">
-          <div className="flex items-center gap-2 text-yellow-500 dark:text-yellow-400">
-            <GraduationCap size={20} className="text-yellow-500 dark:text-yellow-400" />
-            <h2 className="font-bold text-black dark:text-white text-base">Alumni Affiliation & Tier</h2>
+          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+            <GraduationCap size={20} />
+            <h2 className="font-bold text-black dark:text-white text-base">Alumni Affiliation</h2>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="label">Mentor Category</label>
-              <select name="category" value={form.category} onChange={handleChange} className="input">
-                <option value="bs_alumni" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">IITM BS Degree Alumni (Primary Majority Pool - 75%)</option>
-                <option value="btech_alumni" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">IITM B.Tech Alumni (12-15%)</option>
-                <option value="ms_alumni" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">IITM MS / Research Alumni (7-10%)</option>
-                <option value="iic_csr_sponsor" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">IIC Corporate Partner / CSR Sponsor (5%)</option>
-              </select>
+              <div className="input bg-black/5 dark:bg-white/5 font-semibold text-xs flex items-center justify-between text-black dark:text-white">
+                <span>IIT Madras BS Degree Alumni</span>
+                <span className="badge-emerald text-[10px]">Verified BS Alum</span>
+              </div>
             </div>
 
-            {form.category === 'iic_csr_sponsor' ? (
-              <div className="sm:col-span-2">
-                <label className="label">Corporate CSR Partner Organization</label>
-                <input
-                  name="csrPartnerOrg"
-                  value={form.csrPartnerOrg}
-                  onChange={handleChange}
-                  className="input"
-                  placeholder="e.g. TCS Foundation, L&T CSR Initiative"
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <label className="label">Degree Track / Branch</label>
-                  <input
-                    name="degreeTrack"
-                    value={form.degreeTrack}
-                    onChange={handleChange}
-                    className="input"
-                    placeholder="e.g. BS in Data Science & Applications"
-                  />
-                </div>
-                <div>
-                  <label className="label">Graduation Year</label>
-                  <input
-                    name="graduationYear"
-                    type="number"
-                    value={form.graduationYear}
-                    onChange={handleChange}
-                    className="input font-mono"
-                    placeholder="2021"
-                  />
-                </div>
-              </>
-            )}
+            <div>
+              <label className="label">Degree Track</label>
+              <input
+                name="degreeTrack"
+                value={form.degreeTrack}
+                onChange={handleChange}
+                className="input"
+                placeholder="e.g. BS in Data Science & Applications"
+              />
+            </div>
+            <div>
+              <label className="label">Graduation Year</label>
+              <input
+                name="graduationYear"
+                type="number"
+                value={form.graduationYear}
+                onChange={handleChange}
+                className="input font-mono"
+                placeholder="2021"
+              />
+            </div>
           </div>
         </div>
 
@@ -173,8 +155,12 @@ export default function MentorProfilePage() {
               <input name="yearsExperience" type="number" min="0" value={form.yearsExperience} onChange={handleChange} className="input font-mono" />
             </div>
             <div>
-              <label className="label">Max Mentees at a Time</label>
-              <input name="maxMentees" type="number" min="1" max="1" value={form.maxMentees} disabled className="input font-mono bg-black/5 dark:bg-white/5 opacity-80 cursor-not-allowed text-black/50 dark:text-white/50" />
+              <label className="label">Max Mentees at a Time (Capacity)</label>
+              <select name="maxMentees" value={form.maxMentees} onChange={handleChange} className="input font-mono">
+                <option value={1}>1 Mentee (Recommended)</option>
+                <option value={2}>2 Mentees</option>
+                <option value={3}>3 Mentees</option>
+              </select>
             </div>
             <div>
               <label className="label">Preferred Communication Mode</label>

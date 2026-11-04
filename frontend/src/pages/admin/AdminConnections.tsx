@@ -13,7 +13,7 @@ interface AllotmentRecord {
   mentorName: string;
   mentorRole: string;
   mentorCompany: string;
-  mentorCategory?: 'bs_alumni' | 'btech_alumni' | 'ms_alumni' | 'iic_csr_sponsor';
+  mentorCategory?: 'bs_alumni';
   careerGoal: string;
   allotmentType: 'skill_match' | 'default_allotment';
   matchScore: number;
@@ -54,7 +54,7 @@ const mockAllotments: AllotmentRecord[] = [
     mentorName: 'Sneha Kulkarni',
     mentorRole: 'SWE II',
     mentorCompany: 'Microsoft',
-    mentorCategory: 'btech_alumni',
+    mentorCategory: 'bs_alumni',
     careerGoal: 'Software Engineer specializing in Distributed Systems',
     allotmentType: 'skill_match',
     matchScore: 91,
@@ -73,7 +73,7 @@ const mockAllotments: AllotmentRecord[] = [
     mentorName: 'Arjun Mehta',
     mentorRole: 'Data Scientist',
     mentorCompany: 'PhonePe',
-    mentorCategory: 'btech_alumni',
+    mentorCategory: 'bs_alumni',
     careerGoal: 'Fintech Data Science & Quantitative Risk',
     allotmentType: 'default_allotment',
     matchScore: 78,
@@ -92,7 +92,7 @@ const mockAllotments: AllotmentRecord[] = [
     mentorName: 'Priya Nair',
     mentorRole: 'Product Manager',
     mentorCompany: 'Swiggy',
-    mentorCategory: 'ms_alumni',
+    mentorCategory: 'bs_alumni',
     careerGoal: 'Product Management in Consumer Tech',
     allotmentType: 'skill_match',
     matchScore: 89,
@@ -213,26 +213,9 @@ export default function AdminConnections() {
                     <span className="text-xs text-black/50 dark:text-white/50">
                       ({item.mentorRole} at {item.mentorCompany})
                     </span>
-                    {item.mentorCategory === 'bs_alumni' && (
-                      <span className="badge-emerald text-[10px]">
-                        BS Alum (75%)
-                      </span>
-                    )}
-                    {item.mentorCategory === 'btech_alumni' && (
-                      <span className="badge-yellow text-[10px]">
-                        IITM B.Tech
-                      </span>
-                    )}
-                    {item.mentorCategory === 'ms_alumni' && (
-                      <span className="badge-yellow text-[10px]">
-                        MS Alumni
-                      </span>
-                    )}
-                    {item.mentorCategory === 'iic_csr_sponsor' && (
-                      <span className="badge-black text-[10px]">
-                        CSR Sponsor
-                      </span>
-                    )}
+                    <span className="badge-emerald text-[10px]">
+                      BS Alumni
+                    </span>
                   </div>
 
                   {/* Goal */}
