@@ -53,7 +53,6 @@ export default function MentorDashboard() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
-      {/* ══ Donezo Header: Title + Subtitle + Action Buttons ══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
@@ -74,9 +73,7 @@ export default function MentorDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Top Stats Row: 4 Metric Cards with Circular Arrow Button ══ */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Highlighted Solid Emerald Glass Card */}
         <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-white/90">Allotted Mentee</span>
@@ -88,14 +85,13 @@ export default function MentorDashboard() {
             <p className="text-2xl font-bold truncate">Ananya Sharma</p>
             <div className="flex items-center gap-1.5 mt-2">
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white">
-                1:1 Strict
+                Active Match
               </span>
               <span className="text-xs text-white/80">IITM BS Degree</span>
             </div>
           </div>
         </div>
 
-        {/* Card 2: Conducted Sessions */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Conducted Sessions</span>
@@ -114,7 +110,6 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Card 3: Next Sync */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Next Sync</span>
@@ -130,7 +125,6 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Card 4: Mentee Completion */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Milestones Met</span>
@@ -147,9 +141,7 @@ export default function MentorDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Middle Row: Activity Analytics | Reminders | Mentee Milestones ══ */}
       <div className="grid lg:grid-cols-3 gap-5">
-        {/* Donezo Card 1: Mentoring Analytics (Pill Bars with Tooltip) */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -157,7 +149,6 @@ export default function MentorDashboard() {
               <span className="text-xs text-black/50 dark:text-white/50 font-medium">Cadence</span>
             </div>
 
-            {/* Pill-Shaped Vertical Bars matching Donezo Reference */}
             <div className="flex items-end justify-between gap-2 h-44 px-2 pt-6 pb-2">
               {weeklyPills.map((col, idx) => (
                 <div key={idx} className="flex-1 flex flex-col items-center gap-2 relative">
@@ -169,10 +160,7 @@ export default function MentorDashboard() {
                   <div className="w-full flex justify-center">
                     {col.type === 'striped' ? (
                       <div
-                        className={`w-7 rounded-full border border-black/15 dark:border-white/20 ${col.height}`}
-                        style={{
-                          backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.08), rgba(255,255,255,0.08) 3px, transparent 3px, transparent 6px)',
-                        }}
+                        className={`w-7 rounded-full border border-black/15 dark:border-white/20 ${col.height} striped-bar`}
                       />
                     ) : col.type === 'active' ? (
                       <div
@@ -196,7 +184,6 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 2: Reminders Card */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -230,7 +217,6 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 3: Mentee Milestones List */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -281,9 +267,7 @@ export default function MentorDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Bottom Row: Collaboration | Progress Semicircle | Time Tracker ══ */}
       <div className="grid lg:grid-cols-3 gap-5">
-        {/* Donezo Card 1: Team Collaboration */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -327,14 +311,12 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 2: Mentee Progress Semicircle Gauge */}
         <div className="card p-5 flex flex-col items-center justify-between text-center">
           <div className="w-full flex items-center justify-between mb-1">
             <h3 className="font-bold text-black dark:text-white text-sm">Mentee Progress</h3>
             <span className="badge-emerald">Curriculum</span>
           </div>
 
-          {/* Semicircle Gauge matching Donezo */}
           <div className="relative w-48 h-28 flex flex-col items-center justify-end my-2">
             <svg className="w-48 h-28" viewBox="0 0 200 110">
               <path
@@ -361,7 +343,6 @@ export default function MentorDashboard() {
             </div>
           </div>
 
-          {/* Donezo Legend */}
           <div className="w-full pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-center gap-4 text-[11px] text-black/60 dark:text-white/60">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -378,8 +359,7 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 3: Time Tracker with Wavy Topographic Background */}
-        <div className="rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
+        <div className="tracker-card rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
           <svg
             className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
             viewBox="0 0 300 200"

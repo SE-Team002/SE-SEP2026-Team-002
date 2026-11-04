@@ -22,7 +22,7 @@ export default function MentorProfilePage() {
     bio: 'BS in Data Science alumnus (2021) working on recommendation systems at Google. Passionate about helping students crack industry tech roles.',
     linkedinUrl: 'https://linkedin.com/in/rahul-verma-google',
     isAvailable: true,
-    maxMentees: 1, // Strict 1:1 Invariant
+    maxMentees: 1,
     preferredCommunication: 'both',
   });
   const [newSkill, setNewSkill] = useState('');
@@ -173,7 +173,7 @@ export default function MentorProfilePage() {
               <input name="yearsExperience" type="number" min="0" value={form.yearsExperience} onChange={handleChange} className="input font-mono" />
             </div>
             <div>
-              <label className="label">Max Mentees at a Time (1:1 Invariant)</label>
+              <label className="label">Max Mentees at a Time</label>
               <input name="maxMentees" type="number" min="1" max="1" value={form.maxMentees} disabled className="input font-mono bg-black/5 dark:bg-white/5 opacity-80 cursor-not-allowed text-black/50 dark:text-white/50" />
             </div>
             <div>

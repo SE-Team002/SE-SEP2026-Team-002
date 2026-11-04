@@ -53,7 +53,7 @@ export default function MentorMessages() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-bold text-black dark:text-white text-sm">Ananya Sharma</h2>
-              <span className="badge-emerald text-[10px]">1:1 Mentee</span>
+              <span className="badge-emerald text-[10px]">Mentee</span>
             </div>
             <p className="text-xs text-black/50 dark:text-white/50">IITM BS • Data Science & Applications</p>
           </div>

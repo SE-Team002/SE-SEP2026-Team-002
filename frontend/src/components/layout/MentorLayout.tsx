@@ -6,7 +6,7 @@ import TopHeader from './TopHeader';
 
 const menuItems = [
   { to: '/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-  { to: '/mentor/mentees',   icon: Users,           label: '1:1 Mentee', badge: 'Active' },
+  { to: '/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: 'Active' },
   { to: '/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: '1' },
   { to: '/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
 ];

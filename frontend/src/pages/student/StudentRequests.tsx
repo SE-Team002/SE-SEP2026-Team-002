@@ -21,7 +21,7 @@ export default function StudentRequests() {
     <div className="p-6 max-w-4xl mx-auto space-y-6 text-black dark:text-white">
       <div>
         <div className="flex items-center gap-2">
-          <span className="badge-emerald text-[10px] font-bold">1:1 Allotment</span>
+          <span className="badge-emerald text-[10px] font-bold">Allotment</span>
           <span className="text-xs text-black/50 dark:text-white/50 font-semibold">• Automated Matching</span>
         </div>
         <h1 className="text-2xl font-bold text-black dark:text-white mt-1">My Mentorship Allotments</h1>
@@ -34,7 +34,7 @@ export default function StudentRequests() {
         <div className="flex items-center gap-3">
           <Sparkles size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
           <p className="text-xs text-black/70 dark:text-white/70">
-            <strong className="text-black dark:text-white">Strict 1:1 Invariant:</strong> You are actively paired with Rahul Verma. To change mentors, submit a formal reallotment request citing reasons.
+            <strong className="text-black dark:text-white">Active Pairing:</strong> You are actively paired with Rahul Verma. To change mentors, submit a formal reallotment request citing reasons.
           </p>
         </div>
         <Link to="/student/mentorship" className="btn-primary text-xs py-1.5 px-3 shrink-0">

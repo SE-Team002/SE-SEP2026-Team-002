@@ -241,11 +241,10 @@ export default function StudentMentorship() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
-      {/* ══ Header ══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
-            1:1 Mentorship
+            Mentorship
           </h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
             Active Allotment & Session Verification
@@ -263,7 +262,6 @@ export default function StudentMentorship() {
         )}
       </div>
 
-      {/* ══ Pending Reallotment Banner ══ */}
       {pendingRequest && (
         <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-yellow-400">
           <div className="space-y-0.5">
@@ -286,7 +284,6 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* ══ Allotted Mentor Card (Blind Allotment Invariant) ══ */}
       {mentor && (
         <div className="card p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -343,13 +340,12 @@ export default function StudentMentorship() {
             </div>
           </div>
 
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-y border-white/10">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-y border-black/10 dark:border-white/10">
             {[
               { icon: CalendarDays, label: 'Allotted On', value: mentor.startDate },
               { icon: Clock, label: 'Cadence', value: mentor.meetingFrequency },
               { icon: CheckCircle2, label: 'Sessions', value: `${mentor.meetingCount} completed` },
-              { icon: ShieldCheck, label: 'Status', value: 'Active 1:1' },
+              { icon: ShieldCheck, label: 'Status', value: 'Active Match' },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label}>
                 <div className="flex items-center gap-1 text-[11px] text-black/50 dark:text-white/50 mb-0.5 font-medium">
@@ -365,7 +361,6 @@ export default function StudentMentorship() {
             <span className="text-black/70 dark:text-white/70">{mentor.primaryGoal}</span>
           </div>
 
-          {/* AI Session Prep Result Panel */}
           {aiPrepAgenda && (
             <div className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 text-black dark:text-white border border-emerald-500/40 text-xs space-y-2 animate-fade-in backdrop-blur-md">
               <div className="flex items-center justify-between">
@@ -387,7 +382,6 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* ══ Stepped Session Milestone Progression ══ */}
       {mentor && (
         <div className="card p-5 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono font-bold uppercase tracking-wider text-black/50 dark:text-white/50">
@@ -435,7 +429,6 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* ══ Meeting Activity Logs ══ */}
       {mentor && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -498,7 +491,6 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* ══ Progress Updates & Reflection ══ */}
       <div className="card p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -538,7 +530,6 @@ export default function StudentMentorship() {
         </div>
       </div>
 
-      {/* ══ Log Progress Modal (Glass Card) ══ */}
       {showNewProgressModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/70 backdrop-blur-md p-4">
           <div className="card w-full max-w-lg p-6 relative space-y-4 shadow-2xl">
@@ -621,7 +612,6 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* ══ Admin Reallotment Modal (Glass Card) ══ */}
       {showReallotModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/70 backdrop-blur-md p-4">
           <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">

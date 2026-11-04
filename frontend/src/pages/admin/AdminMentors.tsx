@@ -213,7 +213,7 @@ export default function AdminMentors() {
         <div>
           <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Directory</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            {mentorsList.length} registered mentors ({mentorsList.filter((m) => m.isAvailable).length} available for 1:1 blind allotment)
+            {mentorsList.length} registered mentors ({mentorsList.filter((m) => m.isAvailable).length} available for blind allotment)
           </p>
         </div>
 
@@ -510,7 +510,7 @@ export default function AdminMentors() {
 
                   <div className="text-right shrink-0">
                     <p className="text-xs font-semibold text-black/50 dark:text-white/50">
-                      {mentor.activeMentees} / {mentor.maxMentees} active mentee (1:1 Invariant)
+                      {mentor.activeMentees} / {mentor.maxMentees} active mentee
                     </p>
                     {!mentor.isVerified && (
                       <button

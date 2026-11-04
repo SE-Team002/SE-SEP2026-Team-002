@@ -6,7 +6,7 @@ import TopHeader from './TopHeader';
 
 const menuItems = [
   { to: '/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-  { to: '/student/mentorship', icon: Handshake,       label: '1:1 Mentorship', badge: 'Active' },
+  { to: '/student/mentorship', icon: Handshake,       label: 'Mentorship', badge: 'Active' },
   { to: '/student/messages',   icon: MessageSquare,   label: 'Messages', badge: '1' },
 ];
 
@@ -98,7 +98,7 @@ export default function StudentLayout() {
               <Sparkles size={12} />
             </div>
             <p className="text-xs font-bold text-black dark:text-white">IITM BS Mentorship</p>
-            <p className="text-[10px] text-black/50 dark:text-white/50 mt-0.5 leading-tight">1:1 Autonomous Blind Allotment</p>
+            <p className="text-[10px] text-black/50 dark:text-white/50 mt-0.5 leading-tight">Autonomous Blind Allotment</p>
             <div className="mt-2.5">
               <span className="badge-emerald text-[9px] py-0 px-2 font-mono">Verified Match</span>
             </div>

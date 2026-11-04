@@ -18,7 +18,6 @@ export default function TopHeader({
 
   return (
     <header className="sticky top-0 z-20 flex items-center justify-between px-6 py-3 transition-colors">
-      {/* Left: Quick Search */}
       <div className="flex items-center gap-3">
         <div className="relative flex items-center hidden sm:flex">
           <Search size={14} className="absolute left-3 text-black/40 dark:text-white/40" />
@@ -32,20 +31,13 @@ export default function TopHeader({
             ⌘F
           </kbd>
         </div>
-
-        <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-600/15 border border-emerald-600/25 dark:border-emerald-500/30 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400 animate-pulse" />
-          <span>1:1 Mentorship</span>
-        </div>
       </div>
 
-      {/* Right: Theme Switch + Messages + Notifications + User Avatar (Donezo Top Bar Match) */}
       <div className="flex items-center gap-3">
-        {/* Light / Dark Mode Switch with High-Contrast Pill (Extra Prominent & Crisp in Light Mode) */}
         <div
           role="group"
           aria-label="Theme mode switcher"
-          className="flex items-center p-1 rounded-full bg-black/[0.08] dark:bg-black/60 border-2 border-black/25 dark:border-white/20 shadow-sm backdrop-blur-md select-none transition-all"
+          className="flex items-center p-1 rounded-full bg-white dark:bg-black/60 border-2 border-black/30 dark:border-white/20 shadow-md backdrop-blur-md select-none transition-all"
         >
           <button
             type="button"
@@ -54,11 +46,11 @@ export default function TopHeader({
             title="Light mode"
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
               !isDark
-                ? 'bg-white text-black shadow-md ring-1 ring-black/25 font-black scale-102'
+                ? 'bg-black text-white shadow-md font-black scale-102 ring-1 ring-black/40'
                 : 'text-black/70 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 font-bold'
             }`}
           >
-            <Sun size={14} className={!isDark ? 'fill-yellow-500 text-yellow-600 stroke-[2.2]' : 'stroke-[2]'} />
+            <Sun size={14} className={!isDark ? 'fill-yellow-400 text-yellow-400 stroke-[2.2]' : 'stroke-[2] text-black/60 dark:text-white/60'} />
             <span className="text-[11px] font-black tracking-tight">Light</span>
           </button>
           <button
@@ -72,7 +64,7 @@ export default function TopHeader({
                 : 'text-black/70 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 font-bold'
             }`}
           >
-            <Moon size={14} className={isDark ? 'fill-white text-white stroke-[2.2]' : 'stroke-[2]'} />
+            <Moon size={14} className={isDark ? 'fill-white text-white stroke-[2.2]' : 'stroke-[2] text-black/60 dark:text-white/60'} />
             <span className="text-[11px] font-black tracking-tight">Dark</span>
           </button>
         </div>

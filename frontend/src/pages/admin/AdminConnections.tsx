@@ -144,7 +144,7 @@ export default function AdminConnections() {
         <div>
           <div className="flex items-center gap-2">
             <span className="badge-emerald text-[10px] font-bold">Automated System Allotment</span>
-            <span className="text-xs text-black/50 dark:text-white/50 font-medium">• 1:1 Invariant Active</span>
+            <span className="text-xs text-black/50 dark:text-white/50 font-medium">• Allotment Active</span>
           </div>
           <h1 className="text-2xl font-bold text-black dark:text-white mt-1 tracking-tight">Connections & Allotment Tracker</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">

@@ -16,7 +16,6 @@
   /* Dark mode background: deep pitch blueprint canvas */
   html.dark, html.dark body {
     background-color: #08090c;
-    /* Subtle geometric blueprint dot grid */
     background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
     background-size: 24px 24px;
     background-attachment: fixed;
@@ -25,9 +24,8 @@
   }
 
   /* Light mode background: creamy white / off-white blueprint canvas */
-  html:not(.dark), html:not(.dark) body {
+  html:not(.dark), html:not(.dark) body, html.light, html.light body {
     background-color: #faf8f5;
-    /* Subtle geometric blueprint dot grid on creamy canvas */
     background-image: radial-gradient(rgba(0, 0, 0, 0.065) 1px, transparent 1px);
     background-size: 24px 24px;
     background-attachment: fixed;
@@ -66,11 +64,11 @@
     transition: opacity 0.3s ease;
   }
 
-  html:not(.dark) body::before {
+  html:not(.dark) body::before, html.light body::before {
     background: radial-gradient(circle, rgba(5, 150, 105, 0.10) 0%, rgba(5, 150, 105, 0.02) 55%, transparent 75%);
   }
 
-  html:not(.dark) body::after {
+  html:not(.dark) body::after, html.light body::after {
     background: radial-gradient(circle, rgba(234, 179, 8, 0.08) 0%, rgba(234, 179, 8, 0.01) 55%, transparent 75%);
   }
 
@@ -87,100 +85,28 @@
 
 @layer components {
   /* ═══════════════════════════════════════════════════════════════════
-     APPLE GLASSMORPHIC UNTINTED TRANSPARENT TEXTURE SYSTEM
-     All cards are purely transparent and untinted.
-     Strict 4 Colors: Emerald, Black, Yellow, White (NO SHADES).
+     SHARED COMPONENT GEOMETRY & STRUCTURE
      ═══════════════════════════════════════════════════════════════════ */
 
-  /* ── Truly Transparent Glass Cards (Untinted) ── */
   .card {
     border-radius: 1.25rem;
     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
-  /* Dark Mode: Untinted Crystal Glass on Dark Canvas */
-  html.dark .card {
-    background: rgba(255, 255, 255, 0.03);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
-    color: #ffffff;
-  }
-
-  /* Light Mode: Untinted Crystal Glass on Creamy White Canvas */
-  html:not(.dark) .card {
-    background: rgba(255, 255, 255, 0.45);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid rgba(9, 9, 11, 0.08);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
-    color: #09090b;
-  }
-
-  /* ── Featured Glass Card (Untinted with Emerald Border) ── */
   .card-dark {
     border-radius: 1.25rem;
-  }
-
-  html.dark .card-dark {
-    background: rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(32px) saturate(190%);
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    border: 1px solid rgba(5, 150, 105, 0.4);
-    box-shadow: 0 12px 40px -4px rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-  }
-
-  html:not(.dark) .card-dark {
-    background: rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(32px) saturate(190%);
-    -webkit-backdrop-filter: blur(32px) saturate(190%);
-    border: 1px solid rgba(5, 150, 105, 0.35);
-    box-shadow: 0 12px 40px -4px rgba(0, 0, 0, 0.05), inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
-    color: #09090b;
   }
 
   .stat-card {
     @apply card p-5;
   }
 
-  /* ── Truly Transparent Glass Sidebar (Untinted) ── */
-  html.dark .glass-sidebar {
-    background: rgba(255, 255, 255, 0.02);
-    backdrop-filter: blur(36px) saturate(200%);
-    -webkit-backdrop-filter: blur(36px) saturate(200%);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  html:not(.dark) .glass-sidebar {
-    background: rgba(255, 255, 255, 0.4);
-    backdrop-filter: blur(36px) saturate(200%);
-    -webkit-backdrop-filter: blur(36px) saturate(200%);
-    border-right: 1px solid rgba(9, 9, 11, 0.07);
-  }
-
-  /* ── Truly Transparent Top Header (Untinted) ── */
-  html.dark header {
-    background: rgba(255, 255, 255, 0.02) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-  }
-
-  html:not(.dark) header {
-    background: rgba(255, 255, 255, 0.45) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-    border-bottom: 1px solid rgba(9, 9, 11, 0.07) !important;
-  }
-
-  /* ── Buttons ── */
+  /* Buttons */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all duration-150 focus:outline-none disabled:opacity-40 select-none cursor-pointer;
   }
 
-  /* Emerald Button */
+  /* Emerald Button: Solid vibrant emerald */
   .btn-primary {
     @apply btn text-white;
     background: #059669;
@@ -193,55 +119,23 @@
     box-shadow: 0 6px 20px rgba(5, 150, 105, 0.45);
   }
 
-  /* Yellow Button */
+  /* Yellow Button: Solid vibrant yellow */
   .btn-yellow, .btn-saffron {
     @apply btn text-black;
     background: #eab308;
     border: 1px solid rgba(255, 255, 255, 0.3);
     box-shadow: 0 4px 16px rgba(234, 179, 8, 0.3);
   }
-  .btn-yellow:hover {
+  .btn-yellow:hover, .btn-saffron:hover {
     background: #ca8a04;
     transform: translateY(-1px);
   }
 
-  /* Secondary Glass Button */
+  /* Secondary Button */
   .btn-secondary {
     @apply btn;
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-  }
-  html.dark .btn-secondary {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  }
-  html.dark .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.2);
-    transform: translateY(-1px);
-  }
-  html:not(.dark) .btn-secondary {
-    color: #09090b !important;
-    background: rgba(255, 255, 255, 0.5);
-    border: 1px solid rgba(9, 9, 11, 0.1);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  }
-  html:not(.dark) .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.8);
-    border-color: rgba(9, 9, 11, 0.2);
-    transform: translateY(-1px);
-  }
-
-  /* Black Glass Button */
-  .btn-black {
-    @apply btn text-white;
-    background: rgba(0, 0, 0, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-  }
-  .btn-black:hover {
-    background: rgba(255, 255, 255, 0.08);
   }
 
   /* Ghost Button */
@@ -249,44 +143,14 @@
     @apply btn;
     background: transparent;
   }
-  html.dark .btn-ghost {
-    color: #ffffff;
-  }
-  html:not(.dark) .btn-ghost {
-    color: #09090b !important;
-  }
-  .btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.06);
-  }
 
-  .btn-danger {
-    @apply btn text-black;
-    background: #eab308;
-  }
-
-  /* ── Glass Inputs ── */
+  /* Inputs */
   .input {
     @apply w-full rounded-xl px-3.5 py-2 text-xs focus:outline-none disabled:opacity-40;
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
     transition: border-color 0.2s, box-shadow 0.2s, background 0.2s, color 0.2s;
-  }
-  html.dark .input {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-  }
-  html.dark .input::placeholder {
-    color: rgba(255, 255, 255, 0.4);
-  }
-  html:not(.dark) .input {
-    color: #09090b !important;
-    background: rgba(255, 255, 255, 0.6) !important;
-    border: 1px solid rgba(9, 9, 11, 0.12) !important;
-  }
-  html:not(.dark) .input::placeholder {
-    color: rgba(9, 9, 11, 0.4) !important;
   }
   .input:focus {
     border-color: #059669 !important;
@@ -296,27 +160,11 @@
   .label {
     @apply block text-xs font-bold mb-1 uppercase tracking-wider;
   }
-  html.dark .label {
-    color: rgba(255, 255, 255, 0.8);
-  }
-  html:not(.dark) .label {
-    color: rgba(9, 9, 11, 0.8) !important;
-  }
 
-  /* ── Badges (Strict 4 Colors: Emerald, Yellow, Black, White) ── */
+  /* Badges */
   .badge {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
     backdrop-filter: blur(12px);
-  }
-  html.dark .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white) {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: #ffffff;
-  }
-  html:not(.dark) .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white) {
-    background: rgba(9, 9, 11, 0.05);
-    border: 1px solid rgba(9, 9, 11, 0.1);
-    color: #09090b !important;
   }
 
   .badge-emerald, .badge-green, .badge-blue, .badge-purple, .badge-chrome {
@@ -338,41 +186,34 @@
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
     backdrop-filter: blur(12px);
   }
-  html.dark .badge-black,
-  html.dark .badge-neutral {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-  }
-  html:not(.dark) .badge-black,
-  html:not(.dark) .badge-neutral {
-    background: rgba(9, 9, 11, 0.05);
-    border: 1px solid rgba(9, 9, 11, 0.1);
-    color: #09090b !important;
-  }
 
   .badge-white {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
   }
-  html.dark .badge-white {
-    background: #ffffff;
-    color: #000000;
+
+  /* Active Navigation Pill: Solid Emerald with White Text */
+  .nav-active {
+    background: #059669 !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    border-radius: 0.75rem;
+    box-shadow: 0 4px 20px rgba(5, 150, 105, 0.45) !important;
   }
-  html:not(.dark) .badge-white {
-    background: #09090b;
-    color: #ffffff;
+  .nav-active svg {
+    color: #ffffff !important;
+  }
+
+  /* Time Tracker Card Dark Container */
+  .tracker-card {
+    background: linear-gradient(135deg, #022c22 0%, #09090b 60%, #000000 100%) !important;
+    color: #ffffff !important;
   }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   AUTOMATIC COLOR INVERSION FOR BLACK AND WHITE TEXT
-   In Light Mode: White text -> Black text
-   In Dark Mode: Black text -> White text
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════════════════
    LIGHT MODE ARCHITECTURE (html.light, html:not(.dark))
-   Totally isolated — Zero interference with Dark Mode
+   Totally isolated — Zero interference with Dark Mode.
+   Guarantees all text is crisp, rich, and 100% visible on light canvas.
    ═══════════════════════════════════════════════════════════════════ */
 
 /* 1. Global Light Canvas & Base Typography */
@@ -384,12 +225,14 @@ html.light {
 }
 
 html:not(.dark) body,
-html.light body {
+html.light body,
+html:not(.dark) #root,
+html.light #root {
   background-color: #faf8f5 !important;
   color: #09090b !important;
 }
 
-/* Headings in Light Mode: Guaranteed Deep Black */
+/* All Headings in Light Mode: Guaranteed Deep Rich Black */
 html:not(.dark) h1, html.light h1,
 html:not(.dark) h2, html.light h2,
 html:not(.dark) h3, html.light h3,
@@ -399,81 +242,48 @@ html:not(.dark) h6, html.light h6 {
   color: #09090b !important;
 }
 
-/* 2. Text Inversion for Light Mode: White text turns Black */
-html:not(.dark) .text-white,
-html.light .text-white {
-  color: #09090b !important;
-}
-html:not(.dark) .text-white\/90,
-html.light .text-white\/90 {
-  color: rgba(9, 9, 11, 0.9) !important;
-}
-html:not(.dark) .text-white\/80,
-html.light .text-white\/80 {
-  color: rgba(9, 9, 11, 0.8) !important;
-}
-html:not(.dark) .text-white\/70,
-html.light .text-white\/70 {
-  color: rgba(9, 9, 11, 0.7) !important;
-}
-html:not(.dark) .text-white\/60,
-html.light .text-white\/60 {
-  color: rgba(9, 9, 11, 0.6) !important;
-}
-html:not(.dark) .text-white\/50,
-html.light .text-white\/50 {
-  color: rgba(9, 9, 11, 0.5) !important;
-}
-html:not(.dark) .text-white\/40,
-html.light .text-white\/40 {
-  color: rgba(9, 9, 11, 0.4) !important;
-}
-html:not(.dark) .text-white\/30,
-html.light .text-white\/30 {
-  color: rgba(9, 9, 11, 0.3) !important;
-}
-html:not(.dark) .text-white\/20,
-html.light .text-white\/20 {
-  color: rgba(9, 9, 11, 0.2) !important;
-}
-html:not(.dark) .text-white\/10,
-html.light .text-white\/10 {
-  color: rgba(9, 9, 11, 0.1) !important;
+/* Labels */
+html:not(.dark) .label,
+html.light .label {
+  color: rgba(9, 9, 11, 0.85) !important;
 }
 
-/* 3. In Light Mode: Convert washed-out pastel green & yellow text to deep readable jewel tones */
-html:not(.dark) .text-emerald-400,
-html.light .text-emerald-400 {
-  color: #059669 !important;
-}
-html:not(.dark) .text-yellow-400,
-html.light .text-yellow-400 {
-  color: #b45309 !important;
-}
-
-/* 4. Light Mode Surfaces, Glass Cards & Dividers */
+/* 2. Glass Surfaces in Light Mode: Clean Translucent Cream Glass */
 html:not(.dark) .card,
 html.light .card {
-  background: rgba(255, 255, 255, 0.65) !important;
+  background: rgba(255, 255, 255, 0.75) !important;
   backdrop-filter: blur(28px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-  border: 1px solid rgba(9, 9, 11, 0.1) !important;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid rgba(9, 9, 11, 0.12) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
   color: #09090b !important;
 }
 
 html:not(.dark) .card-dark,
 html.light .card-dark {
-  background: rgba(255, 255, 255, 0.7) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
   border: 1px solid rgba(5, 150, 105, 0.35) !important;
-  box-shadow: 0 4px 20px rgba(5, 150, 105, 0.08) !important;
+  box-shadow: 0 4px 20px rgba(5, 150, 105, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
   color: #09090b !important;
 }
 
+/* Top Header in Light Mode */
+html:not(.dark) header,
+html.light header {
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  border-bottom: 1px solid rgba(9, 9, 11, 0.12) !important;
+  color: #09090b !important;
+}
+
+/* Glass Sidebar in Light Mode */
 html:not(.dark) .glass-sidebar,
 html.light .glass-sidebar {
-  background: rgba(255, 255, 255, 0.6) !important;
-  border-right: 1px solid rgba(9, 9, 11, 0.08) !important;
+  background: rgba(255, 255, 255, 0.8) !important;
+  backdrop-filter: blur(36px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
+  border-right: 1px solid rgba(9, 9, 11, 0.1) !important;
   color: #09090b !important;
 }
 html:not(.dark) .glass-sidebar a:not(.nav-active),
@@ -486,27 +296,113 @@ html.light .glass-sidebar a:not(.nav-active):hover {
   background-color: rgba(9, 9, 11, 0.06) !important;
 }
 
-html:not(.dark) header,
-html.light header {
-  background: rgba(255, 255, 255, 0.7) !important;
-  border-bottom: 1px solid rgba(9, 9, 11, 0.1) !important;
-  color: #09090b !important;
-}
-
+/* Inputs in Light Mode */
 html:not(.dark) .input,
 html.light .input {
   background: #ffffff !important;
-  border: 1px solid rgba(9, 9, 11, 0.16) !important;
+  border: 1px solid rgba(9, 9, 11, 0.18) !important;
   color: #09090b !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 html:not(.dark) .input::placeholder,
 html.light .input::placeholder,
-html:not(.dark) [class*="placeholder-white"]::placeholder,
-html.light [class*="placeholder-white"]::placeholder {
+html:not(.dark) [class*="placeholder-"]::placeholder,
+html.light [class*="placeholder-"]::placeholder {
   color: rgba(9, 9, 11, 0.45) !important;
 }
 
+/* Secondary Button in Light Mode */
+html:not(.dark) .btn-secondary,
+html.light .btn-secondary {
+  color: #09090b !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid rgba(9, 9, 11, 0.18) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+}
+html:not(.dark) .btn-secondary:hover,
+html.light .btn-secondary:hover {
+  background: #ffffff !important;
+  border-color: rgba(9, 9, 11, 0.28) !important;
+  transform: translateY(-1px);
+}
+
+/* Ghost Button in Light Mode */
+html:not(.dark) .btn-ghost,
+html.light .btn-ghost {
+  color: #09090b !important;
+}
+
+/* Badges in Light Mode */
+html:not(.dark) .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white),
+html.light .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white) {
+  background: rgba(9, 9, 11, 0.06) !important;
+  border: 1px solid rgba(9, 9, 11, 0.14) !important;
+  color: #09090b !important;
+}
+html:not(.dark) .badge-black,
+html.light .badge-black,
+html:not(.dark) .badge-neutral,
+html.light .badge-neutral {
+  background: rgba(9, 9, 11, 0.06) !important;
+  border: 1px solid rgba(9, 9, 11, 0.14) !important;
+  color: #09090b !important;
+}
+html:not(.dark) .badge-white,
+html.light .badge-white {
+  background: #09090b !important;
+  color: #ffffff !important;
+}
+
+/* 3. Text Inversion in Light Mode: Turn White Text to Deep Black on Light Containers */
+/* Specifically target text-white on light surfaces while exempting green/black buttons/trackers */
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white,
+html:not(.dark) .glass-sidebar .text-white:not(.btn-primary *):not(.badge-emerald *):not(.nav-active *),
+html.light .glass-sidebar .text-white:not(.btn-primary *):not(.badge-emerald *):not(.nav-active *) {
+  color: #09090b !important;
+}
+
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/90,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/90 {
+  color: rgba(9, 9, 11, 0.9) !important;
+}
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/80,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/80 {
+  color: rgba(9, 9, 11, 0.8) !important;
+}
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/70,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/70 {
+  color: rgba(9, 9, 11, 0.7) !important;
+}
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/60,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/60 {
+  color: rgba(9, 9, 11, 0.6) !important;
+}
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/50,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/50 {
+  color: rgba(9, 9, 11, 0.5) !important;
+}
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/40,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/40 {
+  color: rgba(9, 9, 11, 0.4) !important;
+}
+
+/* 4. Jewel Tones for Text Contrast in Light Mode (No washed-out pastels on white) */
+html:not(.dark) .text-emerald-400,
+html.light .text-emerald-400,
+html:not(.dark) .text-emerald-500,
+html.light .text-emerald-500 {
+  color: #059669 !important;
+}
+
+html:not(.dark) .text-yellow-400,
+html.light .text-yellow-400,
+html:not(.dark) .text-yellow-500,
+html.light .text-yellow-500 {
+  color: #b45309 !important;
+}
+
+/* 5. Utility Borders & Backgrounds in Light Mode */
 html:not(.dark) .border-white\/10,
 html.light .border-white\/10,
 html:not(.dark) .border-white\/15,
@@ -517,44 +413,73 @@ html.light .border-white\/20 {
 }
 html:not(.dark) .border-white\/5,
 html.light .border-white\/5 {
-  border-color: rgba(9, 9, 11, 0.07) !important;
+  border-color: rgba(9, 9, 11, 0.08) !important;
 }
 
 html:not(.dark) .bg-white\/5,
 html.light .bg-white\/5 {
-  background-color: rgba(9, 9, 11, 0.04) !important;
+  background-color: rgba(9, 9, 11, 0.05) !important;
 }
 html:not(.dark) .bg-white\/10,
 html.light .bg-white\/10 {
-  background-color: rgba(9, 9, 11, 0.06) !important;
+  background-color: rgba(9, 9, 11, 0.07) !important;
 }
 html:not(.dark) .hover\:bg-white\/5:hover,
 html.light .hover\:bg-white\/5:hover {
-  background-color: rgba(9, 9, 11, 0.05) !important;
+  background-color: rgba(9, 9, 11, 0.07) !important;
 }
 html:not(.dark) .hover\:bg-white\/10:hover,
 html.light .hover\:bg-white\/10:hover {
-  background-color: rgba(9, 9, 11, 0.08) !important;
+  background-color: rgba(9, 9, 11, 0.1) !important;
 }
 html:not(.dark) .divide-white\/5 > :not([hidden]) ~ :not([hidden]),
 html.light .divide-white\/5 > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(9, 9, 11, 0.07) !important;
+  border-color: rgba(9, 9, 11, 0.08) !important;
+}
+
+/* Striped Bar in Light Mode (Crisp Dark Diagonal Lines) */
+html:not(.dark) .striped-bar,
+html.light .striped-bar {
+  background-image: repeating-linear-gradient(45deg, rgba(9, 9, 11, 0.08), rgba(9, 9, 11, 0.08) 3px, transparent 3px, transparent 6px) !important;
+}
+
+/* Tables in Light Mode */
+html:not(.dark) table thead,
+html.light table thead {
+  background-color: rgba(9, 9, 11, 0.04) !important;
+  border-color: rgba(9, 9, 11, 0.1) !important;
+}
+html:not(.dark) table th,
+html.light table th {
+  color: rgba(9, 9, 11, 0.6) !important;
+}
+html:not(.dark) table td,
+html.light table td {
+  color: #09090b !important;
+}
+html:not(.dark) table tbody tr,
+html.light table tbody tr {
+  border-color: rgba(9, 9, 11, 0.08) !important;
+}
+html:not(.dark) table tbody tr:hover,
+html.light table tbody tr:hover {
+  background-color: rgba(9, 9, 11, 0.04) !important;
 }
 
 
 /* ═══════════════════════════════════════════════════════════════════
    DARK MODE ARCHITECTURE (html.dark)
-   Totally isolated — Zero interference with Light Mode
+   Totally isolated — Zero interference with Light Mode.
    ═══════════════════════════════════════════════════════════════════ */
 
-/* 1. Global Dark Canvas & Base Typography */
 html.dark {
   background-color: #08090c !important;
   color: #ffffff !important;
   color-scheme: dark;
 }
 
-html.dark body {
+html.dark body,
+html.dark #root {
   background-color: #08090c !important;
   color: #ffffff !important;
 }
@@ -568,33 +493,11 @@ html.dark h6 {
   color: #ffffff !important;
 }
 
-/* 2. Text Inversion for Dark Mode: Black text turns White */
-html.dark .text-black {
-  color: #ffffff !important;
-}
-html.dark .text-black\/90 {
-  color: rgba(255, 255, 255, 0.9) !important;
-}
-html.dark .text-black\/80 {
+html.dark .label {
   color: rgba(255, 255, 255, 0.8) !important;
 }
-html.dark .text-black\/70 {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-html.dark .text-black\/60 {
-  color: rgba(255, 255, 255, 0.6) !important;
-}
-html.dark .text-black\/50 {
-  color: rgba(255, 255, 255, 0.5) !important;
-}
-html.dark .text-black\/40 {
-  color: rgba(255, 255, 255, 0.4) !important;
-}
-html.dark .text-black\/30 {
-  color: rgba(255, 255, 255, 0.3) !important;
-}
 
-/* 3. Dark Mode Surfaces, Glass Cards & Dividers */
+/* Glass Surfaces in Dark Mode */
 html.dark .card {
   background: rgba(255, 255, 255, 0.03) !important;
   backdrop-filter: blur(28px) saturate(190%) !important;
@@ -639,136 +542,113 @@ html.dark .input::placeholder {
   color: rgba(255, 255, 255, 0.4) !important;
 }
 
+html.dark .btn-secondary {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+}
+html.dark .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  transform: translateY(-1px);
+}
 
-/* ═══════════════════════════════════════════════════════════════════
-   STRICT IMMUTABLE COLORED ELEMENTS (Overrides in Both Modes)
-   High specificity (0, 2, 0) placed at bottom to guarantee rock-solid precedence
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* 1. Emerald Elements: ALWAYS WHITE TEXT in both modes */
-html:not(.dark) .btn-primary,
-html:not(.dark) .btn-primary *,
-html:not(.dark) .badge-emerald,
-html:not(.dark) .badge-emerald *,
-html:not(.dark) .nav-active,
-html:not(.dark) .nav-active *,
-html:not(.dark) .bg-emerald-600,
-html:not(.dark) .bg-emerald-600 *,
-html:not(.dark) .bg-emerald-500,
-html:not(.dark) .bg-emerald-500 *,
-html:not(.dark) .from-emerald-950,
-html:not(.dark) .from-emerald-950 *,
-html.light .btn-primary,
-html.light .btn-primary *,
-html.light .badge-emerald,
-html.light .badge-emerald *,
-html.light .nav-active,
-html.light .nav-active *,
-html.light .bg-emerald-600,
-html.light .bg-emerald-600 *,
-html.light .bg-emerald-500,
-html.light .bg-emerald-500 *,
-html.light .from-emerald-950,
-html.light .from-emerald-950 *,
-html.dark .btn-primary,
-html.dark .btn-primary *,
-html.dark .badge-emerald,
-html.dark .badge-emerald *,
-html.dark .nav-active,
-html.dark .nav-active *,
-html.dark .bg-emerald-600,
-html.dark .bg-emerald-600 *,
-html.dark .bg-emerald-500,
-html.dark .bg-emerald-500 *,
-html.dark .from-emerald-950,
-html.dark .from-emerald-950 * {
+html.dark .btn-ghost {
   color: #ffffff !important;
 }
 
-/* 2. Dark Elements with White Text: NEVER inverted to black on black in light mode */
-html:not(.dark) .bg-black.text-white,
-html:not(.dark) .bg-black.text-white *,
-html.light .bg-black.text-white,
-html.light .bg-black.text-white *,
-html:not(.dark) .bg-black .text-white,
-html.light .bg-black .text-white {
+html.dark .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white) {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
   color: #ffffff !important;
 }
-
-/* 3. Yellow Elements: ALWAYS BLACK TEXT in both modes */
-html:not(.dark) .btn-yellow,
-html:not(.dark) .btn-yellow *,
-html:not(.dark) .btn-saffron,
-html:not(.dark) .btn-saffron *,
-html:not(.dark) .badge-yellow,
-html:not(.dark) .badge-yellow *,
-html:not(.dark) .badge-saffron,
-html:not(.dark) .badge-saffron *,
-html:not(.dark) .bg-yellow-400,
-html:not(.dark) .bg-yellow-400 *,
-html.light .btn-yellow,
-html.light .btn-yellow *,
-html.light .btn-saffron,
-html.light .btn-saffron *,
-html.light .badge-yellow,
-html.light .badge-yellow *,
-html.light .badge-saffron,
-html.light .badge-saffron *,
-html.light .bg-yellow-400,
-html.light .bg-yellow-400 *,
-html.dark .btn-yellow,
-html.dark .btn-yellow *,
-html.dark .btn-saffron,
-html.dark .btn-saffron *,
-html.dark .badge-yellow,
-html.dark .badge-yellow *,
-html.dark .badge-saffron,
-html.dark .badge-saffron *,
-html.dark .bg-yellow-400,
-html.dark .bg-yellow-400 * {
+html.dark .badge-black,
+html.dark .badge-neutral {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+html.dark .badge-white {
+  background: #ffffff !important;
   color: #000000 !important;
 }
 
-/* 4. Inverted Badges: White and Black Badges */
-html.dark .badge-black,
-html.dark .badge-neutral {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff !important;
-}
-html:not(.dark) .badge-black,
-html:not(.dark) .badge-neutral,
-html.light .badge-black,
-html.light .badge-neutral {
-  background: rgba(9, 9, 11, 0.06);
-  border: 1px solid rgba(9, 9, 11, 0.12);
-  color: #09090b !important;
+/* Striped Bar in Dark Mode (White Diagonal Lines) */
+html.dark .striped-bar {
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08) 3px, transparent 3px, transparent 6px) !important;
 }
 
-/* 5. Active Navigation Pill: Solid Emerald with White Text */
-.nav-active {
-  background: #059669 !important;
+
+/* ═══════════════════════════════════════════════════════════════════
+   STRICT IMMUTABLE COLORED ELEMENTS (Overrides in Both Modes)
+   Ensures rock-solid contrast regardless of light/dark mode
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* 1. Emerald Elements: ALWAYS WHITE TEXT in both modes */
+.btn-primary,
+.btn-primary *,
+.badge-emerald,
+.badge-emerald *,
+.nav-active,
+.nav-active *,
+.bg-emerald-600,
+.bg-emerald-600 * {
   color: #ffffff !important;
-  font-weight: 700;
-  border-radius: 0.75rem;
-  box-shadow: 0 4px 20px rgba(5, 150, 105, 0.45) !important;
 }
-.nav-active svg {
+
+/* 2. Yellow Elements: ALWAYS BLACK TEXT in both modes */
+.btn-yellow,
+.btn-yellow *,
+.btn-saffron,
+.btn-saffron *,
+.badge-yellow,
+.badge-yellow *,
+.bg-yellow-400,
+.bg-yellow-400 * {
+  color: #000000 !important;
+}
+
+/* 3. Time Tracker Card: ALWAYS WHITE TEXT in both modes */
+.tracker-card,
+.tracker-card p,
+.tracker-card span,
+.tracker-card div,
+.tracker-card * {
   color: #ffffff !important;
+}
+.tracker-card .text-white\/80 {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+.tracker-card .text-white\/60 {
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+.tracker-card button {
+  color: #000000 !important;
+}
+.tracker-card button * {
+  color: #000000 !important;
 }
 
 /* ── Scrollbars ── */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+html:not(.dark) ::-webkit-scrollbar-thumb,
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(9, 9, 11, 0.18);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #059669;
+  background: #059669 !important;
 }
 
 /* ── Hover Lift with Specular Glass Effect ── */
@@ -778,7 +658,13 @@ html.light .badge-neutral {
 .hover-lift:hover {
   transform: translateY(-2px);
   border-color: rgba(5, 150, 105, 0.4);
+}
+html.dark .hover-lift:hover {
   box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.55), 0 0 20px rgba(5, 150, 105, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+html:not(.dark) .hover-lift:hover,
+html.light .hover-lift:hover {
+  box-shadow: 0 8px 28px 0 rgba(0, 0, 0, 0.06), 0 0 16px rgba(5, 150, 105, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 textarea.input { resize: none; }

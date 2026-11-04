@@ -1,9 +1,7 @@
 import { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Users, UserCheck, ShieldCheck, Download,
-  Activity, ArrowUpRight, Play, RefreshCw, Calendar,
-  Search, ChevronDown, CheckCircle2, MessageSquare, GraduationCap, Link2
+  Calendar, Search, ChevronDown, Play, GraduationCap, Link2
 } from 'lucide-react';
 
 const userDistribution = [
@@ -11,7 +9,7 @@ const userDistribution = [
   { label: 'Admins', value: '3,256', sub: 'Tertiary oversight', icon: ShieldCheck },
   { label: 'Mentors', value: '932', sub: 'Alumni pool', icon: UserCheck },
   { label: 'Mentees', value: '466', sub: 'IITM BS Degree', icon: GraduationCap },
-  { label: 'Total Pairs', value: '466', sub: '1:1 Strict Invariant', icon: Link2, highlight: true },
+  { label: 'Total Pairs', value: '466', sub: 'Strict Invariant', icon: Link2, highlight: true },
 ];
 
 type TermId = 'jan' | 'may' | 'sep';
@@ -21,7 +19,7 @@ interface TermMeta {
   id: TermId;
   label: string;
   name: string;
-  months: [string, string, string];
+  months: [string, string, string, string];
   startMonth: number;
 }
 
@@ -30,21 +28,21 @@ const termsConfig: Record<TermId, TermMeta> = {
     id: 'jan',
     label: 'Jan Term',
     name: 'January Term',
-    months: ['January', 'February', 'March'],
+    months: ['Jan', 'Feb', 'Mar', 'Apr'],
     startMonth: 0,
   },
   may: {
     id: 'may',
     label: 'May Term',
     name: 'May Term',
-    months: ['May', 'June', 'July'],
+    months: ['May', 'Jun', 'Jul', 'Aug'],
     startMonth: 4,
   },
   sep: {
     id: 'sep',
     label: 'September Term',
     name: 'September Term',
-    months: ['September', 'October', 'November'],
+    months: ['Sep', 'Oct', 'Nov', 'Dec'],
     startMonth: 8,
   },
 };
@@ -78,13 +76,13 @@ function generateHeatmapMatrix(
 
   for (let d = 0; d < 7; d++) {
     const row: HeatmapCell[] = [];
-    for (let w = 0; w < 13; w++) {
-      const seed = Math.abs(Math.sin(year * 1000 + meta.startMonth * 100 + w * 13 + d * 7)) * 10000;
+    for (let w = 0; w < 17; w++) {
+      const seed = Math.abs(Math.sin(year * 1000 + meta.startMonth * 100 + w * 17 + d * 7)) * 10000;
       const randVal = seed - Math.floor(seed);
 
       const isWeekend = d === 0 || d === 6;
-      const isPeakDay = d === 2 || d === 3; // Tue, Wed
-      const isMidTerm = w >= 3 && w <= 9;
+      const isPeakDay = d === 2 || d === 3;
+      const isMidTerm = w >= 4 && w <= 12;
 
       let base = Math.floor(randVal * 16) + 1;
       if (isWeekend) {
@@ -163,7 +161,6 @@ export default function AdminDashboard() {
   const [contribType, setContribType] = useState<'all' | 'messages' | 'meetings'>('all');
   const [userFilter, setUserFilter] = useState<'all' | 'mentees' | 'mentors'>('all');
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
-  const [filterPeriod, setFilterPeriod] = useState<'today' | 'week' | 'month' | 'all'>('month');
   const [searchQuery, setSearchQuery] = useState('');
   const [simulating, setSimulating] = useState(false);
   const [engineResult, setEngineResult] = useState<string | null>(null);
@@ -198,7 +195,7 @@ export default function AdminDashboard() {
     setSimulating(true);
     setTimeout(() => {
       setSimulating(false);
-      setEngineResult('Allotment Batch Complete: 142 students paired autonomously with 1:1 invariant verified.');
+      setEngineResult('Allotment Batch Complete: 142 students paired autonomously.');
     }, 600);
   }
 
@@ -210,15 +207,11 @@ export default function AdminDashboard() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
-      {/* ══ I-Mentor Header: "Your Analytical Board" + Actions ══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
             Your Analytical Board
           </h1>
-          <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
-            Strict 1:1 Blind Allotment & Tertiary Oversight
-          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -234,19 +227,13 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ══ I-Mentor Reference 1: "Smart User Distribution" Large Featured Card ══ */}
       <div className="card-dark p-6 relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-bold text-black dark:text-white">Smart User Distribution</h2>
-            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              Autonomous 1:1 bipartite allotment pool & verified ecosystem capacity.
-            </p>
+            <h2 className="text-lg font-bold text-black dark:text-white">User Distribution</h2>
           </div>
-          <span className="badge-emerald font-mono">Live Telemetry</span>
         </div>
 
-        {/* 5 Sub-cards inside the dark card */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
           {userDistribution.map((item) => {
             const Icon = item.icon;
@@ -273,48 +260,34 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ══ I-Mentor Middle Row: Contributors (Heatmap) & User Engagements (Bar Breakdown) ══ */}
       <div className="grid lg:grid-cols-3 gap-5">
-        {/* I-Mentor Card 1: Contributors Activity Heatmap (2 Columns) */}
         <div className="card p-5 lg:col-span-2 flex flex-col justify-between">
           <div>
-            {/* Top Controls: Title & Stats + Year & Term Switches */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-black dark:text-white text-sm">Contributors Activity</h3>
-                  <span className="badge-emerald text-[10px] font-mono">
-                    {termsConfig[selectedTerm].name} {selectedYear}
-                  </span>
-                </div>
+                <h3 className="font-bold text-black dark:text-white text-sm">Contributors Activity</h3>
                 <p className="text-xs text-black/60 dark:text-white/50 mt-1">
                   <strong className="text-black dark:text-white font-mono font-bold">
                     {totalContributions.toLocaleString()}
                   </strong>{' '}
-                  contributions across 13 weeks (3-month trimester)
+                  contributions across 17 weeks (4-month term)
                 </p>
               </div>
 
-              {/* Year & Term Selectors */}
               <div className="flex flex-wrap items-center gap-2">
-                {/* Year Selector */}
-                <div className="flex bg-black/5 dark:bg-white/5 rounded-xl p-0.5 border border-black/10 dark:border-white/10">
-                  {([2026, 2025, 2024] as const).map((yr) => (
-                    <button
-                      key={yr}
-                      onClick={() => setSelectedYear(yr)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all cursor-pointer ${
-                        selectedYear === yr
-                          ? 'bg-black text-white dark:bg-white dark:text-black shadow-xs'
-                          : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white'
-                      }`}
-                    >
-                      {yr}
-                    </button>
-                  ))}
+                <div className="relative inline-flex items-center">
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value) as YearId)}
+                    className="appearance-none bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 rounded-xl pl-3 pr-7 py-1 text-xs font-mono font-bold text-black dark:text-white cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 focus:outline-none focus:border-emerald-500 transition-colors"
+                  >
+                    <option value={2026} className="bg-white dark:bg-neutral-900 text-black dark:text-white">2026</option>
+                    <option value={2025} className="bg-white dark:bg-neutral-900 text-black dark:text-white">2025</option>
+                    <option value={2024} className="bg-white dark:bg-neutral-900 text-black dark:text-white">2024</option>
+                  </select>
+                  <ChevronDown size={12} className="absolute right-2 text-black/40 dark:text-white/40 pointer-events-none" />
                 </div>
 
-                {/* Term Selector */}
                 <div className="flex bg-black/5 dark:bg-white/5 rounded-xl p-0.5 border border-black/10 dark:border-white/10">
                   {(['jan', 'may', 'sep'] as const).map((tId) => (
                     <button
@@ -333,7 +306,6 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Sub-Filters: [All | Meetings | Messages] & [All | Mentees | Mentors] */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-black/10 dark:border-white/10 text-xs">
               <div className="flex items-center gap-1.5">
                 {(['all', 'meetings', 'messages'] as const).map((type) => (
@@ -371,11 +343,10 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* GitHub-style Heatmap Months Row (3 months spanned across 13 weeks) */}
             <div className="flex items-center gap-2 mb-1.5 pl-7 sm:pl-8">
               <div
                 className="flex-1"
-                style={{ display: 'grid', gridTemplateColumns: 'repeat(13, minmax(0, 1fr))', gap: '4px' }}
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(17, minmax(0, 1fr))', gap: '3px' }}
               >
                 <div className="col-span-4 text-[11px] font-bold text-black/60 dark:text-white/60">
                   {termsConfig[selectedTerm].months[0]}
@@ -383,16 +354,17 @@ export default function AdminDashboard() {
                 <div className="col-span-4 text-[11px] font-bold text-black/60 dark:text-white/60">
                   {termsConfig[selectedTerm].months[1]}
                 </div>
-                <div className="col-span-5 text-[11px] font-bold text-black/60 dark:text-white/60">
+                <div className="col-span-4 text-[11px] font-bold text-black/60 dark:text-white/60">
                   {termsConfig[selectedTerm].months[2]}
+                </div>
+                <div className="col-span-5 text-[11px] font-bold text-black/60 dark:text-white/60">
+                  {termsConfig[selectedTerm].months[3]}
                 </div>
               </div>
             </div>
 
-            {/* GitHub-style Heatmap Grid (7 rows for Sun..Sat x 13 week columns) */}
             <div className="space-y-1">
               {heatmapMatrix.map((row, rIdx) => {
-                // GitHub standard row display: Mon, Wed, Fri
                 const dayLabels = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
                 return (
                   <div key={rIdx} className="flex items-center gap-2">
@@ -401,7 +373,7 @@ export default function AdminDashboard() {
                     </span>
                     <div
                       className="flex-1"
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(13, minmax(0, 1fr))', gap: '4px' }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(17, minmax(0, 1fr))', gap: '3px' }}
                     >
                       {row.map((cell, cIdx) => (
                         <div
@@ -419,9 +391,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Bottom Info Bar & GitHub-style Legend */}
           <div className="pt-4 mt-4 border-t border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            {/* Interactive cell preview / Term detail */}
             <div className="text-black/60 dark:text-white/60 min-h-[20px] flex items-center">
               {hoveredCell ? (
                 <span className="font-mono text-emerald-500 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
@@ -438,12 +408,11 @@ export default function AdminDashboard() {
                 </span>
               ) : (
                 <span className="text-[11px] text-black/40 dark:text-white/40">
-                  IITM BS 3-Month Trimester ({termsConfig[selectedTerm].months.join(' • ')})
+                  IITM BS 4-Month Term ({termsConfig[selectedTerm].months.join(' • ')})
                 </span>
               )}
             </div>
 
-            {/* GitHub Legend */}
             <div className="flex items-center gap-1.5 self-end sm:self-auto text-black/40 dark:text-white/40 text-[11px]">
               <span>Less</span>
               <span className="w-3 h-3 rounded-[3px] bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5" />
@@ -456,7 +425,6 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* I-Mentor Card 2: User Engagements & Autonomous Engine Trigger */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -464,20 +432,13 @@ export default function AdminDashboard() {
               <span className="badge-emerald">Mentees</span>
             </div>
 
-            {/* Engagement Bars matching I-Mentor reference */}
             <div className="space-y-4 my-2">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="text-black/60 dark:text-white/60">Returning Mentees</span>
                   <span className="font-bold text-emerald-400 font-mono">94%</span>
                 </div>
-                {/* Striped Bar */}
-                <div
-                  className="w-full h-5 rounded-lg border border-black/15 dark:border-white/20 overflow-hidden"
-                  style={{
-                    backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.1), rgba(255,255,255,0.1) 4px, transparent 4px, transparent 8px)',
-                  }}
-                >
+                <div className="w-full h-5 rounded-lg border border-black/15 dark:border-white/20 overflow-hidden striped-bar">
                   <div className="h-full bg-emerald-600/80" style={{ width: '94%' }} />
                 </div>
               </div>
@@ -504,7 +465,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Autonomous Engine Batch Action */}
           <div className="pt-4 border-t border-black/10 dark:border-white/10">
             <button
               onClick={runEngine}
@@ -523,12 +483,11 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ══ I-Mentor Bottom Section: "User Insight" Table ══ */}
       <div className="card p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="font-bold text-black dark:text-white text-sm">User Insight</h3>
-            <p className="text-xs text-black/50 dark:text-white/50">Active 1:1 Pairings & Verified Interactions</p>
+            <p className="text-xs text-black/50 dark:text-white/50">Active Pairings & Verified Interactions</p>
           </div>
 
           <div className="relative flex items-center">

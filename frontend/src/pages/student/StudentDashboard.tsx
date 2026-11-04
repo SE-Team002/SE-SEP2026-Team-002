@@ -8,16 +8,6 @@ import {
   MessageSquare
 } from 'lucide-react';
 
-const analyticsDays = [
-  { day: 'S', height: 'h-14', type: 'striped', label: 'Sun' },
-  { day: 'M', height: 'h-24', type: 'solid', label: 'Mon' },
-  { day: 'T', height: 'h-20', type: 'active', percent: '74%', label: 'Tue' },
-  { day: 'W', height: 'h-32', type: 'solid', label: 'Wed' },
-  { day: 'T', height: 'h-16', type: 'striped', label: 'Thu' },
-  { day: 'F', height: 'h-12', type: 'striped', label: 'Fri' },
-  { day: 'S', height: 'h-14', type: 'striped', label: 'Sat' },
-];
-
 const actionItems = [
   { id: '1', title: 'System Design Architecture', due: 'Nov 15, 2026', icon: Cpu, done: true },
   { id: '2', title: 'FastAPI Model Serving API', due: 'Nov 20, 2026', icon: Code2, done: true },
@@ -68,20 +58,19 @@ export default function StudentDashboard() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
-      {/* ══ Donezo Header: Title + Subtitle + Action Buttons ══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
             Dashboard
           </h1>
           <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
-            Plan, prioritize, and accomplish your mentoring milestones with ease.
+            Plan, prioritize, and track your mentorship sessions with ease.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <Link to="/student/mentorship" className="btn-primary py-2 px-3.5">
-            <Plus size={14} /> Add Milestone
+            <Plus size={14} /> Log Progress
           </Link>
           <Link to="/student/messages" className="btn-secondary py-2 px-3.5">
             Sync Calendar
@@ -89,9 +78,7 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Top Stats Row: 4 Metric Cards with Circular Arrow Button ══ */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Highlighted Solid Emerald Glass Card */}
         <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-white/90">Total Sessions</span>
@@ -110,7 +97,6 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Card 2: Conducted Sessions */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Conducted Sessions</span>
@@ -129,26 +115,24 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Card 3: Active Milestones */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Active Milestones</span>
+            <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Attendance Verification</span>
             <div className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
               <ArrowUpRight size={14} className="text-black/70 dark:text-white/70" />
             </div>
           </div>
           <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">04</p>
+            <p className="text-3xl font-bold font-mono text-black dark:text-white">100%</p>
             <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400">
-                +2
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                Verified
               </span>
-              <span className="text-xs text-black/50 dark:text-white/50">Increased from last month</span>
+              <span className="text-xs text-black/50 dark:text-white/50">8 of 8 syncs verified</span>
             </div>
           </div>
         </div>
 
-        {/* Card 4: Next Session */}
         <div className="card p-5 flex flex-col justify-between hover-lift">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Next Session</span>
@@ -165,56 +149,7 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Middle Row: Project Analytics | Reminders | Project List ══ */}
-      <div className="grid lg:grid-cols-3 gap-5">
-        {/* Donezo Card 1: Project Analytics (Pill Bars with Tooltip) */}
-        <div className="card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-black dark:text-white text-sm">Project Analytics</h3>
-              <span className="text-xs text-black/50 dark:text-white/50 font-medium">Activity</span>
-            </div>
-
-            {/* Authentic Pill-Shaped Vertical Bars matching Donezo Reference */}
-            <div className="flex items-end justify-between gap-2 h-44 px-2 pt-6 pb-2">
-              {analyticsDays.map((col, idx) => (
-                <div key={idx} className="flex-1 flex flex-col items-center gap-2 relative">
-                  {col.type === 'active' && (
-                    <div className="absolute -top-6 px-1.5 py-0.5 rounded-md bg-black dark:bg-white text-white dark:text-black text-[9px] font-bold shadow-md animate-bounce">
-                      {col.percent}
-                    </div>
-                  )}
-                  <div className="w-full flex justify-center">
-                    {col.type === 'striped' ? (
-                      <div
-                        className={`w-7 rounded-full border border-black/15 dark:border-white/20 ${col.height}`}
-                        style={{
-                          backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.08), rgba(255,255,255,0.08) 3px, transparent 3px, transparent 6px)',
-                        }}
-                      />
-                    ) : col.type === 'active' ? (
-                      <div
-                        className={`w-7 rounded-full bg-emerald-500/80 border border-emerald-400 shadow-[0_0_16px_rgba(5,150,105,0.5)] ${col.height}`}
-                      />
-                    ) : (
-                      <div
-                        className={`w-7 rounded-full bg-emerald-600 ${col.height}`}
-                      />
-                    )}
-                  </div>
-                  <span className="text-xs font-bold text-black/50 dark:text-white/50">{col.day}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-xs text-black/50 dark:text-white/50">
-            <span>Weekly Target: 8 hrs</span>
-            <span className="text-emerald-400 font-bold">+25%</span>
-          </div>
-        </div>
-
-        {/* Donezo Card 2: Reminders Card */}
+      <div className="grid lg:grid-cols-2 gap-5">
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -248,7 +183,6 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 3: Allotted Tasks List */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -299,9 +233,7 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* ══ Donezo Bottom Row: Mentor Guidance | Task Progress | Time Tracker ══ */}
       <div className="grid lg:grid-cols-3 gap-5">
-        {/* Card 1: Mentor Guidance & Directive */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -309,10 +241,9 @@ export default function StudentDashboard() {
                 <Sparkles size={16} className="text-emerald-400" />
                 <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
               </div>
-              <span className="badge-emerald text-[10px] font-mono">1:1 Assigned</span>
+              <span className="badge-emerald text-[10px] font-mono">Assigned</span>
             </div>
 
-            {/* Mentor Overview Header */}
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
@@ -332,7 +263,6 @@ export default function StudentDashboard() {
               </Link>
             </div>
 
-            {/* Recent Directive / Feedback Quote */}
             <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2">
               <div className="flex items-center justify-between text-[10px]">
                 <span className="font-bold text-black/70 dark:text-white/70 uppercase tracking-wider">Latest Directive</span>
@@ -343,7 +273,6 @@ export default function StudentDashboard() {
               </p>
             </div>
 
-            {/* Priority Focus Areas */}
             <div className="mt-3 flex items-center gap-1.5 flex-wrap">
               {mentorGuidance.focusAreas.map((tag) => (
                 <span
@@ -364,17 +293,14 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Card 2: Task Progress (Arch Semicircular Gauge) */}
         <div className="card p-5 flex flex-col items-center justify-between text-center">
           <div className="w-full flex items-center justify-between mb-1">
             <h3 className="font-bold text-black dark:text-white text-sm">Task Progress</h3>
             <span className="badge-emerald text-[10px]">Mentor Allotted</span>
           </div>
 
-          {/* Semicircle Gauge showing Task Completion against Allotted */}
           <div className="relative w-48 h-28 flex flex-col items-center justify-end my-2">
             <svg className="w-48 h-28" viewBox="0 0 200 110">
-              {/* Background Arch */}
               <path
                 d="M 20 100 A 80 80 0 0 1 180 100"
                 fill="none"
@@ -383,7 +309,6 @@ export default function StudentDashboard() {
                 strokeWidth="20"
                 strokeLinecap="round"
               />
-              {/* Completed Emerald Arch */}
               <path
                 d="M 20 100 A 80 80 0 0 1 180 100"
                 fill="none"
@@ -404,7 +329,6 @@ export default function StudentDashboard() {
             </div>
           </div>
 
-          {/* Task Legend */}
           <div className="w-full pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-center gap-4 text-[11px] text-black/60 dark:text-white/60">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -421,9 +345,7 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        {/* Donezo Card 3: Time Tracker with Wavy Topographic Background */}
-        <div className="rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
-          {/* Subtle Topographic Wavy Line Overlay */}
+        <div className="tracker-card rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
           <svg
             className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
             viewBox="0 0 300 200"

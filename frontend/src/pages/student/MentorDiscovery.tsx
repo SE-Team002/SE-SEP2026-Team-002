@@ -10,7 +10,7 @@ export default function MentorDiscovery() {
         </div>
 
         <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
-          Blind 1:1 Allotment Protocol
+          Blind Allotment Protocol
         </h1>
 
         <p className="text-xs text-black/60 dark:text-white/60 max-w-md mx-auto leading-relaxed">
@@ -19,7 +19,7 @@ export default function MentorDiscovery() {
 
         <div className="pt-4 flex justify-center">
           <Link to="/student/mentorship" className="btn-primary py-2.5 px-5 flex items-center gap-2 text-xs font-bold shadow-lg">
-            <span>Go to My 1:1 Mentorship Workspace</span>
+            <span>Go to My Mentorship Workspace</span>
             <ArrowRight size={14} />
           </Link>
         </div>

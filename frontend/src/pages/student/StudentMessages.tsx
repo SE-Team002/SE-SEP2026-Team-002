@@ -53,7 +53,7 @@ export default function StudentMessages() {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-bold text-black dark:text-white text-sm">Rahul Verma</h2>
-              <span className="badge-emerald text-[10px]">1:1 Mentor</span>
+              <span className="badge-emerald text-[10px]">Mentor</span>
             </div>
             <p className="text-xs text-black/50 dark:text-white/50">Google • ML Engineer (IITM BS Alum)</p>
           </div>

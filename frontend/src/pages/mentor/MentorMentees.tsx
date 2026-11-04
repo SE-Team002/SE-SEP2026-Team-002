@@ -60,7 +60,7 @@ export default function MentorMentees() {
       <div>
         <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">My Mentee Workspace</h1>
         <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-          Active 1:1 dedicated mentee • Session verification & progress logging (Zero-rating policy)
+          Active dedicated mentee • Session verification & progress logging (Zero-rating policy)
         </p>
       </div>
 
