@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { LayoutDashboard, UserCircle, Inbox, Users, MessageSquare, LogOut, Briefcase, Award } from 'lucide-react';
+import { LayoutDashboard, UserCircle, Inbox, Users, MessageSquare, LogOut, Briefcase } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
@@ -20,100 +20,108 @@ export default function MentorLayout() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
-      {/* Glass Sidebar (Donezo Reference Layout) */}
-      <aside className="glass-sidebar w-64 flex flex-col shrink-0">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 px-6 py-5 border-b border-black/5 dark:border-white/5">
-          <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-yellow-400 text-black font-bold shadow-[0_2px_12px_rgba(234,179,8,0.35)]">
-            <Briefcase size={18} />
+      {/* Glass Sidebar with Unified Emerald Gradient & Botanical Artwork */}
+      <aside className="glass-sidebar relative w-64 flex flex-col shrink-0 overflow-hidden border-r border-black/10 dark:border-white/10 select-none">
+        {/* Background Layer: Continuous Emerald Gradient Canvas */}
+        <div className="sidebar-emerald-canvas absolute inset-0 z-0 pointer-events-none select-none overflow-hidden">
+          {/* Botanical Illustration Layer with Ultra-Smooth Mask Fade (spans full height, zero harsh cutoff) */}
+          <div className="sidebar-illustration-layer">
+            <img
+              src="/illustration.jpg"
+              alt=""
+              className="w-full h-full object-cover object-bottom"
+            />
+            {/* Subtle Emerald Harmony Overlay */}
+            <div className="absolute inset-0 bg-gradient-to-t from-transparent via-[#2D5337]/15 to-[#2D5337]/35 pointer-events-none" />
           </div>
-          <span className="font-bold text-black dark:text-white text-base tracking-tight">MentorLink</span>
+
+          {/* Frosted Glass Sheen across entire sidebar */}
+          <div className="absolute inset-0 backdrop-blur-[1px] bg-white/[0.03] pointer-events-none" />
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
         </div>
 
-        {/* Navigation */}
-        <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
-          {/* MENU Section */}
-          <div>
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40 mb-2">
-              Menu
-            </p>
-            <nav className="space-y-1">
-              {menuItems.map(({ to, icon: Icon, label, badge }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
-                      isActive
-                        ? 'nav-active'
-                        : 'text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-                    )
-                  }
-                >
-                  <div className="flex items-center gap-2.5">
+        {/* Sidebar Interactive Content Layer */}
+        <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 px-6 py-5 border-b border-black/10 dark:border-white/10">
+            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-yellow-400 text-black font-bold shadow-[0_2px_12px_rgba(234,179,8,0.35)]">
+              <Briefcase size={18} />
+            </div>
+            <span className="font-bold text-black dark:text-white text-base tracking-tight">MentorLink</span>
+          </div>
+
+          {/* Navigation */}
+          <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+            {/* MENU Section */}
+            <div>
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/60 mb-2">
+                Menu
+              </p>
+              <nav className="space-y-1">
+                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
+                        isActive
+                          ? 'nav-active'
+                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                      )
+                    }
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </div>
+                    {badge && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10">
+                        {badge}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </nav>
+            </div>
+
+            {/* GENERAL Section */}
+            <div>
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/60 mb-2">
+                General
+              </p>
+              <nav className="space-y-1">
+                {generalItems.map(({ to, icon: Icon, label }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
+                        isActive
+                          ? 'nav-active'
+                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                      )
+                    }
+                  >
                     <Icon size={16} />
                     <span>{label}</span>
-                  </div>
-                  {badge && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/5 dark:bg-white/10 text-black dark:text-white">
-                      {badge}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-
-          {/* GENERAL Section */}
-          <div>
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/40 dark:text-white/40 mb-2">
-              General
-            </p>
-            <nav className="space-y-1">
-              {generalItems.map(({ to, icon: Icon, label }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
-                      isActive
-                        ? 'nav-active'
-                        : 'text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-                    )
-                  }
-                >
-                  <Icon size={16} />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-        </div>
-
-        {/* Donezo-style Bottom Teaser Card */}
-        <div className="px-3 mb-2">
-          <div className="p-3.5 rounded-2xl bg-yellow-500/10 dark:bg-yellow-950/40 border border-yellow-500/30 relative overflow-hidden">
-            <div className="w-6 h-6 rounded-lg bg-yellow-400 text-black flex items-center justify-center text-xs mb-2 shadow-[0_2px_8px_rgba(234,179,8,0.3)]">
-              <Award size={12} />
-            </div>
-            <p className="text-xs font-bold text-black dark:text-white">Voluntary Alumni Mentor</p>
-            <p className="text-[10px] text-black/50 dark:text-white/50 mt-0.5 leading-tight">Zero Evaluative Ratings • Attendance Only</p>
-            <div className="mt-2.5">
-              <span className="badge-yellow text-[9px] py-0 px-2 font-mono">IIT Madras Alum</span>
+                  </NavLink>
+                ))}
+              </nav>
             </div>
           </div>
-        </div>
 
-        {/* Sign out */}
-        <div className="p-3 border-t border-black/10 dark:border-white/10">
-          <button
-            onClick={logout}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-black/60 dark:text-white/50 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-          >
-            <LogOut size={15} /> Sign out
-          </button>
+          {/* Sign out (Shifted 20px up with High-Visibility Frosted Glass in Light Mode) */}
+          <div className="px-3.5 mb-5">
+            <button
+              onClick={logout}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg bg-white/95 hover:bg-white text-emerald-950 border border-black/15 backdrop-blur-md dark:bg-black/40 dark:hover:bg-black/60 dark:text-white dark:border-white/20 hover:scale-[1.02]"
+            >
+              <LogOut size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Sign out</span>
+            </button>
+          </div>
         </div>
       </aside>
 

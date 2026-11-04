@@ -531,7 +531,7 @@ export default function StudentMentorship() {
       </div>
 
       {showNewProgressModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/70 backdrop-blur-md p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
           <div className="card w-full max-w-lg p-6 relative space-y-4 shadow-2xl">
             <button
               onClick={() => setShowNewProgressModal(false)}
@@ -613,7 +613,7 @@ export default function StudentMentorship() {
       )}
 
       {showReallotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/70 backdrop-blur-md p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
           <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
             <button
               onClick={() => setShowReallotModal(false)}

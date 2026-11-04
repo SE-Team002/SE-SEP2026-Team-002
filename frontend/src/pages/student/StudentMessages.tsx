@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Shield } from 'lucide-react';
+import { Send } from 'lucide-react';
 
 interface ChatMessage {
   id: string;
@@ -58,11 +58,6 @@ export default function StudentMessages() {
             <p className="text-xs text-black/50 dark:text-white/50">Google • ML Engineer (IITM BS Alum)</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-          <Shield size={13} />
-          <span>Confidential Chat</span>
-        </div>
       </div>
 
       {/* ══ Messages Feed ══ */}
@@ -103,7 +98,7 @@ export default function StudentMessages() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Message mentor privately (Confidential channel)..."
+          placeholder="Type a message..."
           className="input flex-1 text-xs"
         />
         <button
