@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
-from app.routers import auth
+from app.routers import auth, mentors, students
 
 
 @asynccontextmanager
@@ -33,3 +33,5 @@ def health():
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(students.router, prefix="/api")
+app.include_router(mentors.router, prefix="/api")

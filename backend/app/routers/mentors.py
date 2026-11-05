@@ -1,0 +1,114 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+
+from app.db import dumps, many, mentor_profile, public_mentor, session
+from app.security import current_user, only_self
+
+router = APIRouter(tags=["mentors"])
+
+MENTOR_FIELDS = {
+    "currentRole": "current_role",
+    "company": "company",
+    "industry": "industry",
+    "yearsExperience": "years_experience",
+    "specializations": "specializations",
+    "skills": "skills",
+    "bio": "bio",
+    "linkedinUrl": "linkedin_url",
+    "isAvailable": "is_available",
+    "maxMentees": "max_mentees",
+    "preferredCommunication": "preferred_communication",
+    "category": "category",
+    "degreeTrack": "degree_track",
+    "graduationYear": "graduation_year",
+    "csrPartnerOrg": "csr_partner_org",
+}
+JSON_FIELDS = {"specializations", "skills"}
+BOOL_FIELDS = {"isAvailable"}
+
+
+class MentorPatch(BaseModel):
+    currentRole: str | None = None
+    company: str | None = None
+    industry: str | None = None
+    yearsExperience: int | None = None
+    specializations: list[str] | None = None
+    skills: list[str] | None = None
+    bio: str | None = None
+    linkedinUrl: str | None = None
+    isAvailable: bool | None = None
+    maxMentees: int | None = None
+    preferredCommunication: str | None = None
+    category: str | None = None
+    degreeTrack: str | None = None
+    graduationYear: int | None = None
+    csrPartnerOrg: str | None = None
+
+
+def paginate(rows: list, page: int, page_size: int) -> dict:
+    page = max(page, 1)
+    page_size = min(max(page_size, 1), 100)
+    total = len(rows)
+    start = (page - 1) * page_size
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    return {
+        "data": rows[start:start + page_size],
+        "total": total,
+        "page": page,
+        "pageSize": page_size,
+        "totalPages": total_pages,
+    }
+
+
+@router.get("/mentors/{mentor_id}/profile")
+def get_profile(mentor_id: str, user: dict = Depends(current_user)):
+    only_self(user, mentor_id)
+    with session() as conn:
+        row = mentor_profile(conn, mentor_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Mentor profile not found")
+        return public_mentor(row)
+
+
+@router.put("/mentors/{mentor_id}/profile")
+def update_profile(mentor_id: str, body: MentorPatch, user: dict = Depends(current_user)):
+    only_self(user, mentor_id)
+    changes = body.model_dump(exclude_unset=True)
+    with session() as conn:
+        row = mentor_profile(conn, mentor_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Mentor profile not found")
+        for key, value in changes.items():
+            column = MENTOR_FIELDS[key]
+            if key in JSON_FIELDS:
+                stored = dumps(value)
+            elif key in BOOL_FIELDS:
+                stored = 1 if value else 0
+            else:
+                stored = value
+            conn.execute(f"UPDATE mentor_profiles SET {column} = ? WHERE user_id = ?", (stored, mentor_id))
+        return public_mentor(mentor_profile(conn, mentor_id))
+
+
+@router.get("/mentors")
+def browse(
+    industry: str | None = None,
+    skill: str | None = None,
+    available: bool | None = None,
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(20, ge=1, le=100),
+    _user: dict = Depends(current_user),
+):
+    with session() as conn:
+        rows = many(conn, "SELECT * FROM mentor_profiles ORDER BY company, current_role")
+        listed = []
+        for row in rows:
+            item = public_mentor(row)
+            if industry and item["industry"].lower() != industry.lower():
+                continue
+            if skill and skill.lower() not in [s.lower() for s in item["skills"]]:
+                continue
+            if available is not None and item["isAvailable"] != available:
+                continue
+            listed.append(item)
+        return paginate(listed, page, pageSize)
