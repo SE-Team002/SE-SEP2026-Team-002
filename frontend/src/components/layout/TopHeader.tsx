@@ -1,7 +1,8 @@
-import { Search, Bell, Mail, Sun, Moon } from 'lucide-react';
+import { Search, Mail, Sun, Moon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import NotificationDropdown from './NotificationDropdown';
 
 interface TopHeaderProps {
   portalTitle?: string;
@@ -17,11 +18,13 @@ export default function TopHeader({
   const messagesPath = user?.role === 'mentor' ? '/mentor/messages' : user?.role === 'student' ? '/student/messages' : '/admin/connections';
 
   return (
-    <header className="glass-floating-header mx-4 sm:mx-6 mt-3.5 mb-1.5 flex items-center justify-between px-6 sm:px-8 py-[15px] min-h-[71px] transition-colors rounded-full border border-black/10 dark:border-white/15 text-black dark:text-white relative overflow-hidden select-none shrink-0 z-20">
-      {/* Subtle Ambient Emerald Lighting matching the theme */}
-      <div className="hidden dark:block absolute -top-10 left-1/4 w-72 h-20 bg-emerald-400/15 rounded-full blur-2xl pointer-events-none" />
-      <div className="hidden dark:block absolute -bottom-8 right-1/3 w-64 h-16 bg-emerald-300/10 rounded-full blur-2xl pointer-events-none" />
-      <div className="dark:hidden absolute -top-10 left-1/4 w-60 h-20 bg-emerald-500/8 rounded-full blur-2xl pointer-events-none" />
+    <header className="glass-floating-header mx-4 sm:mx-6 mt-3.5 mb-1.5 flex items-center justify-between px-6 sm:px-8 py-[15px] min-h-[71px] transition-colors rounded-full border border-black/10 dark:border-white/15 text-black dark:text-white relative select-none shrink-0 z-30">
+      {/* Subtle Ambient Emerald Lighting matching the theme (clipped to pill) */}
+      <div className="absolute inset-0 overflow-hidden rounded-full pointer-events-none">
+        <div className="hidden dark:block absolute -top-10 left-1/4 w-72 h-20 bg-emerald-400/15 rounded-full blur-2xl" />
+        <div className="hidden dark:block absolute -bottom-8 right-1/3 w-64 h-16 bg-emerald-300/10 rounded-full blur-2xl" />
+        <div className="dark:hidden absolute -top-10 left-1/4 w-60 h-20 bg-emerald-500/8 rounded-full blur-2xl" />
+      </div>
 
       <div className="flex items-center gap-3 relative z-10">
         <div className="relative flex items-center hidden sm:flex">
@@ -83,14 +86,8 @@ export default function TopHeader({
           <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
         </Link>
 
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative p-2.5 rounded-full bg-white/70 dark:bg-white/10 hover:bg-white/90 dark:hover:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/15 backdrop-blur-md transition shadow-xs cursor-pointer"
-        >
-          <Bell size={15} />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-yellow-400" />
-        </button>
+        {/* Interactive Notification Dropdown */}
+        <NotificationDropdown />
 
         <div className="flex items-center gap-2.5 pl-2.5 border-l border-black/15 dark:border-white/15">
           <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs bg-emerald-600 text-white shrink-0 shadow-md ring-2 ring-white/30">
