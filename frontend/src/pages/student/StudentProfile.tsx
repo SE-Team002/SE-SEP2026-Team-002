@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Save, Plus, X, Sparkles } from 'lucide-react';
+import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
+import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
 
 const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
 const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
@@ -7,21 +8,11 @@ const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Con
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
 
 export default function StudentProfile() {
-  const [form, setForm] = useState({
-    rollNumber: '23F3001369',
-    degree: 'BS Data Science',
-    level: 'Level 3 (Degree)',
-    cgpa: '8.5',
-    careerGoal: 'I want to become an ML Engineer at a product-based tech company, working on large-scale recommendation or inference pipelines.',
-    targetRoles: ['ML Engineer', 'Data Scientist'] as string[],
-    targetIndustries: ['Technology', 'Research'] as string[],
-    skills: ['Python', 'Machine Learning', 'SQL', 'TensorFlow'] as string[],
-    bio: 'Final-year IITM BS student with coursework in machine learning, algorithms, and applied statistics.',
-    linkedinUrl: 'https://linkedin.com/in/aman-sagar-iitm',
-    githubUrl: 'https://github.com/amansagar',
-  });
+  const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
+  const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<string | null>(null);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -47,25 +38,55 @@ export default function StudentProfile() {
     setForm((prev) => ({ ...prev, skills: prev.skills.filter((s) => s !== skill) }));
   }
 
+  function handleGenerateGoalSuggestions() {
+    setIsClarifyingGoal(true);
+    setTimeout(() => {
+      setIsClarifyingGoal(false);
+      setAiSuggestions(
+        'AI Structured Recommendations:\n' +
+        '• Suggested Refined Goal: "Targeting Mid-level ML Engineer roles focusing on scalable distributed inference, caching layers, and PyTorch model serving."\n' +
+        '• Recommended Key Topics: 1) System Design for ML, 2) Microservice Latency Optimization, 3) STAR Behavioral Strategy.'
+      );
+    }, 600);
+  }
+
+  function applyAiSuggestion() {
+    setForm((prev) => ({
+      ...prev,
+      careerGoal: 'Targeting Mid-level ML Engineer roles focusing on scalable distributed inference, caching layers, and PyTorch model serving.',
+      mentoringNeeds: 'System Design for ML, Microservice Latency Optimization, and STAR Behavioral Strategy.',
+    }));
+    setAiSuggestions(null);
+  }
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    saveStudentProfile(form);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6 bg-white text-black">
-      <div>
-        <h1 className="text-2xl font-extrabold text-black">Student Profile</h1>
-        <p className="text-zinc-600 text-sm mt-0.5">
-          Academic details and career goals
-        </p>
+    <div className="p-6 max-w-3xl mx-auto space-y-6 text-black dark:text-white">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">Student Profile & Goals</h1>
+          <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+            Academic credentials and career mentoring needs
+          </p>
+        </div>
+        {saved && (
+          <div className="badge-emerald flex items-center gap-1.5 px-3 py-1.5">
+            <Check size={14} className="text-white" />
+            <span>Profile Saved</span>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
-        {/* Academic Details */}
-        <div className="card p-6 space-y-4 bg-white border border-zinc-200">
-          <h2 className="font-bold text-black text-base">Academic Details (IITM BS)</h2>
+        {/* ══ Academic Details (IITM BS) ══ */}
+        <div className="card p-6 space-y-4">
+          <h2 className="font-bold text-black dark:text-white text-base">Academic Details (IITM BS)</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="label">Roll Number</label>
@@ -73,30 +94,36 @@ export default function StudentProfile() {
             </div>
             <div>
               <label className="label">CGPA</label>
-              <input name="cgpa" type="number" step="0.1" min="0" max="10" value={form.cgpa} onChange={handleChange} className="input" />
+              <input name="cgpa" type="number" step="0.1" min="0" max="10" value={form.cgpa} onChange={handleChange} className="input font-mono" />
             </div>
             <div>
               <label className="label">Degree Program</label>
               <select name="degree" value={form.degree} onChange={handleChange} className="input">
-                {degreeOptions.map((d) => <option key={d}>{d}</option>)}
+                {(degreeOptions.includes(form.degree) ? degreeOptions : [form.degree, ...degreeOptions]).map((d) => <option key={d} value={d} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{d}</option>)}
               </select>
             </div>
             <div>
               <label className="label">Current Level</label>
               <select name="level" value={form.level} onChange={handleChange} className="input">
-                {levelOptions.map((l) => <option key={l}>{l}</option>)}
+                {(levelOptions.includes(form.level) ? levelOptions : [form.level, ...levelOptions]).map((l) => <option key={l} value={l} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{l}</option>)}
               </select>
             </div>
           </div>
         </div>
 
-        {/* Career Goals */}
-        <div className="card p-6 space-y-4 bg-white border border-zinc-200">
+        {/* ══ Career Goals & AI Goal Clarification ══ */}
+        <div className="card p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold text-black text-base">Career Objectives & Roles</h2>
-            <span className="text-xs text-zinc-600 flex items-center gap-1 font-semibold">
-              <Sparkles size={12} className="text-black" /> Used for Skill Matching
-            </span>
+            <h2 className="font-bold text-black dark:text-white text-base">Career Objectives & Mentoring Needs</h2>
+            <button
+              type="button"
+              onClick={handleGenerateGoalSuggestions}
+              disabled={isClarifyingGoal}
+              className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5"
+            >
+              <Sparkles size={13} className="text-yellow-400" />
+              <span>{isClarifyingGoal ? 'Analyzing…' : 'AI Goal Clarification'}</span>
+            </button>
           </div>
 
           <div>
@@ -112,6 +139,48 @@ export default function StudentProfile() {
           </div>
 
           <div>
+            <label className="label">Specific Mentoring Needs & Topics</label>
+            <textarea
+              name="mentoringNeeds"
+              value={form.mentoringNeeds}
+              onChange={handleChange}
+              rows={2}
+              className="input resize-none text-xs"
+              placeholder="Questions or topics you need guidance on (system design, portfolio, interviews)…"
+            />
+          </div>
+
+          {/* AI Goal Suggestions Output Box */}
+          {aiSuggestions && (
+            <div className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 text-black dark:text-white border border-emerald-500/40 text-xs space-y-2.5 animate-fade-in backdrop-blur-md">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                  <Sparkles size={14} /> AI Suggested Career Refinements
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAiSuggestions(null)}
+                  className="text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <pre className="font-sans text-[11px] leading-relaxed whitespace-pre-wrap text-black/80 dark:text-white/80">
+                {aiSuggestions}
+              </pre>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={applyAiSuggestion}
+                  className="btn-primary text-xs py-1 px-3 shadow-xs"
+                >
+                  Apply to Profile
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div>
             <label className="label">Target Job Roles</label>
             <div className="flex flex-wrap gap-2">
               {roleOptions.map((role) => {
@@ -121,10 +190,10 @@ export default function StudentProfile() {
                     key={role}
                     type="button"
                     onClick={() => toggleArray('targetRoles', role)}
-                    className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                    className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-black text-white font-bold shadow-sm'
-                        : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
+                        ? 'bg-emerald-600 text-white shadow-xs font-bold border border-white/20'
+                        : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/70 dark:text-white/70 hover:border-black/30 dark:hover:border-white/30 hover:bg-black/10 dark:hover:bg-white/10 hover:text-black dark:hover:text-white'
                     }`}
                   >
                     {role}
@@ -144,10 +213,10 @@ export default function StudentProfile() {
                     key={ind}
                     type="button"
                     onClick={() => toggleArray('targetIndustries', ind)}
-                    className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                    className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-black text-white font-bold shadow-sm'
-                        : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
+                        ? 'bg-emerald-600 text-white shadow-xs font-bold border border-white/20'
+                        : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/70 dark:text-white/70 hover:border-black/30 dark:hover:border-white/30 hover:bg-black/10 dark:hover:bg-white/10 hover:text-black dark:hover:text-white'
                     }`}
                   >
                     {ind}
@@ -158,20 +227,20 @@ export default function StudentProfile() {
           </div>
         </div>
 
-        {/* Skills */}
-        <div className="card p-6 space-y-4 bg-white border border-zinc-200">
-          <h2 className="font-bold text-black text-base">Technical Skills & Competencies</h2>
+        {/* ══ Technical Skills ══ */}
+        <div className="card p-6 space-y-4">
+          <h2 className="font-bold text-black dark:text-white text-base">Technical Skills & Competencies</h2>
           <div className="flex flex-wrap gap-2 mb-2">
             {form.skills.map((skill) => (
               <span
                 key={skill}
-                className="rounded-full px-3 py-1 text-xs font-semibold flex items-center gap-1.5 bg-zinc-100 border border-zinc-300 text-zinc-900"
+                className="badge-emerald px-3 py-1 text-xs font-semibold flex items-center gap-1.5"
               >
                 {skill}
                 <button
                   type="button"
                   onClick={() => removeSkill(skill)}
-                  className="hover:text-black text-zinc-500"
+                  className="hover:text-black text-white/80 transition-colors"
                 >
                   <X size={12} />
                 </button>
@@ -190,16 +259,16 @@ export default function StudentProfile() {
             <button
               type="button"
               onClick={addSkill}
-              className="btn-secondary px-4 text-xs font-bold"
+              className="btn-secondary px-4 text-xs font-bold rounded-xl"
             >
               <Plus size={16} /> Add
             </button>
           </div>
         </div>
 
-        {/* Bio & Social Links */}
-        <div className="card p-6 space-y-4 bg-white border border-zinc-200">
-          <h2 className="font-bold text-black text-base">Bio & Portfolio Links</h2>
+        {/* ══ Bio & Social Links ══ */}
+        <div className="card p-6 space-y-4">
+          <h2 className="font-bold text-black dark:text-white text-base">Bio & Portfolio Links</h2>
           <div>
             <label className="label">Short Bio</label>
             <textarea name="bio" value={form.bio} onChange={handleChange} rows={3} className="input resize-none" />
@@ -207,11 +276,11 @@ export default function StudentProfile() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="label">LinkedIn URL</label>
-              <input name="linkedinUrl" value={form.linkedinUrl} onChange={handleChange} className="input" placeholder="https://linkedin.com/in/…" />
+              <input name="linkedinUrl" value={form.linkedinUrl} onChange={handleChange} className="input font-mono text-xs" placeholder="https://linkedin.com/in/…" />
             </div>
             <div>
               <label className="label">GitHub URL</label>
-              <input name="githubUrl" value={form.githubUrl} onChange={handleChange} className="input" placeholder="https://github.com/…" />
+              <input name="githubUrl" value={form.githubUrl} onChange={handleChange} className="input font-mono text-xs" placeholder="https://github.com/…" />
             </div>
           </div>
         </div>
@@ -219,10 +288,10 @@ export default function StudentProfile() {
         <div className="flex justify-end">
           <button
             type="submit"
-            className="btn-primary px-6 py-2.5 text-sm flex items-center gap-2"
+            className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer"
           >
             <Save size={16} />
-            {saved ? 'Profile Saved Successfully!' : 'Save & Update Matching Heuristics'}
+            {saved ? 'Preferences Saved' : 'Save & Update Profile'}
           </button>
         </div>
       </form>
