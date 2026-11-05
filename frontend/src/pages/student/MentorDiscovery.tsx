@@ -1,493 +1,364 @@
-import { useState } from 'react';
-import { Search, Briefcase, CheckCircle2, Sparkles, X, ArrowRight, GraduationCap, Building2, Award } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { X, Search, Bell } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { sharedSkillCount, useStudentProfile } from '@/mock/studentProfile';
+import { topMentorMatches } from '@/utils/mentorMatch';
+import {
+  discoveryMentors,
+  submitMentorshipRequest,
+  useFlowRequests,
+  useNotifyMentorIds,
+  toggleMentorNotify,
+  type DiscoveryMentor,
+} from '@/mock/mentorshipFlow';
 import { cn } from '@/utils/cn';
 
-export type MentorCategory = 'bs_alumni' | 'btech_alumni' | 'ms_alumni' | 'iic_csr_sponsor';
-
-interface MentorItem {
-  id: string;
-  name: string;
-  role: string;
-  company: string;
-  industry: string;
-  skills: string[];
-  yearsExp: number;
-  isAvailable: boolean;
-  bio: string;
-  matchScore: number;
-  matchReason: string;
-  category: MentorCategory;
-  degreeTrack?: string;
-  graduationYear?: number;
-  csrPartnerOrg?: string;
-  isMajorityPool?: boolean;
-}
-
-const mockMentors: MentorItem[] = [
-  {
-    id: '1',
-    name: 'Rahul Verma',
-    role: 'ML Engineer',
-    company: 'Google',
-    industry: 'Technology',
-    skills: ['Machine Learning', 'Python', 'TensorFlow', 'Data Engineering'],
-    yearsExp: 5,
-    isAvailable: true,
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2021,
-    isMajorityPool: true,
-    bio: 'IITM BS Degree alumnus (Batch 2021). Completed the foundational to degree level while working full-time. Now designing real-time recommendation engines at Google. Guides on ML transitions.',
-    matchScore: 96,
-    matchReason: 'Top skill overlap in Machine Learning, Python & production ML architecture',
-  },
-  {
-    id: '2',
-    name: 'Sneha Kulkarni',
-    role: 'SWE II',
-    company: 'Microsoft',
-    industry: 'Technology',
-    skills: ['DSA', 'System Design', 'C++', 'Distributed Systems'],
-    yearsExp: 4,
-    isAvailable: true,
-    category: 'btech_alumni',
-    degreeTrack: 'B.Tech in Computer Science (IIT Madras)',
-    graduationYear: 2020,
-    bio: 'IIT Madras B.Tech alumna (2020). Cracked top-tier SWE coding & system design rounds. Active volunteer helping BS students bridge core systems programming concepts.',
-    matchScore: 91,
-    matchReason: 'Direct alignment with Core Software Engineering and interview preparation',
-  },
-  {
-    id: '3',
-    name: 'Priya Nair',
-    role: 'Product Manager',
-    company: 'Swiggy',
-    industry: 'Consumer Tech',
-    skills: ['Product Strategy', 'Data Analysis', 'Agile', 'User Research'],
-    yearsExp: 4,
-    isAvailable: true,
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2022,
-    isMajorityPool: true,
-    bio: 'IITM BS Degree alumna (2022). Leveraged BS coursework to transition from software development to Product Management. Guides students on PM casing and product metrics.',
-    matchScore: 84,
-    matchReason: 'Ideal match for career transition into Tech Product Management',
-  },
-  {
-    id: '4',
-    name: 'Dr. Anand Rajan',
-    role: 'Staff Research Scientist',
-    company: 'Adobe Research',
-    industry: 'Technology',
-    skills: ['Computer Vision', 'Deep Learning', 'PyTorch', 'Research Publications'],
-    yearsExp: 7,
-    isAvailable: true,
-    category: 'ms_alumni',
-    degreeTrack: 'MS by Research (IIT Madras)',
-    graduationYear: 2018,
-    bio: 'IIT Madras MS by Research graduate (2018). Focuses on Generative AI and visual computing. Guides BS students interested in higher studies, MS/PhD applications, and R&D roles.',
-    matchScore: 88,
-    matchReason: 'Strong alignment with Deep Learning research and academic career pathways',
-  },
-  {
-    id: '5',
-    name: 'Vikram Seth',
-    role: 'VP & Technical Lead',
-    company: 'TCS Innovation Labs',
-    industry: 'Technology',
-    skills: ['Cloud Architecture', 'Enterprise Solutions', 'DevOps', 'Mentorship'],
-    yearsExp: 12,
-    isAvailable: true,
-    category: 'iic_csr_sponsor',
-    csrPartnerOrg: 'TCS Foundation & IIC CSR Initiative',
-    bio: 'Industry leader and volunteer mentor through the IIC Corporate CSR partnership sponsoring the IITM BS Degree program. Focuses on enterprise readiness and career mentorship.',
-    matchScore: 80,
-    matchReason: 'Corporate CSR sponsor offering deep enterprise architectural perspective',
-  },
-  {
-    id: '6',
-    name: 'Arjun Mehta',
-    role: 'Data Scientist',
-    company: 'PhonePe',
-    industry: 'Fintech',
-    skills: ['Statistics', 'SQL', 'Python', 'A/B Testing', 'Tableau'],
-    yearsExp: 3,
-    isAvailable: false,
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2022,
-    isMajorityPool: true,
-    bio: 'IITM BS alumnus working in Fintech analytics. Passionate about using experimental design and causal inference. (Full capacity: Available via default algorithm routing).',
-    matchScore: 82,
-    matchReason: 'Strong overlap in statistical modeling & SQL analytics',
-  },
-  {
-    id: '7',
-    name: 'Kiran Sharma',
-    role: 'Quant Analyst',
-    company: 'Goldman Sachs',
-    industry: 'Finance',
-    skills: ['Quantitative Finance', 'Python', 'Risk Modeling', 'Statistics'],
-    yearsExp: 4,
-    isAvailable: true,
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science (Dual Track)',
-    graduationYear: 2021,
-    isMajorityPool: true,
-    bio: 'IITM BS alumnus who transitioned directly into quantitative finance. Mentors students on mathematical modeling, derivatives pricing, and algorithmic trading interviews.',
-    matchScore: 78,
-    matchReason: 'Matches mathematical modeling and financial data science goals',
-  },
-];
-
-const categoryFilters = [
-  { id: 'all', label: 'All Mentors', count: mockMentors.length },
-  { id: 'bs_alumni', label: 'BS Degree Alumni (Majority ~75%)', count: mockMentors.filter((m) => m.category === 'bs_alumni').length },
-  { id: 'btech_alumni', label: 'IITM B.Tech Alumni', count: mockMentors.filter((m) => m.category === 'btech_alumni').length },
-  { id: 'ms_alumni', label: 'IITM MS / Research', count: mockMentors.filter((m) => m.category === 'ms_alumni').length },
-  { id: 'iic_csr_sponsor', label: 'IIC / CSR Sponsors', count: mockMentors.filter((m) => m.category === 'iic_csr_sponsor').length },
-];
-
-const industries = ['All', 'Technology', 'Consumer Tech', 'Fintech', 'Finance'];
-const skillTags = ['Machine Learning', 'Python', 'DSA', 'System Design', 'Product Strategy', 'SQL'];
+const ALL_SKILLS = Array.from(new Set(discoveryMentors.flatMap((mentor) => mentor.skills))).sort();
 
 export default function MentorDiscovery() {
-  const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedIndustry, setSelectedIndustry] = useState('All');
-  const [selectedSkill, setSelectedSkill] = useState('');
-  const [allottedMentorId, setAllottedMentorId] = useState<string | null>('1');
+  const { user } = useAuth();
+  const profile = useStudentProfile();
+  const requests = useFlowRequests();
+  const notifyIds = useNotifyMentorIds();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [activeMentor, setActiveMentor] = useState<DiscoveryMentor | null>(null);
+  const [problemStatement, setProblemStatement] = useState('');
+  const [careerGoal, setCareerGoal] = useState(profile.careerGoal);
+  const [goalDraft, setGoalDraft] = useState(profile.careerGoal);
+  const [goalTouched, setGoalTouched] = useState(false);
+  const [expectedOutcome, setExpectedOutcome] = useState('');
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
 
-  // Confirmation Modal
-  const [modalMentor, setModalMentor] = useState<MentorItem | null>(null);
-  const [allotmentSuccess, setAllotmentSuccess] = useState(false);
+  useEffect(() => {
+    if (!goalTouched) setGoalDraft(profile.careerGoal);
+  }, [profile.careerGoal, goalTouched]);
 
-  const filtered = mockMentors.filter((m) => {
-    const matchSearch =
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.role.toLowerCase().includes(search.toLowerCase()) ||
-      m.company.toLowerCase().includes(search.toLowerCase()) ||
-      m.skills.some((s) => s.toLowerCase().includes(search.toLowerCase()));
-    const matchCategory = selectedCategory === 'all' || m.category === selectedCategory;
-    const matchIndustry = selectedIndustry === 'All' || m.industry === selectedIndustry;
-    const matchSkill = !selectedSkill || m.skills.includes(selectedSkill);
-    return matchSearch && matchCategory && matchIndustry && matchSkill;
-  });
+  const suggestions = useMemo(
+    () => topMentorMatches(goalDraft, profile.skills, 3),
+    [goalDraft, profile.skills],
+  );
+  const noStrongFit = suggestions.length > 0 && suggestions.every((match) => match.fit !== 'Strong');
 
-  function handleInstantAllot(mentor: MentorItem) {
-    setModalMentor(mentor);
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return discoveryMentors.filter((mentor) => {
+      const skillMatch = selectedSkills.length === 0 || selectedSkills.every((skill) => mentor.skills.includes(skill));
+      const textMatch = !needle || [mentor.name, mentor.role, mentor.company, mentor.industry, ...mentor.skills]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle);
+      return skillMatch && textMatch;
+    });
+  }, [query, selectedSkills]);
+
+  const ranked = useMemo(() => {
+    return [...filtered].sort((a, b) => sharedSkillCount(b.skills, profile.skills) - sharedSkillCount(a.skills, profile.skills));
+  }, [filtered, profile.skills]);
+  const bestMatchId = ranked.length > 0 && sharedSkillCount(ranked[0].skills, profile.skills) > 0 ? ranked[0].id : null;
+
+  const myRequests = requests.filter((request) => request.studentName === (user?.name || 'Aman Sagar'));
+
+  function openRequest(mentor: DiscoveryMentor, goalOverride?: string) {
+    setActiveMentor(mentor);
+    setSubmittedId(null);
+    setProblemStatement('');
+    setCareerGoal((goalOverride ?? goalDraft).trim() || profile.careerGoal);
+    setExpectedOutcome('');
   }
 
-  function confirmAllotment() {
-    if (!modalMentor) return;
-    setAllottedMentorId(modalMentor.id);
-    setAllotmentSuccess(true);
-    setTimeout(() => {
-      setModalMentor(null);
-      setAllotmentSuccess(false);
-      navigate('/student/mentorship');
-    }, 1200);
+  useEffect(() => {
+    const requestId = searchParams.get('request');
+    if (!requestId) return;
+    const mentor = discoveryMentors.find((item) => item.id === requestId);
+    if (mentor) openRequest(mentor);
+    const next = new URLSearchParams(searchParams);
+    next.delete('request');
+    setSearchParams(next, { replace: true });
+    // Open once when Guide links here with ?request=
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, setSearchParams]);
+
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!activeMentor) return;
+    const created = submitMentorshipRequest({
+      studentName: user?.name || 'Aman Sagar',
+      studentRoll: '23F3001369',
+      degree: `${profile.degree}, ${profile.level}`,
+      mentorId: activeMentor.id,
+      mentorName: activeMentor.name,
+      mentorRole: activeMentor.role,
+      mentorCompany: activeMentor.company,
+      problemStatement: problemStatement.trim(),
+      careerGoal: careerGoal.trim(),
+      expectedOutcome: expectedOutcome.trim(),
+      skills: activeMentor.skills,
+    });
+    setSubmittedId(created.id);
   }
 
-  function renderCategoryBadge(mentor: MentorItem) {
-    switch (mentor.category) {
-      case 'bs_alumni':
-        return (
-          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-            <GraduationCap size={12} className="text-black" />
-            IITM BS Alum ({mentor.graduationYear}) • Primary Pool
-          </span>
-        );
-      case 'btech_alumni':
-        return (
-          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-            <GraduationCap size={12} className="text-black" />
-            IITM B.Tech Alum ({mentor.graduationYear})
-          </span>
-        );
-      case 'ms_alumni':
-        return (
-          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-            <Award size={12} className="text-black" />
-            IITM MS Research ({mentor.graduationYear})
-          </span>
-        );
-      case 'iic_csr_sponsor':
-        return (
-          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold flex items-center gap-1 bg-zinc-100 border border-zinc-300 text-zinc-900">
-            <Building2 size={12} className="text-black" />
-            IIC / CSR Partner Sponsor
-          </span>
-        );
-    }
+  function existingRequest(mentorId: string) {
+    return requests.find((request) => request.mentorId === mentorId && request.studentName === (user?.name || 'Aman Sagar') && request.status !== 'rejected');
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 bg-white text-black">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="badge bg-black text-white text-[10px] font-bold">Automated Skill Matching</span>
-            <span className="text-xs text-zinc-500 font-semibold">• Instant Allotment Policy</span>
-          </div>
-          <h1 className="text-2xl font-extrabold text-black mt-1">Discover Mentors & Instant Allotment</h1>
-          <p className="text-zinc-600 text-sm mt-0.5">
-            Connect with recent IITM graduates and corporate sponsors who guide students based on firsthand experience.
-          </p>
-        </div>
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Mentor Discovery</h1>
+        <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+          Describe the help you want. Three alumni are ranked on this device, then you can still browse the full list.
+        </p>
       </div>
 
-      {/* Origin Composition Note */}
-      <div className="p-5 rounded-3xl bg-zinc-50 border border-zinc-200">
-        <div className="flex items-start gap-3.5">
-          <Sparkles size={20} className="text-black shrink-0 mt-0.5" />
-          <div className="space-y-1.5">
-            <h3 className="font-bold text-black text-sm">Alumni-Led Mentorship Ecosystem</h3>
-            <p className="text-xs text-zinc-700 leading-relaxed">
-              • <strong>Majority Alumni Pool (~75%):</strong> Most mentors are graduates of the <strong>IITM Online BS Degree Program</strong>. Having navigated the coursework, projects, and career transitions themselves, they provide the most relevant peer advice.<br />
-              • <strong>Specialized IITM Networks:</strong> Complemented by <strong>IIT Madras B.Tech & MS Research alumni</strong> for advanced systems & academia, plus <strong>IIC Corporate CSR Partners</strong> (e.g. TCS Foundation) offering industry-scale guidance.<br />
-              • <strong>Automated Allotment:</strong> Matching is automated based on your technical goals. If top matches are full, default allotment pairs you immediately.
-            </p>
-          </div>
+      <section className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="font-bold text-base tracking-tight">Suggested for your goal</h2>
+          <p className="text-[11px] text-black/40 dark:text-white/40">On this device</p>
         </div>
-      </div>
-
-      {/* Category Tabs */}
-      <div className="card p-3 overflow-x-auto bg-white border border-zinc-200">
-        <div className="flex items-center gap-2 min-w-max">
-          <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider pl-2 pr-1">Category:</span>
-          {categoryFilters.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
-              className={cn(
-                'rounded-full px-4 py-1.5 text-xs font-semibold transition flex items-center gap-1.5',
-                selectedCategory === cat.id
-                  ? 'bg-black text-white font-bold shadow-sm'
-                  : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
-              )}
-            >
-              <span>{cat.label}</span>
-              <span className={cn(
-                'text-[10px] px-1.5 py-0.2 rounded-full',
-                selectedCategory === cat.id ? 'bg-zinc-800 text-white' : 'bg-zinc-200 text-zinc-700'
-              )}>
-                {cat.count}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Search & Sub-Filters */}
-      <div className="card p-5 space-y-4 bg-white border border-zinc-200">
-        <div className="relative">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            placeholder="Search mentors by name, role, company, or technical skill…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="input pl-10"
+        <label className="block">
+          <span className="label">What do you want help with?</span>
+          <textarea
+            value={goalDraft}
+            rows={2}
+            onChange={(event) => {
+              setGoalTouched(true);
+              setGoalDraft(event.target.value);
+            }}
+            className="input resize-none text-sm leading-relaxed"
+            placeholder="Example: I want to become an ML engineer at a product company"
           />
-        </div>
-
-        {/* Industry Filter */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider mr-1">Industry:</span>
-          {industries.map((ind) => (
-            <button
-              key={ind}
-              onClick={() => setSelectedIndustry(ind)}
-              className={cn(
-                'rounded-full px-3.5 py-1 text-xs font-semibold transition',
-                selectedIndustry === ind
-                  ? 'bg-black text-white font-bold shadow-sm'
-                  : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
-              )}
-            >
-              {ind}
-            </button>
-          ))}
-        </div>
-
-        {/* Skills Filter */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider mr-1">Skill:</span>
-          {skillTags.map((skill) => (
-            <button
-              key={skill}
-              onClick={() => setSelectedSkill(selectedSkill === skill ? '' : skill)}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-semibold transition',
-                selectedSkill === skill
-                  ? 'bg-black text-white font-bold shadow-sm'
-                  : 'bg-zinc-50 border border-zinc-300 text-zinc-700 hover:text-black hover:bg-zinc-100'
-              )}
-            >
-              {skill}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Mentor Cards List */}
-      <div className="space-y-4">
-        {filtered.map((mentor) => {
-          const isCurrentlyAllotted = allottedMentorId === mentor.id;
-          return (
-            <div key={mentor.id} className="card p-5 hover-lift bg-white border border-zinc-200">
-              <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-                {/* Avatar */}
-                <div className="w-14 h-14 rounded-2xl flex items-center justify-center font-extrabold text-white text-xl shrink-0 bg-black shadow-sm">
-                  {mentor.name.charAt(0)}
-                </div>
-
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-extrabold text-black text-base">{mentor.name}</h3>
-
-                        {/* Category Badge */}
-                        {renderCategoryBadge(mentor)}
-
-                        {/* Match Score */}
-                        <span className="badge bg-zinc-100 text-zinc-900 border-zinc-300 flex items-center gap-1 font-bold text-xs">
-                          <Sparkles size={11} className="text-black" /> {mentor.matchScore}% Skill Match
-                        </span>
-
-                        {mentor.isAvailable ? (
-                          <span className="badge bg-zinc-100 text-zinc-800 border-zinc-300 text-[10px]">
-                            Accepting Mentees
-                          </span>
-                        ) : (
-                          <span className="badge bg-zinc-100 text-zinc-500 border-zinc-200 text-[10px]">
-                            Auto-Routing Active
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 mt-1 text-xs text-zinc-600 flex-wrap">
-                        <span className="flex items-center gap-1 font-medium text-black">
-                          <Briefcase size={12} className="text-black" /> {mentor.role} at {mentor.company}
-                        </span>
-                        <span>•</span>
-                        <span>{mentor.industry}</span>
-                        <span>•</span>
-                        <span className="text-black font-semibold">{mentor.yearsExp} Years Exp</span>
-                        {mentor.degreeTrack && (
-                          <>
-                            <span>•</span>
-                            <span className="text-zinc-600 italic">{mentor.degreeTrack}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 pt-2 sm:pt-0">
-                      {isCurrentlyAllotted ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white bg-black shadow-sm">
-                          <CheckCircle2 size={14} /> Currently Allotted
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => handleInstantAllot(mentor)}
-                          className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
-                        >
-                          <Sparkles size={13} /> Instant Allotment
-                        </button>
-                      )}
-                    </div>
+        </label>
+        {noStrongFit && (
+          <p className="text-xs text-black/60 dark:text-white/60">
+            No strong fit in this pool. Edit the goal, or request a partial match.
+          </p>
+        )}
+        <div className="grid lg:grid-cols-3 gap-4">
+          {suggestions.map((match) => {
+            const sent = existingRequest(match.mentor.id);
+            return (
+              <article key={match.mentor.id} className="card p-5 space-y-3 flex flex-col">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-sm">{match.mentor.name}</h3>
+                    <p className="text-[11px] text-black/50 dark:text-white/50">{match.mentor.role} · {match.mentor.company}</p>
                   </div>
-
-                  <p className="text-xs text-zinc-600 leading-relaxed">{mentor.bio}</p>
-
-                  <p className="text-[11px] text-zinc-700 font-medium flex items-center gap-1">
-                    <Sparkles size={11} className="text-black" /> <strong>Recommendation Basis:</strong> {mentor.matchReason}
-                  </p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {mentor.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-zinc-100 border border-zinc-200 text-zinc-800"
-                      >
-                        {skill}
-                      </span>
+                  <span className={match.fit === 'Strong' ? 'badge-emerald text-[10px]' : match.fit === 'Partial' ? 'badge-yellow text-[10px]' : 'badge-black text-[10px]'}>
+                    {match.fit}
+                  </span>
+                </div>
+                {match.sharedSkills.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {match.sharedSkills.slice(0, 3).map((skill) => (
+                      <span key={skill} className="badge-emerald px-2 py-0.5 text-[10px]">{skill}</span>
                     ))}
                   </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+                )}
+                <p className="text-sm leading-relaxed text-black/75 dark:text-white/75">{match.reason}</p>
+                <button
+                  type="button"
+                  disabled={Boolean(sent) || !match.open}
+                  onClick={() => openRequest(match.mentor, goalDraft)}
+                  className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
+                >
+                  {sent ? 'Request sent' : !match.open ? 'Not accepting' : 'Request this mentor'}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
-        {filtered.length === 0 && (
-          <div className="card p-8 text-center text-zinc-500 text-sm bg-white border border-zinc-200">
-            No mentors found matching your filters. Try selecting "All Mentors" or clearing the skill tag.
-          </div>
-        )}
+      <div className="card p-4 space-y-3">
+        <div className="relative">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search name, company, or skill"
+            className="input pl-9 text-xs"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedSkills([])}
+            className={cn(
+              'rounded-full px-3 py-1 text-xs font-semibold cursor-pointer',
+              selectedSkills.length === 0 ? 'bg-emerald-600 text-white' : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10'
+            )}
+          >
+            All skills
+          </button>
+          {ALL_SKILLS.map((skill) => {
+            const active = selectedSkills.includes(skill);
+            return (
+              <button
+                key={skill}
+                type="button"
+                onClick={() => setSelectedSkills((prev) => (prev.includes(skill) ? prev.filter((item) => item !== skill) : [...prev, skill]))}
+                className={cn(
+                  'rounded-full px-3 py-1 text-xs font-semibold cursor-pointer border',
+                  active
+                    ? 'bg-yellow-400 text-black border-yellow-300'
+                    : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
+                )}
+              >
+                {skill}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-black/40 dark:text-white/40">
+          {ranked.length} mentor{ranked.length === 1 ? '' : 's'} · ranked by overlap with {profile.skills.slice(0, 3).join(', ')}
+        </p>
       </div>
 
-      {/* Confirmation & Instant Allotment Modal */}
-      {modalMentor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="card w-full max-w-lg p-6 shadow-xl relative space-y-4 bg-white border border-zinc-300">
-            <button
-              onClick={() => setModalMentor(null)}
-              className="absolute right-4 top-4 text-zinc-400 hover:text-black"
-            >
-              <X size={20} />
-            </button>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="badge bg-black text-white text-[10px] font-bold">Instant Allotment</span>
-                <span className="text-xs text-zinc-500 font-semibold">• Direct Connection</span>
+      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        {ranked.map((mentor) => {
+          const sent = existingRequest(mentor.id);
+          const atCapacity = !mentor.isAvailable || mentor.activeMenteeCount >= mentor.maxMentees;
+          const overlap = sharedSkillCount(mentor.skills, profile.skills);
+          const isBest = mentor.id === bestMatchId;
+          const watching = notifyIds.includes(mentor.id);
+          return (
+            <article key={mentor.id} className="card p-5 space-y-3 hover-lift flex flex-col">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-black flex items-center justify-center font-bold shrink-0">
+                    {mentor.name.charAt(0)}
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-sm">{mentor.name}</h2>
+                    <p className="text-[11px] text-black/50 dark:text-white/50">{mentor.role} · {mentor.company}</p>
+                    {isBest && <span className="badge-yellow text-[10px] mt-1 inline-flex">Best match</span>}
+                  </div>
+                </div>
+                <span className={mentor.isAvailable && !atCapacity ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                  {mentor.isAvailable && !atCapacity ? 'Open' : 'At capacity'}
+                </span>
               </div>
-              <h2 className="text-lg font-bold text-black mt-1">
-                Confirm Allotment with {modalMentor.name}
-              </h2>
-              <p className="text-xs text-zinc-600">
-                {modalMentor.role} at {modalMentor.company} • {modalMentor.matchScore}% Skill Overlap
+              <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {mentor.skills.map((skill) => {
+                  const shared = profile.skills.some((item) => item.toLowerCase() === skill.toLowerCase());
+                  return (
+                    <span key={skill} className={`${shared ? 'badge-yellow' : 'badge-emerald'} px-2 py-0.5 text-[10px]`}>{skill}</span>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
+                {overlap} shared skill{overlap === 1 ? '' : 's'} · Class of {mentor.graduationYear} · {mentor.activeMenteeCount}/{mentor.maxMentees} mentees
+              </p>
+              {atCapacity ? (
+                <button
+                  type="button"
+                  onClick={() => toggleMentorNotify(mentor.id)}
+                  className={`text-xs py-2 mt-auto flex items-center justify-center gap-1.5 cursor-pointer ${watching ? 'btn-secondary' : 'btn-primary'}`}
+                >
+                  <Bell size={13} />
+                  {watching ? 'You’ll be notified' : 'Notify me'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={Boolean(sent)}
+                  onClick={() => openRequest(mentor)}
+                  className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
+                >
+                  {sent ? 'Request sent' : 'Request mentorship'}
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {ranked.length === 0 && (
+        <div className="card p-10 text-center text-xs text-black/50 dark:text-white/50">
+          No mentors match those skills. Clear a filter to see the full pool.
+        </div>
+      )}
+
+      {myRequests.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-bold text-base">Your requests</h2>
+          {myRequests.map((request) => (
+            <div key={request.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-sm">{request.mentorName}</p>
+                <p className="text-xs text-black/50 dark:text-white/50">{request.careerGoal}</p>
+              </div>
+              <span className={request.status === 'approved' ? 'badge-emerald' : request.status === 'rejected' ? 'badge-black' : 'badge-yellow'}>
+                {request.status === 'admin_review' ? 'Awaiting admin' : request.status === 'pending' ? 'With mentor' : request.status}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeMentor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-lg p-6 relative space-y-4 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setActiveMentor(null)}
+              className="absolute right-4 top-4 text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white"
+            >
+              <X size={18} />
+            </button>
+            <div>
+              <h2 className="text-lg font-bold tracking-tight pr-6">Request {activeMentor.name}</h2>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                {activeMentor.role} at {activeMentor.company}. The mentor reviews this before administration approves the match.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl space-y-2 text-xs bg-zinc-50 border border-zinc-200">
-              <p className="text-zinc-800">
-                <strong>System Policy:</strong> The platform will immediately assign {modalMentor.name} as your 1:1 mentor.
-              </p>
-              <p className="text-zinc-600">
-                Your direct private communication thread and meeting tracker will be instantiated without waiting for admin review.
-              </p>
-            </div>
-
-            {allotmentSuccess ? (
-              <div className="p-3 rounded-2xl bg-zinc-100 border border-zinc-300 text-black text-center text-xs font-bold flex items-center justify-center gap-2">
-                <CheckCircle2 size={16} /> Allotment Confirmed! Redirecting to Mentorship Portal…
+            {submittedId ? (
+              <div className="space-y-3">
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                  Request saved locally. It now appears in the mentor inbox.
+                </p>
+                <button type="button" onClick={() => setActiveMentor(null)} className="btn-primary w-full py-2 text-xs">
+                  Close
+                </button>
               </div>
             ) : (
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={confirmAllotment}
-                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2"
-                >
-                  Confirm & Start Mentorship <ArrowRight size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalMentor(null)}
-                  className="btn-secondary py-2.5 text-xs"
-                >
-                  Cancel
-                </button>
-              </div>
+              <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="label">Problem statement *</label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={problemStatement}
+                    onChange={(event) => setProblemStatement(event.target.value)}
+                    className="input resize-none"
+                    placeholder="What you need help with"
+                  />
+                </div>
+                <div>
+                  <label className="label">Career goal *</label>
+                  <input required value={careerGoal} onChange={(event) => setCareerGoal(event.target.value)} className="input" />
+                </div>
+                <div>
+                  <label className="label">Expected outcome *</label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={expectedOutcome}
+                    onChange={(event) => setExpectedOutcome(event.target.value)}
+                    className="input resize-none"
+                    placeholder="What a successful mentorship looks like"
+                  />
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button type="submit" className="btn-primary flex-1 py-2 text-xs font-bold">Submit request</button>
+                  <button type="button" onClick={() => setActiveMentor(null)} className="btn-secondary py-2 text-xs">Cancel</button>
+                </div>
+              </form>
             )}
           </div>
         </div>
