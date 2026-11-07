@@ -4,6 +4,7 @@ import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
+import MentorAssistant from '@/components/ai/MentorAssistant';
 
 const menuItems = [
   { to: '/dashboard/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
@@ -100,6 +101,7 @@ export default function StudentLayout() {
         <main className="flex-1 overflow-y-auto">
           <Outlet />
         </main>
+        <MentorAssistant />
       </div>
     </div>
   );
