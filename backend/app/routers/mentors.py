@@ -1,7 +1,9 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.db import dumps, many, mentor_profile, public_mentor, session
+from app.db import dumps, many, mentor_profile, one, public_mentor, public_request, session
 from app.security import current_user, only_self
 
 router = APIRouter(tags=["mentors"])
@@ -112,3 +114,45 @@ def browse(
                 continue
             listed.append(item)
         return paginate(listed, page, pageSize)
+
+
+class MentorDecision(BaseModel):
+    decision: str
+    message: str | None = None
+
+
+@router.get("/mentors/{mentor_id}/requests")
+def incoming(mentor_id: str, user: dict = Depends(current_user)):
+    only_self(user, mentor_id)
+    with session() as conn:
+        rows = many(
+            conn,
+            "SELECT * FROM mentorship_requests WHERE mentor_id = ? ORDER BY created_at DESC",
+            (mentor_id,),
+        )
+        return [public_request(conn, row) for row in rows]
+
+
+@router.post("/requests/{request_id}/mentor-respond")
+def respond(request_id: str, body: MentorDecision, user: dict = Depends(current_user)):
+    if user["role"] != "mentor":
+        raise HTTPException(status_code=403, detail="Only the mentor can respond")
+    if body.decision not in ("accept", "reject"):
+        raise HTTPException(status_code=400, detail="Decision must be accept or reject")
+    with session() as conn:
+        row = one(conn, "SELECT * FROM mentorship_requests WHERE id = ?", (request_id,))
+        if not row or row["mentor_id"] != user["id"]:
+            raise HTTPException(status_code=404, detail="Request not found")
+        if row["status"] != "pending":
+            raise HTTPException(status_code=409, detail="This request was already answered")
+        status = "mentor_accepted" if body.decision == "accept" else "rejected"
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            """
+            UPDATE mentorship_requests
+            SET status = ?, mentor_response = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (status, (body.message or "").strip() or None, now, request_id),
+        )
+        return public_request(conn, one(conn, "SELECT * FROM mentorship_requests WHERE id = ?", (request_id,)))
