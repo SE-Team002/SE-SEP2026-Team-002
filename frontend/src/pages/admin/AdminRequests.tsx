@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
-  RefreshCw, CheckCircle2, XCircle, Clock, AlertCircle, Sparkles, ChevronDown, ChevronUp
+  CheckCircle2, XCircle, Clock, ShieldCheck,
+  ChevronDown, ChevronUp, AlertCircle, Sparkles
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
@@ -9,86 +10,66 @@ interface ReallotmentRequest {
   studentName: string;
   studentRoll: string;
   degree: string;
-  cgpa: number;
+  cgpa: string;
   currentMentorName: string;
-  currentMentorRole: string;
   currentMentorCompany: string;
+  currentMentorRole: string;
   allottedOn: string;
   reasonCategory: string;
   detailedReason: string;
-  submittedAt: string;
   status: 'pending_review' | 'approved_reallotted' | 'declined';
-  newMentorAllotted?: string;
+  submittedAt: string;
   adminNotes?: string;
+  newMentorAllotted?: string;
 }
 
 const mockReallotmentRequests: ReallotmentRequest[] = [
   {
     id: 'req-1',
-    studentName: 'Aman Sagar',
-    studentRoll: '23F3001369',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 8.7,
-    currentMentorName: 'Rahul Verma',
-    currentMentorRole: 'ML Engineer',
-    currentMentorCompany: 'Google',
-    allottedOn: '2026-10-15',
-    reasonCategory: 'Mentor Absent / Non-Responsive (> 2 weeks)',
-    detailedReason:
-      'I have reached out twice over the past 16 days to schedule our planned production ML architecture review, but have received no response due to intense project releases at Google. As graduation approaches, I urgently need ongoing guidance on my portfolio.',
-    submittedAt: '2026-10-31',
+    studentName: 'Vikram Joshi',
+    studentRoll: '23F3001882',
+    degree: 'BS Data Science',
+    cgpa: '8.7',
+    currentMentorName: 'Aditya Nair',
+    currentMentorCompany: 'Amazon',
+    currentMentorRole: 'SDE II',
+    allottedOn: 'Oct 14, 2026',
+    reasonCategory: 'Mentor unresponsive (>2 weeks)',
+    detailedReason: 'Sent 3 meeting invites and two async check-in messages over the past 17 days. No response received. Milestone deadlines are approaching.',
     status: 'pending_review',
+    submittedAt: 'Oct 31, 2026',
   },
   {
     id: 'req-2',
-    studentName: 'Meena Rajan',
-    studentRoll: '23F1001500',
-    degree: 'BS Data Science, Level 2',
-    cgpa: 8.2,
-    currentMentorName: 'Priya Nair',
-    currentMentorRole: 'Product Manager',
-    currentMentorCompany: 'Swiggy',
-    allottedOn: '2026-10-20',
-    reasonCategory: 'Career Pathway Pivot',
-    detailedReason:
-      'I recently switched my diploma electives to Distributed Systems and Core Systems Programming rather than Product Management. Requesting blind reallotment to an engineering mentor specialized in backend systems.',
-    submittedAt: '2026-10-30',
+    studentName: 'Pooja Iyer',
+    studentRoll: '23F2004112',
+    degree: 'BS Electronic Systems',
+    cgpa: '9.1',
+    currentMentorName: 'Karthik S',
+    currentMentorCompany: 'Texas Instruments',
+    currentMentorRole: 'Embedded Engineer',
+    allottedOn: 'Oct 10, 2026',
+    reasonCategory: 'Career pathway pivot',
+    detailedReason: 'Completed embedded diploma but have transitioned focus entirely to quantitative trading and financial modeling for placement season.',
     status: 'pending_review',
+    submittedAt: 'Oct 30, 2026',
   },
   {
     id: 'req-3',
-    studentName: 'Vijay Kumar',
-    studentRoll: '22F2000900',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 7.5,
-    currentMentorName: 'Dr. Anand Rajan',
-    currentMentorRole: 'Staff Research Scientist',
-    currentMentorCompany: 'Adobe Research',
-    allottedOn: '2026-10-01',
-    reasonCategory: 'Infrequent Guidance / Research Sabbatical',
-    detailedReason:
-      'Prior mentor took an academic research sabbatical. Request approved and system executed autonomous blind reallotment.',
-    submittedAt: '2026-10-12',
+    studentName: 'Ananya Sharma',
+    studentRoll: '22F3002306',
+    degree: 'BS Data Science',
+    cgpa: '8.9',
+    currentMentorName: 'Rahul Verma',
+    currentMentorCompany: 'Google',
+    currentMentorRole: 'ML Engineer',
+    allottedOn: 'Sep 25, 2026',
+    reasonCategory: 'Guidance frequency insufficient',
+    detailedReason: 'Mentor took extended medical leave. Requested reallotment to maintain biweekly mock interview schedule.',
     status: 'approved_reallotted',
-    newMentorAllotted: 'Kiran Sharma (Quant Analyst at Goldman Sachs)',
-    adminNotes: 'Confirmed mentor availability constraints. Reallotted via system algorithm.',
-  },
-  {
-    id: 'req-4',
-    studentName: 'Pooja Hegde',
-    studentRoll: '23F2000850',
-    degree: 'BS Data Science, Level 2',
-    cgpa: 8.9,
-    currentMentorName: 'Sneha Kulkarni',
-    currentMentorRole: 'SWE II',
-    currentMentorCompany: 'Microsoft',
-    allottedOn: '2026-09-15',
-    reasonCategory: 'Scheduling Incompatibility',
-    detailedReason:
-      'Student requested alternate meeting slots. Mentor confirmed rescheduling directly with student. Request resolved without reallotment.',
-    submittedAt: '2026-10-05',
-    status: 'declined',
-    adminNotes: 'Connected with both parties; meeting frequency restored biweekly.',
+    submittedAt: 'Oct 15, 2026',
+    newMentorAllotted: 'Sneha Kulkarni (Microsoft, IITM Alum)',
+    adminNotes: 'Confirmed mentor medical leave. Executed immediate reallotment.',
   },
 ];
 
@@ -96,17 +77,21 @@ export default function AdminRequests() {
   const [requests, setRequests] = useState<ReallotmentRequest[]>(mockReallotmentRequests);
   const [filter, setFilter] = useState<'all' | 'pending_review' | 'approved_reallotted' | 'declined'>('pending_review');
   const [expandedId, setExpandedId] = useState<string | null>('req-1');
-  const [adminNoteInput, setAdminNoteInput] = useState<Record<string, string>>({});
+  const [adminNoteInput, setAdminNoteInput] = useState<{ [id: string]: string }>({});
+
+  const pendingCount = requests.filter((r) => r.status === 'pending_review').length;
+  const approvedCount = requests.filter((r) => r.status === 'approved_reallotted').length;
 
   function handleApproveReallotment(id: string) {
+    const note = adminNoteInput[id] || 'Approved by Program Administration. Triggered reallotment.';
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
           ? {
               ...r,
               status: 'approved_reallotted',
-              newMentorAllotted: 'Sneha Kulkarni (SWE II at Microsoft • Auto-Assigned Blindly)',
-              adminNotes: adminNoteInput[id] || 'Reallotment approved. System executed autonomous blind allotment to next active mentor with capacity.',
+              newMentorAllotted: 'Sneha Kulkarni (SWE II at Microsoft, IITM Alum)',
+              adminNotes: note,
             }
           : r
       )
@@ -114,66 +99,71 @@ export default function AdminRequests() {
   }
 
   function handleDeclineReallotment(id: string) {
+    const note = adminNoteInput[id] || 'Mentorship coordinator facilitated dialogue with current mentor.';
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
-          ? {
-              ...r,
-              status: 'declined',
-              adminNotes: adminNoteInput[id] || 'Request reviewed. Existing mentor agreed to resume scheduled cadence.',
-            }
+          ? { ...r, status: 'declined', adminNotes: note }
           : r
       )
     );
   }
 
-  const filtered = requests.filter((r) => filter === 'all' || r.status === filter);
-
-  const pendingCount = requests.filter((r) => r.status === 'pending_review').length;
-  const approvedCount = requests.filter((r) => r.status === 'approved_reallotted').length;
+  const filtered = requests.filter((r) => (filter === 'all' ? true : r.status === filter));
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 bg-white text-black">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-black">Reallotment Requests</h1>
-          <p className="text-zinc-600 text-sm mt-0.5">
-            Student requests for a change of mentor
-          </p>
-        </div>
+    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
+      {/* ══ Header ══ */}
+      <div>
+        <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">
+          Reallotment Requests Queue
+        </h1>
+        <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+          Review student justifications for mentor change • Program Administration Oversight
+        </p>
+      </div>
 
-        <div className="flex items-center gap-2">
-          <span className="badge bg-zinc-100 border border-zinc-300 text-black text-xs font-bold py-1 px-3">
-            {pendingCount} Pending Review
-          </span>
+      {/* ══ Strict Policy Callout ══ */}
+      <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-yellow-400">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-black flex items-center justify-center font-bold shrink-0">
+            <ShieldCheck size={20} />
+          </div>
+          <div>
+            <h3 className="font-bold text-black dark:text-white text-sm">
+              Admin-Mediated Reallotment Invariant
+            </h3>
+            <p className="text-xs text-black/60 dark:text-white/60">
+              Mentees cannot browse mentors or reallot independently. Reallotment requires admin approval citing specific reasons.
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="card p-2 flex flex-wrap gap-1.5 bg-white border border-zinc-200">
+      {/* ══ Filter Tabs ══ */}
+      <div className="card p-2 flex flex-wrap gap-1.5">
         {[
           { id: 'pending_review', label: 'Pending Review', count: pendingCount },
           { id: 'approved_reallotted', label: 'Approved & Reallotted', count: approvedCount },
-          { id: 'declined', label: 'Declined / Resolved' },
+          { id: 'declined', label: 'Declined / Preserved' },
           { id: 'all', label: 'All Requests', count: requests.length },
         ].map(({ id, label, count }) => (
           <button
             key={id}
             onClick={() => setFilter(id as any)}
             className={cn(
-              'rounded-full px-4 py-2 text-xs font-bold transition flex items-center gap-1.5',
+              'rounded-full px-4 py-2 text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer',
               filter === id
-                ? 'bg-black text-white shadow-sm'
-                : 'text-zinc-600 hover:text-black hover:bg-zinc-100'
+                ? 'bg-emerald-600 text-white shadow-xs border border-white/20'
+                : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
             )}
           >
             <span>{label}</span>
             {count !== undefined && (
               <span
                 className={cn(
-                  'rounded-full px-1.5 py-0.2 text-[10px]',
-                  filter === id ? 'bg-zinc-800 text-white' : 'bg-zinc-200 text-zinc-700'
+                  'rounded-full px-1.5 py-0.2 text-[10px] font-mono',
+                  filter === id ? 'bg-white/25 text-white' : 'bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/70'
                 )}
               >
                 {count}
@@ -183,73 +173,74 @@ export default function AdminRequests() {
         ))}
       </div>
 
-      {/* Requests List */}
+      {/* ══ Requests List ══ */}
       <div className="space-y-4">
         {filtered.map((req) => {
           const isExpanded = expandedId === req.id;
           const isPending = req.status === 'pending_review';
 
           return (
-            <div key={req.id} className="card p-5 hover-lift space-y-3 bg-white border border-zinc-200">
+            <div key={req.id} className="card p-5 hover-lift space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-extrabold text-black text-base">{req.studentName}</span>
-                    <span className="text-xs text-zinc-500 font-mono font-semibold">({req.studentRoll})</span>
-                    <span className="text-zinc-300">•</span>
-                    <span className="text-xs text-zinc-600">{req.degree} (CGPA: {req.cgpa})</span>
+                    <span className="font-bold text-black dark:text-white text-base tracking-tight">{req.studentName}</span>
+                    <span className="text-xs text-black/50 dark:text-white/50 font-mono font-semibold">({req.studentRoll})</span>
+                    <span className="text-black/40 dark:text-white/40">•</span>
+                    <span className="text-xs text-black/50 dark:text-white/50">{req.degree} (CGPA: {req.cgpa})</span>
 
                     {req.status === 'pending_review' && (
-                      <span className="badge bg-zinc-100 border border-zinc-300 text-black text-[10px] flex items-center gap-1 font-bold">
-                        <Clock size={11} /> Pending Administrative Review
+                      <span className="badge-yellow text-[10px] flex items-center gap-1 font-bold">
+                        <Clock size={11} /> Pending Review
                       </span>
                     )}
                     {req.status === 'approved_reallotted' && (
-                      <span className="badge bg-black text-white text-[10px] flex items-center gap-1 font-bold">
-                        <CheckCircle2 size={11} /> Approved & Blindly Reallotted
+                      <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
+                        <CheckCircle2 size={11} /> Approved & Reallotted
                       </span>
                     )}
                     {req.status === 'declined' && (
-                      <span className="badge bg-zinc-100 border border-zinc-300 text-zinc-600 text-[10px] flex items-center gap-1 font-bold">
-                        <XCircle size={11} /> Resolved / Existing Preserved
+                      <span className="badge-black text-[10px] flex items-center gap-1 font-bold">
+                        <XCircle size={11} /> Preserved
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-zinc-600 pt-0.5">
-                    <span className="text-zinc-500 font-semibold">Current Allotted Mentor:</span>
-                    <span className="text-black font-bold">{req.currentMentorName}</span>
+                  <div className="flex items-center gap-2 text-xs text-black/50 dark:text-white/50 pt-0.5">
+                    <span className="font-medium">Current Allotted Mentor:</span>
+                    <span className="text-black dark:text-white font-bold">{req.currentMentorName}</span>
                     <span>({req.currentMentorRole} at {req.currentMentorCompany})</span>
                     <span>•</span>
-                    <span className="text-zinc-500">Allotted on {req.allottedOn}</span>
+                    <span className="font-mono text-[11px]">Allotted {req.allottedOn}</span>
                   </div>
                 </div>
 
                 <button
                   onClick={() => setExpandedId(isExpanded ? null : req.id)}
-                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1 self-start sm:self-auto shrink-0"
+                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 self-start sm:self-auto shrink-0"
                 >
-                  {isExpanded ? 'Hide Details' : 'View Cited Reason'}
+                  <span>{isExpanded ? 'Hide Details' : 'View Cited Reason'}</span>
                   {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               </div>
 
               {/* Cited Reason Snippet */}
-              <div className="p-3 rounded-2xl text-xs space-y-1 bg-zinc-50 border border-zinc-200">
+              <div className="p-3.5 rounded-2xl text-xs space-y-1 bg-black/5 dark:bg-white/5 border border-yellow-500/30">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-black flex items-center gap-1">
-                    <AlertCircle size={13} /> Cited Reason Category: {req.reasonCategory}
+                  <span className="font-bold text-yellow-500 dark:text-yellow-400 flex items-center gap-1.5">
+                    <AlertCircle size={13} className="text-yellow-500 dark:text-yellow-400" />
+                    Cited Reason: {req.reasonCategory}
                   </span>
-                  <span className="text-[11px] text-zinc-400">Submitted {req.submittedAt}</span>
+                  <span className="text-[11px] text-black/40 dark:text-white/40 font-mono">Submitted {req.submittedAt}</span>
                 </div>
-                <p className="text-zinc-700 leading-relaxed italic">
+                <p className="text-black/80 dark:text-white/80 leading-relaxed italic pt-0.5">
                   &ldquo;{req.detailedReason}&rdquo;
                 </p>
               </div>
 
               {/* Expanded Action Panel for Pending Requests */}
               {isExpanded && isPending && (
-                <div className="p-4 rounded-2xl space-y-3 pt-3 bg-zinc-50 border border-zinc-300">
+                <div className="p-4 rounded-2xl space-y-3 pt-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
                   <label className="label">Administrative Notes & Resolution</label>
                   <input
                     type="text"
@@ -262,13 +253,14 @@ export default function AdminRequests() {
                   <div className="flex gap-3 pt-1">
                     <button
                       onClick={() => handleApproveReallotment(req.id)}
-                      className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 font-bold"
+                      className="btn-primary text-xs py-2 px-4 flex items-center gap-2 font-bold shadow-xs cursor-pointer"
                     >
-                      <Sparkles size={13} /> Approve & Execute Autonomous Blind Reallotment
+                      <Sparkles size={13} />
+                      <span>Approve & Execute Reallotment</span>
                     </button>
                     <button
                       onClick={() => handleDeclineReallotment(req.id)}
-                      className="btn-secondary text-xs py-2 px-4"
+                      className="btn-secondary text-xs py-2 px-4 cursor-pointer"
                     >
                       Decline / Resolve with Current Mentor
                     </button>
@@ -278,13 +270,14 @@ export default function AdminRequests() {
 
               {/* Resolution details for completed requests */}
               {req.status === 'approved_reallotted' && req.newMentorAllotted && (
-                <div className="p-3 rounded-2xl bg-zinc-100 border border-zinc-300 text-xs text-black space-y-0.5">
-                  <p className="font-bold text-black flex items-center gap-1">
-                    <CheckCircle2 size={13} /> New Blind Allotment Activated:
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 dark:bg-emerald-950/20 border border-emerald-500/30 text-xs text-black dark:text-white space-y-0.5">
+                  <p className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+                    New Allotment Activated:
                   </p>
-                  <p>{req.newMentorAllotted}</p>
+                  <p className="text-black/90 dark:text-white/90 font-medium pl-5">{req.newMentorAllotted}</p>
                   {req.adminNotes && (
-                    <p className="text-zinc-600 text-[11px] pt-1">Note: {req.adminNotes}</p>
+                    <p className="text-black/50 dark:text-white/50 text-[11px] pt-1 pl-5">Note: {req.adminNotes}</p>
                   )}
                 </div>
               )}
@@ -293,7 +286,7 @@ export default function AdminRequests() {
         })}
 
         {filtered.length === 0 && (
-          <div className="card p-8 text-center text-zinc-500 text-sm bg-white border border-zinc-200">
+          <div className="card p-8 text-center text-black/50 dark:text-white/50 text-sm">
             No reallotment requests matching the selected filter.
           </div>
         )}

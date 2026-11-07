@@ -1,5 +1,6 @@
 import { CheckCircle2, Target, Briefcase, Sparkles, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
 
 const mockAssignedStudents = [
   {
@@ -8,7 +9,7 @@ const mockAssignedStudents = [
     studentRoll: '23F3001369',
     degree: 'BS Data Science, Level 3',
     cgpa: 8.7,
-    problemStatement: 'Transitioning from DS coursework into an ML Engineering role; need guidance on building production-grade ML projects and cracking FAANG technical rounds.',
+    problemStatement: 'Transitioning from DS coursework into an ML Engineering role; need guidance on building production-grade ML projects and cracking technical rounds.',
     careerGoal: 'ML Engineer at a top product company',
     targetSkills: ['Machine Learning', 'System Design', 'Python', 'TensorFlow'],
     allottedOn: '2026-10-15',
@@ -19,54 +20,56 @@ const mockAssignedStudents = [
 
 export default function MentorRequests() {
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6 bg-white text-black">
+    <div className="p-6 max-w-4xl mx-auto space-y-6 text-black dark:text-white">
       <div>
-        <h1 className="text-2xl font-extrabold text-black">Allotment Inbox</h1>
-        <p className="text-zinc-600 text-sm mt-0.5">
-          Assigned students matched to your specializations
+        <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Allotment Inbox</h1>
+        <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+          Assigned students matched to your technical domain
         </p>
       </div>
 
+      <IncomingRequestsPanel />
+
       <div className="space-y-4">
         {mockAssignedStudents.map((req) => (
-          <div key={req.id} className="card p-6 space-y-4 hover-lift bg-white border border-zinc-200">
+          <div key={req.id} className="card p-6 space-y-4 hover-lift">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-white text-base shrink-0 bg-black shadow-sm">
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-black text-base shrink-0 bg-yellow-400 shadow-xs">
                   {req.studentName.charAt(0)}
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-extrabold text-black text-base">{req.studentName}</h3>
-                    <span className="text-xs text-zinc-500 font-mono">({req.studentRoll})</span>
-                    <span className="badge bg-black text-white text-[10px] flex items-center gap-1 font-bold">
+                    <h3 className="font-bold text-black dark:text-white text-base tracking-tight">{req.studentName}</h3>
+                    <span className="text-xs text-black/50 dark:text-white/50 font-mono">({req.studentRoll})</span>
+                    <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
                       <Sparkles size={10} /> {req.matchScore}% Skill Overlap
                     </span>
                   </div>
-                  <p className="text-xs text-zinc-600 mt-0.5">
+                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
                     {req.degree} • CGPA {req.cgpa}
                   </p>
                 </div>
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold shrink-0 self-start sm:self-auto bg-zinc-100 border border-zinc-300 text-black">
-                <CheckCircle2 size={12} className="text-black" />
+              <span className="badge-emerald text-xs font-semibold shrink-0 self-start sm:self-auto flex items-center gap-1.5 py-1 px-3">
+                <CheckCircle2 size={13} className="text-white" />
                 Connection Active
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl space-y-2 text-xs bg-zinc-50 border border-zinc-200">
+            <div className="p-4 rounded-2xl space-y-2 text-xs bg-black/5 dark:bg-white/5 border border-yellow-500/30">
               <div>
-                <span className="font-bold text-black flex items-center gap-1">
-                  <Target size={12} /> Target Career Direction:
+                <span className="font-bold text-yellow-500 dark:text-yellow-400 flex items-center gap-1">
+                  <Target size={12} className="text-yellow-500 dark:text-yellow-400" /> Target Career Direction:
                 </span>
-                <p className="text-zinc-700 mt-0.5">{req.careerGoal}</p>
+                <p className="text-black/80 dark:text-white/80 mt-0.5">{req.careerGoal}</p>
               </div>
               <div className="pt-1">
-                <span className="font-bold text-black flex items-center gap-1">
-                  <Briefcase size={12} /> Specific Mentorship Need:
+                <span className="font-bold text-black dark:text-white flex items-center gap-1">
+                  <Briefcase size={12} className="text-black/60 dark:text-white/60" /> Mentorship Need:
                 </span>
-                <p className="text-zinc-600 mt-0.5">{req.problemStatement}</p>
+                <p className="text-black/70 dark:text-white/70 mt-0.5">{req.problemStatement}</p>
               </div>
             </div>
 
@@ -75,7 +78,7 @@ export default function MentorRequests() {
                 {req.targetSkills.map((s) => (
                   <span
                     key={s}
-                    className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold bg-zinc-100 border border-zinc-200 text-zinc-800"
+                    className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold"
                   >
                     {s}
                   </span>
@@ -83,10 +86,10 @@ export default function MentorRequests() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Link to="/mentor/messages" className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1">
+                <Link to="/dashboard/mentor/messages" className="btn-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 shadow-xs">
                   <MessageSquare size={13} /> Message Mentee
                 </Link>
-                <Link to="/mentor/mentees" className="btn-secondary text-xs py-1.5 px-3">
+                <Link to="/dashboard/mentor/mentees" className="btn-secondary text-xs py-1.5 px-3.5">
                   View Sessions
                 </Link>
               </div>

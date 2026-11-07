@@ -1,74 +1,24 @@
-# MentorLink Frontend
+# MentorLink frontend
 
-React + TypeScript + Tailwind CSS frontend for the **MentorLink** – IITM BS Student Mentoring & Career Support Platform.
+The web app for MentorLink. React, TypeScript, Vite, and Tailwind.
 
-## Tech Stack
-
-| Tool | Purpose |
-|------|---------|
-| React 18 | UI library |
-| TypeScript | Type safety |
-| Vite | Build tool & dev server |
-| Tailwind CSS 3 | Utility-first styling |
-| React Router v6 | Client-side routing |
-| Axios | HTTP client with JWT interceptor |
-| React Hook Form | Form state management |
-| Lucide React | Icon library |
-| date-fns | Date formatting |
-
-## Project Structure
-
-```
-src/
-├── api/              # Axios API clients (auth, students, mentors, admin, messages, feedback)
-├── components/
-│   ├── layout/       # StudentLayout, MentorLayout, AdminLayout (sidebar + outlet)
-│   └── common/       # Reusable UI components
-├── context/
-│   └── AuthContext   # Global auth state via useReducer + JWT
-├── hooks/            # Custom hooks
-├── pages/
-│   ├── LoginPage     # Shared login
-│   ├── RegisterPage  # Student/Mentor registration
-│   ├── student/      # Dashboard, Profile, MentorDiscovery, Requests, Mentorship, Messages
-│   ├── mentor/       # Dashboard, Profile, Requests, Mentees, Messages
-│   └── admin/        # Dashboard, Requests (match approvals), Mentors DB, Users, Reports
-├── types/            # Shared TypeScript interfaces
-└── utils/            # cn(), format helpers
-```
-
-## Roles & Portals
-
-| Role | Portal | Route prefix |
-|------|--------|-------------|
-| Student | Blue theme | `/student/*` |
-| Mentor (Alumni) | Green theme | `/mentor/*` |
-| Admin / IIC | Purple theme | `/admin/*` |
-
-## Getting Started
+## Run
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Copy env file
-cp .env.example .env
-
-# Start dev server
-pnpm dev
+npm install
+npm run dev
 ```
 
-The app will be available at `http://localhost:5173`.
-The API proxy forwards `/api/*` to `http://localhost:8000`.
+http://localhost:5173
 
-## Key Workflows Implemented
+The login page has three buttons, Student, Mentor, and Admin, so you can open each portal without the API. When a backend is on port 8000, requests to `/api` are proxied there. Until then the pages read mock data.
 
-1. **Student flow**: Register → build profile → discover mentors → send request → track status → active mentorship → confirm meetings → submit feedback
-2. **Mentor flow**: Login → set profile/availability → review requests → accept/decline → manage mentees → confirm meetings → submit progress reports
-3. **Admin flow**: Dashboard overview → review pending match requests → approve/reject → manage mentor database → add external mentors → view reports
+`npm run build` typechecks and builds. `npm run preview` serves that build.
 
-## Notes
+## Routes
 
-- All chat messages are private (stored separately, not accessible to admins — enforced at API layer)
-- Every mentor–student match requires **mandatory admin approval** before activation
-- Mock data is used throughout until the backend API is connected; replace the `mock*` variables in each page with real `useQuery`/`useEffect` calls to the `src/api/` modules
+Students use `/dashboard/student`. Mentors use `/dashboard/mentor`. Admins use `/dashboard/admin`. The shorter `/student`, `/mentor`, and `/admin` paths still work.
+
+A match is not active until an admin approves it. Messages are meant to stay between the student and the mentor.
+
+The student Guide ranks alumni on the device from the goal text and the profile skills. It only suggests names.

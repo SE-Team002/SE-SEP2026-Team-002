@@ -36,8 +36,8 @@ export interface StudentProfile {
   githubUrl?: string;
 }
 
-// Mentor Category Types
-export type MentorCategory = 'bs_alumni' | 'btech_alumni' | 'ms_alumni' | 'iic_csr_sponsor';
+// Mentor Category Types - All mentors are BS Alumni
+export type MentorCategory = 'bs_alumni';
 
 // Mentor Profile
 export interface MentorProfile {

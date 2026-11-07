@@ -1,84 +1,108 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard, UserCircle, Handshake, MessageSquare, LogOut, GraduationCap
-} from 'lucide-react';
+import { LayoutDashboard, Handshake, MessageSquare, LogOut, Search } from 'lucide-react';
+import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import TopHeader from './TopHeader';
+import MentorAssistant from '@/components/ai/MentorAssistant';
 
-const navItems = [
-  { to: '/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/student/mentorship', icon: Handshake,       label: 'My 1:1 Mentorship' },
-  { to: '/student/messages',   icon: MessageSquare,   label: 'Messages' },
-  { to: '/student/profile',    icon: UserCircle,      label: 'My Profile & Goals' },
+const menuItems = [
+  { to: '/dashboard/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+  { to: '/dashboard/student/discover',   icon: Search,          label: 'Discover', badge: undefined },
+  { to: '/dashboard/student/mentorship', icon: Handshake,       label: 'Mentorship', badge: 'Active' },
+  { to: '/dashboard/student/messages',   icon: MessageSquare,   label: 'Messages', badge: '1' },
 ];
 
 export default function StudentLayout() {
   const { user, logout } = useAuth();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white text-black">
-      {/* Sidebar */}
-      <aside className="glass-sidebar w-64 flex flex-col shrink-0 bg-white border-r border-zinc-200">
-        {/* Brand */}
-        <div className="flex items-center gap-3 px-5 py-6">
-          <div className="flex items-center justify-center w-10 h-10 rounded-2xl bg-black text-white font-bold shadow-sm">
-            <GraduationCap size={20} />
+    <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
+      {/* Glass Sidebar with Unified Emerald Gradient & Botanical Artwork */}
+      <aside className="glass-sidebar relative w-64 flex flex-col shrink-0 overflow-hidden border-r border-black/10 dark:border-white/10 select-none">
+        {/* Background Layer: Continuous Emerald Gradient Canvas */}
+        <div className="sidebar-emerald-canvas absolute inset-0 z-0 pointer-events-none select-none overflow-hidden">
+          {/* Botanical Illustration Layer with Ultra-Smooth Mask Fade (spans full height, zero harsh cutoff) */}
+          <div className="sidebar-illustration-layer">
+            <img
+              src="/illustration.jpg"
+              alt=""
+              className="w-full h-full object-cover object-bottom"
+            />
+            {/* Subtle Emerald Harmony Overlay */}
+            <div className="absolute inset-0 bg-gradient-to-t from-transparent via-[#2D5337]/15 to-[#2D5337]/35 pointer-events-none" />
           </div>
-          <div>
-            <span className="font-bold text-black text-base">MentorLink</span>
-            <p className="text-[10px] text-zinc-500 uppercase font-semibold tracking-wider">
-              1:1 Student Portal
-            </p>
-          </div>
+
+          {/* Frosted Glass Sheen across entire sidebar */}
+          <div className="absolute inset-0 backdrop-blur-[1px] bg-white/[0.03] pointer-events-none" />
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
         </div>
 
-        {/* User Card */}
-        <div className="mx-4 mb-4 p-3 rounded-2xl flex items-center gap-3 bg-zinc-50 border border-zinc-200">
-          <div className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-black text-white shrink-0">
-            {user?.name?.charAt(0).toUpperCase()}
+        {/* Sidebar Interactive Content Layer */}
+        <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
+          {/* Brand */}
+          <div className="gloss-green flex items-center gap-2.5 px-6 py-5">
+            <BrandMark />
+            <span className="font-bold text-base tracking-tight">MentorLink</span>
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-black truncate">{user?.name}</p>
-            <p className="text-[11px] text-zinc-500 truncate">{user?.email}</p>
-          </div>
-        </div>
 
-        {/* Nav Links */}
-        <nav className="flex-1 px-3 space-y-1 overflow-y-auto">
-          {navItems.map(({ to, icon: Icon, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium transition-all duration-200 rounded-2xl',
-                  isActive
-                    ? 'nav-active bg-black text-white font-semibold'
-                    : 'text-zinc-600 hover:text-black hover:bg-zinc-100'
-                )
-              }
+          {/* Navigation */}
+          <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+            {/* MENU Section */}
+            <div>
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/60 mb-2">
+                Menu
+              </p>
+              <nav className="space-y-1">
+                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
+                        isActive
+                          ? 'nav-active'
+                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                      )
+                    }
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </div>
+                    {badge && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10">
+                        {badge}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+              </nav>
+            </div>
+          </div>
+
+          {/* Sign out (Shifted 20px up with High-Visibility Frosted Glass in Light Mode) */}
+          <div className="px-3.5 mb-5">
+            <button
+              onClick={logout}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg bg-white/95 hover:bg-white text-emerald-950 border border-black/15 backdrop-blur-md dark:bg-black/40 dark:hover:bg-black/60 dark:text-white dark:border-white/20 hover:scale-[1.02]"
             >
-              <Icon size={17} />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Sign out */}
-        <div className="p-4 border-t border-zinc-100">
-          <button
-            onClick={logout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-sm font-medium text-zinc-600 hover:text-black hover:bg-zinc-100 transition-all duration-200"
-          >
-            <LogOut size={16} /> Sign out
-          </button>
+              <LogOut size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Sign out</span>
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 overflow-y-auto bg-white">
-        <Outlet />
-      </main>
+      {/* Main Area */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <TopHeader portalTitle="Student" searchPlaceholder="Search task (⌘F)" />
+        <main className="flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+        <MentorAssistant />
+      </div>
     </div>
   );
 }
