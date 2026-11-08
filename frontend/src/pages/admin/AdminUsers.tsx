@@ -44,7 +44,6 @@ export default function AdminUsers() {
           </div>
           <p className="text-2xl font-bold text-black dark:text-white mt-3 font-mono tracking-tight">{studentCount}</p>
           <p className="text-xs font-semibold text-black dark:text-white mt-0.5">BS Students Approaching Graduation</p>
-          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-semibold">100% Blindly Allotted</span>
         </div>
 
         <div className="card p-5 hover-lift">

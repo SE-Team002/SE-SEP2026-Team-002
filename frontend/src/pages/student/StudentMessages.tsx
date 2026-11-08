@@ -61,7 +61,7 @@ export default function StudentMessages() {
       </div>
 
       {/* ══ Messages Feed ══ */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-transparent">
+      <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
         <div className="flex justify-center">
           <span className="badge-black text-[10px]">Today</span>
         </div>
@@ -75,10 +75,8 @@ export default function StudentMessages() {
             )}
             <div className={`max-w-[70%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
               <div
-                className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl ${
-                  msg.isOwn
-                    ? 'bg-emerald-600 text-white font-medium shadow-[0_2px_12px_rgba(5,150,105,0.35)]'
-                    : 'bg-black/5 dark:bg-white/10 text-black dark:text-white border border-black/10 dark:border-white/10 font-medium backdrop-blur-md'
+                className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
+                  msg.isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
                 }`}
               >
                 {msg.content}

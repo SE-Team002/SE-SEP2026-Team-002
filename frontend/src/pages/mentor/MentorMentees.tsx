@@ -135,7 +135,7 @@ export default function MentorMentees() {
 
                 <div className="flex items-center gap-2 shrink-0">
                   <Link
-                    to={`/mentor/messages?mentee=${mentee.id}`}
+                    to={`/dashboard/mentor/messages?mentee=${mentee.id}`}
                     className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 shadow-md cursor-pointer"
                   >
                     <MessageSquare size={14} />

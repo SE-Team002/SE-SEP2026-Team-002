@@ -13,6 +13,7 @@ import {
   toggleMenteeTask,
   deleteMenteeTask,
 } from '@/mock/mentorData';
+import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -102,14 +103,14 @@ export default function MentorDashboard() {
 
         <div className="flex items-center gap-2.5">
           <Link
-            to="/mentor/mentees"
+            to="/dashboard/mentor/mentees"
             className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5"
           >
             <Users size={14} />
             <span>Manage All Mentees</span>
           </Link>
           <Link
-            to={`/mentor/messages?mentee=${selectedMenteeId}`}
+            to={`/dashboard/mentor/messages?mentee=${selectedMenteeId}`}
             className="btn-primary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5 shadow-md"
           >
             <MessageSquare size={14} />
@@ -117,6 +118,8 @@ export default function MentorDashboard() {
           </Link>
         </div>
       </div>
+
+      <IncomingRequestsPanel compact />
 
       {/* ══ Mentee Selector Bar (Multi-Mentee Support) ══ */}
       <div className="card p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -426,7 +429,7 @@ export default function MentorDashboard() {
                 <span>Join Google Meet</span>
               </a>
               <Link
-                to={`/mentor/messages?mentee=${selectedMenteeId}`}
+                to={`/dashboard/mentor/messages?mentee=${selectedMenteeId}`}
                 className="btn-secondary py-2.5 px-3 flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
               >
                 <MessageSquare size={14} />
@@ -441,7 +444,7 @@ export default function MentorDashboard() {
               <h4 className="font-bold text-black dark:text-white text-sm">
                 My Allotted Mentees
               </h4>
-              <Link to="/mentor/mentees" className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">
+              <Link to="/dashboard/mentor/mentees" className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">
                 View Details &rarr;
               </Link>
             </div>
@@ -477,7 +480,7 @@ export default function MentorDashboard() {
                     </button>
 
                     <Link
-                      to={`/mentor/messages?mentee=${mentee.id}`}
+                      to={`/dashboard/mentor/messages?mentee=${mentee.id}`}
                       className="p-1.5 rounded-lg text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/15 transition shrink-0 ml-2"
                       title={`Message ${mentee.studentName}`}
                     >

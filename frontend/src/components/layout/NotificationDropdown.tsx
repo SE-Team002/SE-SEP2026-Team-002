@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell, CheckCheck, CheckCircle2, Calendar,
@@ -26,7 +27,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '12m ago',
         read: false,
         type: 'allotment',
-        link: '/mentor/mentees',
+        link: '/dashboard/mentor/mentees',
       },
       {
         id: 'm2',
@@ -35,7 +36,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '45m ago',
         read: false,
         type: 'task',
-        link: '/mentor/dashboard',
+        link: '/dashboard/mentor/dashboard',
       },
       {
         id: 'm3',
@@ -44,7 +45,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '2h ago',
         read: true,
         type: 'session',
-        link: '/mentor/messages',
+        link: '/dashboard/mentor/messages',
       },
       {
         id: 'm4',
@@ -53,7 +54,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '1d ago',
         read: true,
         type: 'system',
-        link: '/mentor/dashboard',
+        link: '/dashboard/mentor/dashboard',
       },
     ];
   }
@@ -67,7 +68,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '5m ago',
         read: false,
         type: 'allotment',
-        link: '/admin/connections',
+        link: '/dashboard/admin/connections',
       },
       {
         id: 'a2',
@@ -76,7 +77,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '30m ago',
         read: false,
         type: 'system',
-        link: '/admin/users',
+        link: '/dashboard/admin/users',
       },
       {
         id: 'a3',
@@ -85,7 +86,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
         time: '3h ago',
         read: true,
         type: 'allotment',
-        link: '/admin/users',
+        link: '/dashboard/admin/users',
       },
     ];
   }
@@ -99,7 +100,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
       time: '10m ago',
       read: false,
       type: 'session',
-      link: '/student/messages',
+      link: '/dashboard/student/messages',
     },
     {
       id: 's2',
@@ -108,7 +109,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
       time: '1h ago',
       read: false,
       type: 'task',
-      link: '/student/dashboard',
+      link: '/dashboard/student/dashboard',
     },
     {
       id: 's3',
@@ -117,7 +118,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
       time: '1d ago',
       read: true,
       type: 'allotment',
-      link: '/student/profile',
+      link: '/dashboard/student/profile',
     },
     {
       id: 's4',
@@ -126,7 +127,7 @@ function getInitialNotifications(role?: string): NotificationItem[] {
       time: '2d ago',
       read: true,
       type: 'message',
-      link: '/student/messages',
+      link: '/dashboard/student/messages',
     },
   ];
 }
@@ -140,14 +141,37 @@ export default function NotificationDropdown() {
   );
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [panelPos, setPanelPos] = useState({ top: 0, right: 0 });
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    function place() {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPanelPos({
+        top: rect.bottom + 12,
+        right: Math.max(12, window.innerWidth - rect.right),
+      });
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [isOpen]);
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = event.target as Node;
+      const insideButton = dropdownRef.current?.contains(target);
+      const insidePanel = panelRef.current?.contains(target);
+      if (!insideButton && !insidePanel) setIsOpen(false);
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -227,6 +251,7 @@ export default function NotificationDropdown() {
     <div className="relative" ref={dropdownRef}>
       {/* Bell Trigger Button */}
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Notifications"
@@ -234,7 +259,7 @@ export default function NotificationDropdown() {
         className={`relative p-2.5 rounded-full transition-all shadow-xs cursor-pointer ${
           isOpen
             ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/40'
-            : 'bg-white/70 dark:bg-white/10 hover:bg-white/90 dark:hover:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/15 backdrop-blur-md'
+            : 'bg-white/70 hover:bg-white text-[#143026] border border-[#143026]/10 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/20 backdrop-blur-md'
         }`}
       >
         <Bell size={15} />
@@ -245,9 +270,12 @@ export default function NotificationDropdown() {
         )}
       </button>
 
-      {/* Floating Dropdown Card */}
-      {isOpen && (
-        <div className="absolute right-0 top-full mt-3 w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 z-50 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none">
+      {isOpen && createPortal(
+        <div
+          ref={panelRef}
+          style={{ top: panelPos.top, right: panelPos.right }}
+          className="fixed z-[100] w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none"
+        >
           {/* Header */}
           <div className="p-3.5 px-4 border-b border-black/10 dark:border-white/10 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -391,7 +419,8 @@ export default function NotificationDropdown() {
               </button>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

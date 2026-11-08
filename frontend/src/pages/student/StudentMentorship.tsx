@@ -332,7 +332,7 @@ export default function StudentMentorship() {
                 <span>{isGeneratingPrep ? 'Analyzing…' : 'AI Prep'}</span>
               </button>
               <Link
-                to="/student/messages"
+                to="/dashboard/student/messages"
                 className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 shrink-0"
               >
                 <MessageSquare size={13} /> Message
@@ -627,7 +627,7 @@ export default function StudentMentorship() {
                 Request Mentor Reallotment
               </h2>
               <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                Submit formal reason to program administration for a new blind allotment.
+                Submit a formal reason to program administration for a new allotment.
               </p>
             </div>
 

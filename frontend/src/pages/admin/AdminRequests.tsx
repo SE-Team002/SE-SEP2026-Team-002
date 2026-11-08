@@ -69,7 +69,7 @@ const mockReallotmentRequests: ReallotmentRequest[] = [
     status: 'approved_reallotted',
     submittedAt: 'Oct 15, 2026',
     newMentorAllotted: 'Sneha Kulkarni (Microsoft, IITM Alum)',
-    adminNotes: 'Confirmed mentor medical leave. Executed immediate autonomous blind reallotment.',
+    adminNotes: 'Confirmed mentor medical leave. Executed immediate reallotment.',
   },
 ];
 
@@ -83,7 +83,7 @@ export default function AdminRequests() {
   const approvedCount = requests.filter((r) => r.status === 'approved_reallotted').length;
 
   function handleApproveReallotment(id: string) {
-    const note = adminNoteInput[id] || 'Approved by Program Administration. Triggered blind reallotment.';
+    const note = adminNoteInput[id] || 'Approved by Program Administration. Triggered reallotment.';
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
@@ -196,7 +196,7 @@ export default function AdminRequests() {
                     )}
                     {req.status === 'approved_reallotted' && (
                       <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
-                        <CheckCircle2 size={11} /> Approved & Blindly Reallotted
+                        <CheckCircle2 size={11} /> Approved & Reallotted
                       </span>
                     )}
                     {req.status === 'declined' && (
@@ -256,7 +256,7 @@ export default function AdminRequests() {
                       className="btn-primary text-xs py-2 px-4 flex items-center gap-2 font-bold shadow-xs cursor-pointer"
                     >
                       <Sparkles size={13} />
-                      <span>Approve & Execute Blind Reallotment</span>
+                      <span>Approve & Execute Reallotment</span>
                     </button>
                     <button
                       onClick={() => handleDeclineReallotment(req.id)}
@@ -273,7 +273,7 @@ export default function AdminRequests() {
                 <div className="p-3.5 rounded-2xl bg-emerald-500/10 dark:bg-emerald-950/20 border border-emerald-500/30 text-xs text-black dark:text-white space-y-0.5">
                   <p className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                     <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
-                    New Blind Allotment Activated:
+                    New Allotment Activated:
                   </p>
                   <p className="text-black/90 dark:text-white/90 font-medium pl-5">{req.newMentorAllotted}</p>
                   {req.adminNotes && (

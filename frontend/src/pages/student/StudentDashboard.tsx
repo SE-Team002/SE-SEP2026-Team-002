@@ -58,24 +58,13 @@ export default function StudentDashboard() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
-            Dashboard
-          </h1>
-          <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
-            Plan, prioritize, and track your mentorship sessions with ease.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Link to="/student/mentorship" className="btn-primary py-2 px-3.5">
-            <Plus size={14} /> Log Progress
-          </Link>
-          <Link to="/student/messages" className="btn-secondary py-2 px-3.5">
-            Sync Calendar
-          </Link>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
+          Dashboard
+        </h1>
+        <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
+          Plan, prioritize, and track your mentorship sessions with ease.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -147,6 +136,15 @@ export default function StudentDashboard() {
             </div>
           </div>
         </div>
+
+        <div className="flex items-center gap-2.5">
+          <Link to="/student/mentorship" className="btn-primary py-2 px-3.5">
+            <Plus size={14} /> Log Progress
+          </Link>
+          <Link to="/student/messages" className="btn-secondary py-2 px-3.5">
+            Sync Calendar
+          </Link>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5">
@@ -187,7 +185,7 @@ export default function StudentDashboard() {
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h3>
-              <Link to="/student/mentorship" className="btn-secondary py-1 px-2.5 text-[11px]">
+              <Link to="/dashboard/student/mentorship" className="btn-secondary py-1 px-2.5 text-[11px]">
                 <Plus size={12} /> New
               </Link>
             </div>
@@ -225,7 +223,7 @@ export default function StudentDashboard() {
           </div>
 
           <Link
-            to="/student/mentorship"
+            to="/dashboard/student/mentorship"
             className="text-xs font-bold text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block"
           >
             All Tasks →
@@ -255,7 +253,7 @@ export default function StudentDashboard() {
                 </div>
               </div>
               <Link
-                to="/student/messages"
+                to="/dashboard/student/messages"
                 className="p-1.5 rounded-lg text-xs hover:bg-black/5 dark:hover:bg-white/10 text-emerald-400 shrink-0 transition"
                 title="Send Message"
               >
@@ -287,7 +285,7 @@ export default function StudentDashboard() {
 
           <div className="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-xs text-black/50 dark:text-white/50 mt-3">
             <span>Next Check-in: {mentorGuidance.nextSession}</span>
-            <Link to="/student/messages" className="text-emerald-400 font-bold hover:underline">
+            <Link to="/dashboard/student/messages" className="text-emerald-400 font-bold hover:underline">
               Chat →
             </Link>
           </div>

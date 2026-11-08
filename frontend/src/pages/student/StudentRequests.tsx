@@ -37,7 +37,7 @@ export default function StudentRequests() {
             <strong className="text-black dark:text-white">Active Pairing:</strong> You are actively paired with Rahul Verma. To change mentors, submit a formal reallotment request citing reasons.
           </p>
         </div>
-        <Link to="/student/mentorship" className="btn-primary text-xs py-1.5 px-3 shrink-0">
+        <Link to="/dashboard/student/mentorship" className="btn-primary text-xs py-1.5 px-3 shrink-0">
           Open Mentorship
         </Link>
       </div>
@@ -80,7 +80,7 @@ export default function StudentRequests() {
               </span>
 
               <Link
-                to="/student/mentorship"
+                to="/dashboard/student/mentorship"
                 className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
               >
                 Open Mentorship Tracker <ArrowRight size={13} />

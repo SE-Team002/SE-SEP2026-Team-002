@@ -1,5 +1,6 @@
 import { CheckCircle2, Target, Briefcase, Sparkles, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
 
 const mockAssignedStudents = [
   {
@@ -23,9 +24,11 @@ export default function MentorRequests() {
       <div>
         <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Allotment Inbox</h1>
         <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-          Assigned students matched to your technical domain (Blind matching engine output)
+          Assigned students matched to your technical domain
         </p>
       </div>
+
+      <IncomingRequestsPanel />
 
       <div className="space-y-4">
         {mockAssignedStudents.map((req) => (
@@ -83,10 +86,10 @@ export default function MentorRequests() {
               </div>
 
               <div className="flex items-center gap-2">
-                <Link to="/mentor/messages" className="btn-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 shadow-xs">
+                <Link to="/dashboard/mentor/messages" className="btn-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 shadow-xs">
                   <MessageSquare size={13} /> Message Mentee
                 </Link>
-                <Link to="/mentor/mentees" className="btn-secondary text-xs py-1.5 px-3.5">
+                <Link to="/dashboard/mentor/mentees" className="btn-secondary text-xs py-1.5 px-3.5">
                   View Sessions
                 </Link>
               </div>

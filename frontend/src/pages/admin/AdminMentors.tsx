@@ -207,7 +207,7 @@ export default function AdminMentors() {
         <div>
           <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Directory</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            {mentorsList.length} registered BS Alumni mentors ({availableCount} available for blind allotment)
+            {mentorsList.length} registered BS Alumni mentors ({availableCount} available for allotment)
           </p>
         </div>
 

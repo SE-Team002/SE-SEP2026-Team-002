@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
+import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
 
 const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
 const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
@@ -7,20 +8,7 @@ const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Con
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
 
 export default function StudentProfile() {
-  const [form, setForm] = useState({
-    rollNumber: '23F3001369',
-    degree: 'BS Data Science',
-    level: 'Level 3 (Degree)',
-    cgpa: '8.5',
-    careerGoal: 'I want to become an ML Engineer at a product-based tech company, working on large-scale recommendation or inference pipelines.',
-    mentoringNeeds: 'Guidance on production model deployment, latency optimization, and mock technical system design interviews.',
-    targetRoles: ['ML Engineer', 'Data Scientist'] as string[],
-    targetIndustries: ['Technology', 'Research'] as string[],
-    skills: ['Python', 'Machine Learning', 'SQL', 'TensorFlow'] as string[],
-    bio: 'Final-year IITM BS student with coursework in machine learning, algorithms, and applied statistics.',
-    linkedinUrl: 'https://linkedin.com/in/aman-sagar-iitm',
-    githubUrl: 'https://github.com/amansagar',
-  });
+  const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
   const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
@@ -73,6 +61,7 @@ export default function StudentProfile() {
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    saveStudentProfile(form);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }
@@ -83,7 +72,7 @@ export default function StudentProfile() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">Student Profile & Goals</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Academic credentials & career mentoring needs for autonomous blind allotment
+            Academic credentials and career mentoring needs
           </p>
         </div>
         {saved && (
@@ -110,13 +99,13 @@ export default function StudentProfile() {
             <div>
               <label className="label">Degree Program</label>
               <select name="degree" value={form.degree} onChange={handleChange} className="input">
-                {degreeOptions.map((d) => <option key={d} value={d} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{d}</option>)}
+                {(degreeOptions.includes(form.degree) ? degreeOptions : [form.degree, ...degreeOptions]).map((d) => <option key={d} value={d} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{d}</option>)}
               </select>
             </div>
             <div>
               <label className="label">Current Level</label>
               <select name="level" value={form.level} onChange={handleChange} className="input">
-                {levelOptions.map((l) => <option key={l} value={l} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{l}</option>)}
+                {(levelOptions.includes(form.level) ? levelOptions : [form.level, ...levelOptions]).map((l) => <option key={l} value={l} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{l}</option>)}
               </select>
             </div>
           </div>

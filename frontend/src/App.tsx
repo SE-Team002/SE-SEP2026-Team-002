@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import PersonaSwitcher from '@/components/common/PersonaSwitcher';
+import { portalHome } from '@/utils/routes';
 
 // Auth pages
 import LoginPage from '@/pages/LoginPage';
@@ -32,12 +32,14 @@ import AdminRequests from '@/pages/admin/AdminRequests';
 import AdminMentors from '@/pages/admin/AdminMentors';
 import AdminUsers from '@/pages/admin/AdminUsers';
 import AdminReports from '@/pages/admin/AdminReports';
+import AdminProfile from '@/pages/admin/AdminProfile';
+import AdminMatchApprovals from '@/pages/admin/AdminMatchApprovals';
 
 function PrivateRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles: string[] }) {
   const { isAuthenticated, isLoading, user } = useAuth();
   if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-[#08090c]"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" /></div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (!allowedRoles.includes(user!.role)) return <Navigate to={`/${user!.role}/dashboard`} replace />;
+  if (!allowedRoles.includes(user!.role)) return <Navigate to={portalHome(user!.role)} replace />;
   return <>{children}</>;
 }
 
@@ -57,37 +59,42 @@ export default function App() {
           path="/"
           element={
             isAuthenticated
-              ? <Navigate to={`/${user!.role}/dashboard`} replace />
+              ? <Navigate to={portalHome(user!.role)} replace />
               : <Navigate to="/login" replace />
           }
         />
 
-        {/* Student routes */}
-        <Route
-          path="/student"
-          element={
-            <PrivateRoute allowedRoles={['student']}>
-              <StudentLayout />
-            </PrivateRoute>
-          }
-        >
+        {/* Student routes — /dashboard/student is canonical; /student remains an alias */}
+        <Route path="/dashboard/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<StudentDashboard />} />
           <Route path="profile" element={<StudentProfile />} />
           <Route path="mentorship" element={<StudentMentorship />} />
           <Route path="messages" element={<StudentMessages />} />
-          <Route path="discover" element={<Navigate to="/student/mentorship" replace />} />
-          <Route path="requests" element={<Navigate to="/student/mentorship" replace />} />
+          <Route path="discover" element={<MentorDiscovery />} />
+          <Route path="requests" element={<StudentRequests />} />
+        </Route>
+        <Route path="/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<StudentDashboard />} />
+          <Route path="profile" element={<StudentProfile />} />
+          <Route path="mentorship" element={<StudentMentorship />} />
+          <Route path="messages" element={<StudentMessages />} />
+          <Route path="discover" element={<MentorDiscovery />} />
+          <Route path="requests" element={<StudentRequests />} />
         </Route>
 
         {/* Mentor routes */}
-        <Route
-          path="/mentor"
-          element={
-            <PrivateRoute allowedRoles={['mentor']}>
-              <MentorLayout />
-            </PrivateRoute>
-          }
-        >
+        <Route path="/dashboard/mentor" element={<PrivateRoute allowedRoles={['mentor']}><MentorLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<MentorDashboard />} />
+          <Route path="profile" element={<MentorProfilePage />} />
+          <Route path="requests" element={<MentorRequests />} />
+          <Route path="mentees" element={<MentorMentees />} />
+          <Route path="messages" element={<MentorMessages />} />
+        </Route>
+        <Route path="/mentor" element={<PrivateRoute allowedRoles={['mentor']}><MentorLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<MentorDashboard />} />
           <Route path="profile" element={<MentorProfilePage />} />
           <Route path="requests" element={<MentorRequests />} />
@@ -96,25 +103,31 @@ export default function App() {
         </Route>
 
         {/* Admin routes */}
-        <Route
-          path="/admin"
-          element={
-            <PrivateRoute allowedRoles={['admin', 'iic']}>
-              <AdminLayout />
-            </PrivateRoute>
-          }
-        >
+        <Route path="/dashboard/admin" element={<PrivateRoute allowedRoles={['admin', 'iic']}><AdminLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="connections" element={<AdminConnections />} />
+          <Route path="matches" element={<AdminMatchApprovals />} />
           <Route path="requests" element={<AdminRequests />} />
           <Route path="mentors" element={<AdminMentors />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="profile" element={<AdminProfile />} />
+        </Route>
+        <Route path="/admin" element={<PrivateRoute allowedRoles={['admin', 'iic']}><AdminLayout /></PrivateRoute>}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="connections" element={<AdminConnections />} />
+          <Route path="matches" element={<AdminMatchApprovals />} />
+          <Route path="requests" element={<AdminRequests />} />
+          <Route path="mentors" element={<AdminMentors />} />
+          <Route path="users" element={<AdminUsers />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="profile" element={<AdminProfile />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <PersonaSwitcher />
     </>
   );
 }

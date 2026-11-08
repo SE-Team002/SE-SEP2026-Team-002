@@ -1,5 +1,13 @@
 import { useState } from 'react';
 import { Save, Plus, X, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
+import {
+  WEEK_DAYS,
+  SLOT_TIMES,
+  slotId,
+  getMentorSettings,
+  saveMentorSettings,
+  type MentorSettings,
+} from '@/mock/mentorSettings';
 
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
 const specializationOptions = [
@@ -8,29 +16,17 @@ const specializationOptions = [
 ];
 
 export default function MentorProfilePage() {
-  const [form, setForm] = useState({
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2021,
-    csrPartnerOrg: '',
-    currentRole: 'ML Engineer',
-    company: 'Google',
-    industry: 'Technology',
-    yearsExperience: 4,
-    specializations: ['Interview Prep', 'System Design', 'Career Transition'],
-    skills: ['Machine Learning', 'Python', 'TensorFlow', 'FastAPI'],
-    bio: 'BS in Data Science alumnus (2021) working on recommendation systems at Google. Passionate about helping students crack industry tech roles.',
-    linkedinUrl: 'https://linkedin.com/in/rahul-verma-google',
-    isAvailable: true,
-    maxMentees: 1,
-    preferredCommunication: 'both',
-  });
+  const [form, setForm] = useState<MentorSettings>(() => getMentorSettings());
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    const numeric = ['graduationYear', 'yearsExperience', 'maxMentees', 'weeklyStudentCap'];
+    setForm((prev) => ({
+      ...prev,
+      [name]: numeric.includes(name) ? Number(value) : value,
+    }));
   }
 
   function toggleSpecialization(item: string) {
@@ -49,8 +45,18 @@ export default function MentorProfilePage() {
     }
   }
 
+  function toggleSlot(slot: string) {
+    setForm((prev) => ({
+      ...prev,
+      availableSlots: prev.availableSlots.includes(slot)
+        ? prev.availableSlots.filter((item) => item !== slot)
+        : [...prev.availableSlots, slot],
+    }));
+  }
+
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    saveMentorSettings(form);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }
@@ -78,7 +84,7 @@ export default function MentorProfilePage() {
           <div>
             <h2 className="font-bold text-black dark:text-white text-base">Mentoring Availability Status</h2>
             <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              When toggled off, automatic blind allotments are paused for new mentees.
+              When toggled off, automatic allotments are paused for new mentees.
             </p>
           </div>
           <button
@@ -91,6 +97,53 @@ export default function MentorProfilePage() {
             {form.isAvailable ? <ToggleRight size={32} className="text-emerald-600 dark:text-emerald-400" /> : <ToggleLeft size={32} />}
             <span>{form.isAvailable ? 'Available for Allotment' : 'Paused'}</span>
           </button>
+        </div>
+
+        <div className="card p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-black dark:text-white text-base">Weekly slots</h2>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                Choose the times you can meet, and how many students you will take in a week.
+              </p>
+            </div>
+            <div className="w-full sm:w-44">
+              <label className="label">Students per week</label>
+              <select name="weeklyStudentCap" value={form.weeklyStudentCap} onChange={handleChange} className="input font-mono">
+                {[1, 2, 3, 4, 5, 6].map((count) => (
+                  <option key={count} value={count}>{count} student{count === 1 ? '' : 's'}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {WEEK_DAYS.map((day) => (
+              <div key={day} className="flex flex-wrap items-center gap-2">
+                <span className="w-10 text-[11px] font-bold text-black/50 dark:text-white/50">{day}</span>
+                {SLOT_TIMES.map((time) => {
+                  const id = slotId(day, time);
+                  const selected = form.availableSlots.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleSlot(id)}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer border ${
+                        selected
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
+                      }`}
+                    >
+                      {time}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-black/40 dark:text-white/40">
+            {form.availableSlots.length} slot{form.availableSlots.length === 1 ? '' : 's'} selected · cap {form.weeklyStudentCap} student{form.weeklyStudentCap === 1 ? '' : 's'} / week
+          </p>
         </div>
 
         <div className="card p-6 space-y-4">

@@ -75,7 +75,7 @@ export default function AdminReports() {
             <span className="badge-emerald text-[10px] font-bold">Tertiary Analytics Portal</span>
             <span className="text-xs text-black/50 dark:text-white/50 font-medium">• IIC & Academic Leadership</span>
           </div>
-          <h1 className="text-2xl font-bold text-black dark:text-white mt-1 tracking-tight">Program Reports & Ecosystem Insights</h1>
+          <h1 id="executive-summary" className="text-2xl font-bold text-black dark:text-white mt-1 tracking-tight">Executive Summary</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
             Generate and export official institutional reports verifying student-alumni mentoring participation and interaction outcomes.
           </p>

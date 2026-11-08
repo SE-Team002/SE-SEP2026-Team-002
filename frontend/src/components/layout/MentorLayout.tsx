@@ -1,18 +1,15 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { LayoutDashboard, UserCircle, Inbox, Users, MessageSquare, LogOut, Briefcase } from 'lucide-react';
+import { LayoutDashboard, Inbox, Users, MessageSquare, LogOut } from 'lucide-react';
+import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
 
 const menuItems = [
-  { to: '/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-  { to: '/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: 'Active' },
-  { to: '/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: '1' },
-  { to: '/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
-];
-
-const generalItems = [
-  { to: '/mentor/profile',   icon: UserCircle,      label: 'Profile & Expertise' },
+  { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+  { to: '/dashboard/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: 'Active' },
+  { to: '/dashboard/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: '1' },
+  { to: '/dashboard/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
 ];
 
 export default function MentorLayout() {
@@ -43,11 +40,9 @@ export default function MentorLayout() {
         {/* Sidebar Interactive Content Layer */}
         <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
           {/* Brand */}
-          <div className="flex items-center gap-2.5 px-6 py-5 border-b border-black/10 dark:border-white/10">
-            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-yellow-400 text-black font-bold shadow-[0_2px_12px_rgba(234,179,8,0.35)]">
-              <Briefcase size={18} />
-            </div>
-            <span className="font-bold text-black dark:text-white text-base tracking-tight">MentorLink</span>
+          <div className="gloss-green flex items-center gap-2.5 px-6 py-5">
+            <BrandMark />
+            <span className="font-bold text-base tracking-tight">MentorLink</span>
           </div>
 
           {/* Navigation */}
@@ -80,32 +75,6 @@ export default function MentorLayout() {
                         {badge}
                       </span>
                     )}
-                  </NavLink>
-                ))}
-              </nav>
-            </div>
-
-            {/* GENERAL Section */}
-            <div>
-              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/60 mb-2">
-                General
-              </p>
-              <nav className="space-y-1">
-                {generalItems.map(({ to, icon: Icon, label }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
-                        isActive
-                          ? 'nav-active'
-                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-                      )
-                    }
-                  >
-                    <Icon size={16} />
-                    <span>{label}</span>
                   </NavLink>
                 ))}
               </nav>

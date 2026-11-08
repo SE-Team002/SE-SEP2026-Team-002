@@ -1,19 +1,18 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { LayoutDashboard, Network, Users, UserCheck, BarChart3, LogOut, Sparkles, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, Network, Users, UserCheck, LogOut, RefreshCw, ClipboardCheck, BarChart3 } from 'lucide-react';
+import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
 
 const menuItems = [
-  { to: '/admin/dashboard',   icon: LayoutDashboard, label: 'Ecosystem', badge: undefined },
-  { to: '/admin/connections', icon: Network,         label: 'Allotments', badge: '466' },
-  { to: '/admin/requests',    icon: RefreshCw,       label: 'Reallotments', badge: '3' },
-  { to: '/admin/mentors',     icon: UserCheck,       label: 'Mentors Pool', badge: '932' },
-  { to: '/admin/users',       icon: Users,           label: 'Users Directory', badge: undefined },
-];
-
-const generalItems = [
-  { to: '/admin/reports',     icon: BarChart3,       label: 'Executive Reports' },
+  { to: '/dashboard/admin/dashboard',   icon: LayoutDashboard, label: 'Ecosystem', badge: undefined },
+  { to: '/dashboard/admin/matches',     icon: ClipboardCheck,  label: 'Match Review', badge: '1' },
+  { to: '/dashboard/admin/connections', icon: Network,         label: 'Allotments', badge: '466' },
+  { to: '/dashboard/admin/requests',    icon: RefreshCw,       label: 'Reallotments', badge: '3' },
+  { to: '/dashboard/admin/mentors',     icon: UserCheck,       label: 'Mentors Pool', badge: '932' },
+  { to: '/dashboard/admin/users',       icon: Users,           label: 'Users Directory', badge: undefined },
+  { to: '/dashboard/admin/reports#executive-summary', icon: BarChart3, label: 'Executive Reports', badge: undefined },
 ];
 
 export default function AdminLayout() {
@@ -44,11 +43,9 @@ export default function AdminLayout() {
         {/* Sidebar Interactive Content Layer */}
         <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
           {/* Brand */}
-          <div className="flex items-center gap-2.5 px-6 py-5 border-b border-black/10 dark:border-white/10">
-            <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold shadow-[0_2px_12px_rgba(5,150,105,0.4)]">
-              <Sparkles size={18} />
-            </div>
-            <span className="font-bold text-black dark:text-white text-base tracking-tight">MentorLink</span>
+          <div className="gloss-green flex items-center gap-2.5 px-6 py-5">
+            <BrandMark />
+            <span className="font-bold text-base tracking-tight">MentorLink</span>
           </div>
 
           {/* Navigation */}
@@ -81,32 +78,6 @@ export default function AdminLayout() {
                         {badge}
                       </span>
                     )}
-                  </NavLink>
-                ))}
-              </nav>
-            </div>
-
-            {/* GENERAL Section */}
-            <div>
-              <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/60 mb-2">
-                General
-              </p>
-              <nav className="space-y-1">
-                {generalItems.map(({ to, icon: Icon, label }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
-                        isActive
-                          ? 'nav-active'
-                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-                      )
-                    }
-                  >
-                    <Icon size={16} />
-                    <span>{label}</span>
                   </NavLink>
                 ))}
               </nav>
