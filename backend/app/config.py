@@ -35,15 +35,10 @@ class Config:
 class DevelopmentConfig(Config):
     """Development configuration with verbose logging and debug mode."""
     DEBUG = True
-    
-    # Check if PostgreSQL is accessible, otherwise gracefully fallback to SQLite
-    @property
-    def SQLALCHEMY_DATABASE_URI(self):
-        pg_url = os.getenv('DATABASE_URL', self.POSTGRES_URL)
-        if self.USE_SQLITE_FALLBACK:
-            # We attempt postgres, but caller / engine setup can fall back to sqlite
-            return pg_url
-        return pg_url
+    SQLALCHEMY_DATABASE_URI = os.getenv(
+        'DATABASE_URL',
+        'postgresql+psycopg2://postgres:postgres@localhost:5432/mentorlink_db'
+    )
 
 
 class TestingConfig(Config):
