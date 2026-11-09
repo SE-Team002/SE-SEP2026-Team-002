@@ -21,6 +21,8 @@ venv/
 .env
 .env.local
 .env.*.local
+*.db
+backend/logs/
 
 # IDE & OS files
 .DS_Store

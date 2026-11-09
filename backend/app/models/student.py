@@ -1,0 +1,40 @@
+"""
+Student Profile Model.
+Stores student goals, skill interests, and cohort details for the 1:1 blind allotment.
+"""
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy.dialects.postgresql import UUID
+from app.extensions import db
+
+
+class StudentProfile(db.Model):
+    __tablename__ = 'student_profiles'
+
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), unique=True, nullable=False)
+    
+    cohort = db.Column(db.String(50))           # e.g. 'Sept-2026'
+    program = db.Column(db.String(100), default='BS in Data Science & Applications')
+    
+    career_interests = db.Column(db.JSON, default=list)
+    target_roles = db.Column(db.JSON, default=list)
+    target_industries = db.Column(db.JSON, default=list)
+    mentoring_needs = db.Column(db.Text)
+    
+    has_active_mentor = db.Column(db.Boolean, default=False)
+    profile_updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    def to_dict(self):
+        return {
+            'id': str(self.id),
+            'user_id': str(self.user_id),
+            'cohort': self.cohort,
+            'program': self.program,
+            'career_interests': self.career_interests or [],
+            'target_roles': self.target_roles or [],
+            'target_industries': self.target_industries or [],
+            'mentoring_needs': self.mentoring_needs,
+            'has_active_mentor': self.has_active_mentor,
+        }
+
