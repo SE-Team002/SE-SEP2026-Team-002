@@ -11,6 +11,7 @@ from app.db import (
     mentor_profile,
     one,
     public_mentor,
+    public_relationship,
     public_request,
     public_student,
     session,
@@ -181,3 +182,17 @@ def list_requests(student_id: str, user: dict = Depends(current_user)):
             (student_id,),
         )
         return [public_request(conn, row) for row in rows]
+
+
+@router.get("/students/{student_id}/relationship")
+def my_relationship(student_id: str, user: dict = Depends(current_user)):
+    only_self(user, student_id)
+    with session() as conn:
+        row = one(
+            conn,
+            "SELECT * FROM relationships WHERE student_id = ? AND status = 'active'",
+            (student_id,),
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="No active mentorship")
+        return public_relationship(conn, row)

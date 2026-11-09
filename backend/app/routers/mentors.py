@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.db import dumps, many, mentor_profile, one, public_mentor, public_request, session
+from app.db import dumps, many, mentor_profile, one, public_mentor, public_relationship, public_request, session
 from app.security import current_user, only_self
 
 router = APIRouter(tags=["mentors"])
@@ -156,3 +156,15 @@ def respond(request_id: str, body: MentorDecision, user: dict = Depends(current_
             (status, (body.message or "").strip() or None, now, request_id),
         )
         return public_request(conn, one(conn, "SELECT * FROM mentorship_requests WHERE id = ?", (request_id,)))
+
+
+@router.get("/mentors/{mentor_id}/relationships")
+def relationships(mentor_id: str, user: dict = Depends(current_user)):
+    only_self(user, mentor_id)
+    with session() as conn:
+        rows = many(
+            conn,
+            "SELECT * FROM relationships WHERE mentor_id = ? ORDER BY start_date DESC",
+            (mentor_id,),
+        )
+        return [public_relationship(conn, row) for row in rows]
