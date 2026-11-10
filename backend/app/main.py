@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
-from app.routers import admin, auth, mentors, students
+from app.routers import admin, auth, mentors, messages, students
 
 
 @asynccontextmanager
@@ -36,3 +36,4 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(students.router, prefix="/api")
 app.include_router(mentors.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(messages.router, prefix="/api")
