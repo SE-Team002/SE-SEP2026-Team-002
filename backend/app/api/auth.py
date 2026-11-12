@@ -1,0 +1,455 @@
+
+"""
+Authentication API endpoints.
+Handles registration, login and JWT authentication
+for Student and Mentor.
+"""
+
+import re
+import uuid
+
+from flask import Blueprint, request, jsonify
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
+from sqlalchemy.exc import IntegrityError
+
+from flask_jwt_extended import (
+    jwt_required,
+    get_jwt_identity,
+    create_access_token,
+    create_refresh_token
+)
+
+from app.extensions import db
+from app.models.user import User
+
+
+auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+
+# ==========================================================
+# HELPER: NORMALIZE ENUM VALUES
+# ==========================================================
+
+def get_enum_value(value):
+    """Return enum value as a lowercase string."""
+    return (
+        value.value if hasattr(value, "value") else str(value)
+    ).lower()
+
+
+# ==========================================================
+# USER REGISTRATION
+# POST /api/auth/register
+# ==========================================================
+
+@auth_bp.route("/register", methods=["POST"])
+def register_user():
+
+    try:
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "message": "A valid JSON request body is required."
+            }), 400
+
+        email = str(data.get("email") or "").strip().lower()
+        password = data.get("password")
+        display_name = str(data.get("display_name") or "").strip()
+        role = str(data.get("role") or "student").strip().lower()
+
+        # Validate mandatory fields
+        if not email or not password or not display_name:
+            return jsonify({
+                "success": False,
+                "message": "Email, password and display_name are required."
+            }), 400
+
+        # Validate email
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            return jsonify({
+                "success": False,
+                "message": "Invalid email address."
+            }), 400
+
+        # Validate password
+        if not isinstance(password, str) or len(password) < 8:
+            return jsonify({
+                "success": False,
+                "message": "Password must contain at least 8 characters."
+            }), 400
+
+        # Validate display name
+        if len(display_name) > 150:
+            return jsonify({
+                "success": False,
+                "message": "Display name cannot exceed 150 characters."
+            }), 400
+
+        # Allow only student and mentor registration
+        if role not in ["student", "mentor"]:
+            return jsonify({
+                "success": False,
+                "message": "Allowed roles are student and mentor."
+            }), 400
+
+        # Check duplicate email
+        existing_user = User.query.filter_by(email=email).first()
+
+        if existing_user:
+            return jsonify({
+                "success": False,
+                "message": "Email is already registered."
+            }), 409
+
+        # Determine account status
+        account_status = (
+            "active" if role == "student"
+            else "pending_approval"
+        )
+
+        # Create user
+        new_user = User(
+            email=email,
+            password_hash=generate_password_hash(password),
+            display_name=display_name,
+            role=role,
+            account_status=account_status
+        )
+
+        db.session.add(new_user)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": (
+                "Registration successful."
+                if role == "student"
+                else "Mentor registration successful. Awaiting admin approval."
+            ),
+            "data": new_user.to_dict()
+        }), 201
+
+    except IntegrityError:
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "message": "This email is already registered."
+        }), 409
+
+    except Exception:
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "message": "Internal server error during registration."
+        }), 500
+
+
+# ==========================================================
+# USER LOGIN
+# POST /api/auth/login
+# ==========================================================
+
+@auth_bp.route("/login", methods=["POST"])
+def login_user():
+
+    try:
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "message": "A valid JSON request body is required."
+            }), 400
+
+        email = str(data.get("email") or "").strip().lower()
+        password = data.get("password")
+
+        if not email or not isinstance(password, str):
+            return jsonify({
+                "success": False,
+                "message": "Email and password are required."
+            }), 400
+
+        # Find user
+        user = User.query.filter_by(email=email).first()
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "message": "Invalid email or password."
+            }), 401
+
+        # Verify password
+        if not check_password_hash(user.password_hash, password):
+            return jsonify({
+                "success": False,
+                "message": "Invalid email or password."
+            }), 401
+
+        role = get_enum_value(user.role)
+        status = get_enum_value(user.account_status)
+
+        # Verify role
+        if role not in ["student", "mentor"]:
+            return jsonify({
+                "success": False,
+                "message": "This account does not have student or mentor access."
+            }), 403
+
+        # Verify account status
+        if status != "active":
+            return jsonify({
+                "success": False,
+                "message": "Your account is not active.",
+                "account_status": status
+            }), 403
+
+        # Generate JWT tokens
+        access_token = create_access_token(
+            identity=str(user.id),
+            additional_claims={
+                "role": role,
+                "email": user.email
+            }
+        )
+
+        refresh_token = create_refresh_token(
+            identity=str(user.id)
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Login successful.",
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "Bearer",
+            "user": user.to_dict()
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "message": "Internal server error during login."
+        }), 500
+
+
+# ==========================================================
+# REFRESH ACCESS TOKEN
+# POST /api/auth/refresh
+# ==========================================================
+
+@auth_bp.route("/refresh", methods=["POST"])
+@jwt_required(refresh=True)
+def refresh_access_token():
+
+    try:
+        user_id = get_jwt_identity()
+
+        user_uuid = uuid.UUID(str(user_id))
+        user = db.session.get(User, user_uuid)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "message": "User account not found."
+            }), 401
+
+        status = get_enum_value(user.account_status)
+
+        if status != "active":
+            return jsonify({
+                "success": False,
+                "message": "Account is not active."
+            }), 403
+
+        role = get_enum_value(user.role)
+
+        if role not in ["student", "mentor"]:
+            return jsonify({
+                "success": False,
+                "message": "Account role is not permitted."
+            }), 403
+
+        new_access_token = create_access_token(
+            identity=str(user.id),
+            additional_claims={
+                "role": role,
+                "email": user.email
+            }
+        )
+
+        return jsonify({
+            "success": True,
+            "access_token": new_access_token,
+            "token_type": "Bearer"
+        }), 200
+
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({
+            "success": False,
+            "message": "Invalid user identity."
+        }), 401
+
+    except Exception:
+        db.session.rollback()
+
+        return jsonify({
+            "success": False,
+            "message": "Unable to refresh access token."
+        }), 500
+
+
+# ==========================================================
+# COMMON AUTHENTICATION VALIDATION HELPER
+# ==========================================================
+
+def get_authenticated_user():
+
+    user_id = get_jwt_identity()
+
+    try:
+        user_uuid = uuid.UUID(str(user_id))
+    except (ValueError, TypeError, AttributeError):
+        return None, (
+            jsonify({
+                "success": False,
+                "authenticated": False,
+                "message": "Invalid user identity."
+            }),
+            401
+        )
+
+    user = db.session.get(User, user_uuid)
+
+    if not user:
+        return None, (
+            jsonify({
+                "success": False,
+                "authenticated": False,
+                "message": "User account not found."
+            }),
+            401
+        )
+
+    role = get_enum_value(user.role)
+    status = get_enum_value(user.account_status)
+
+    if role not in ["student", "mentor"]:
+        return None, (
+            jsonify({
+                "success": False,
+                "authenticated": False,
+                "message": "Only student and mentor accounts are allowed."
+            }),
+            403
+        )
+
+    if status != "active":
+        return None, (
+            jsonify({
+                "success": False,
+                "authenticated": False,
+                "message": "Account is not active.",
+                "account_status": status
+            }),
+            403
+        )
+
+    return {
+        "user": user,
+        "role": role
+    }, None
+
+
+# ==========================================================
+# VALIDATE STUDENT OR MENTOR
+# GET /api/auth/validate
+# ==========================================================
+
+@auth_bp.route("/validate", methods=["GET"])
+@jwt_required()
+def validate_user():
+
+    result, error = get_authenticated_user()
+
+    if error:
+        return error
+
+    return jsonify({
+        "success": True,
+        "authenticated": True,
+        "message": "Authentication successful.",
+        "role": result["role"],
+        "user": result["user"].to_dict()
+    }), 200
+
+
+# ==========================================================
+# VALIDATE STUDENT
+# GET /api/auth/validate/student
+# ==========================================================
+
+@auth_bp.route("/validate/student", methods=["GET"])
+@jwt_required()
+def validate_student():
+
+    result, error = get_authenticated_user()
+
+    if error:
+        return error
+
+    if result["role"] != "student":
+        return jsonify({
+            "success": False,
+            "authenticated": False,
+            "message": "Student access only.",
+            "actual_role": result["role"]
+        }), 403
+
+    return jsonify({
+        "success": True,
+        "authenticated": True,
+        "role": "student",
+        "message": "Student authentication successful.",
+        "user": result["user"].to_dict()
+    }), 200
+
+
+# ==========================================================
+# VALIDATE MENTOR
+# GET /api/auth/validate/mentor
+# ==========================================================
+
+@auth_bp.route("/validate/mentor", methods=["GET"])
+@jwt_required()
+def validate_mentor():
+
+    result, error = get_authenticated_user()
+
+    if error:
+        return error
+
+    if result["role"] != "mentor":
+        return jsonify({
+            "success": False,
+            "authenticated": False,
+            "message": "Mentor access only.",
+            "actual_role": result["role"]
+        }), 403
+
+    return jsonify({
+        "success": True,
+        "authenticated": True,
+        "role": "mentor",
+        "message": "Mentor authentication successful.",
+        "user": result["user"].to_dict()
+    }), 200
