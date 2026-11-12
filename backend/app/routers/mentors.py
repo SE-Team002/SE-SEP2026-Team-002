@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -168,3 +169,72 @@ def relationships(mentor_id: str, user: dict = Depends(current_user)):
             (mentor_id,),
         )
         return [public_relationship(conn, row) for row in rows]
+
+
+class ProgressBody(BaseModel):
+    goalsAchieved: str
+    areasOfImprovement: str
+    overallProgress: str
+    recommendation: str | None = None
+
+
+def _progress(row) -> dict:
+    return {
+        "id": row["id"],
+        "relationshipId": row["relationship_id"],
+        "mentorId": row["mentor_id"],
+        "reportDate": row["report_date"],
+        "goalsAchieved": row["goals_achieved"],
+        "areasOfImprovement": row["areas_of_improvement"],
+        "overallProgress": row["overall_progress"],
+        "recommendation": row["recommendation"],
+    }
+
+
+@router.post("/relationships/{relationship_id}/progress-reports")
+def submit_progress(relationship_id: str, body: ProgressBody, user: dict = Depends(current_user)):
+    if body.overallProgress not in ("on_track", "needs_attention", "excellent"):
+        raise HTTPException(status_code=400, detail="Progress must be on_track, needs_attention, or excellent")
+    if not body.goalsAchieved.strip() or not body.areasOfImprovement.strip():
+        raise HTTPException(status_code=400, detail="Say what moved forward and what still needs work")
+    with session() as conn:
+        rel = one(conn, "SELECT * FROM relationships WHERE id = ?", (relationship_id,))
+        if not rel or rel["mentor_id"] != user["id"] or rel["status"] != "active":
+            raise HTTPException(status_code=404, detail="Active mentorship not found")
+        report_id = str(uuid.uuid4())
+        today = datetime.now(timezone.utc).date().isoformat()
+        conn.execute(
+            """
+            INSERT INTO progress_reports (
+                id, relationship_id, mentor_id, report_date, goals_achieved,
+                areas_of_improvement, overall_progress, recommendation
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                report_id,
+                relationship_id,
+                user["id"],
+                today,
+                body.goalsAchieved.strip(),
+                body.areasOfImprovement.strip(),
+                body.overallProgress,
+                (body.recommendation or "").strip() or None,
+            ),
+        )
+        return _progress(one(conn, "SELECT * FROM progress_reports WHERE id = ?", (report_id,)))
+
+
+@router.get("/relationships/{relationship_id}/progress-reports")
+def list_progress(relationship_id: str, user: dict = Depends(current_user)):
+    with session() as conn:
+        rel = one(conn, "SELECT * FROM relationships WHERE id = ?", (relationship_id,))
+        if not rel:
+            raise HTTPException(status_code=404, detail="Mentorship not found")
+        if user["id"] not in (rel["mentor_id"], rel["student_id"]) and user["role"] not in ("admin", "iic"):
+            raise HTTPException(status_code=403, detail="This mentorship is not yours")
+        rows = many(
+            conn,
+            "SELECT * FROM progress_reports WHERE relationship_id = ? ORDER BY report_date DESC",
+            (relationship_id,),
+        )
+        return [_progress(row) for row in rows]
