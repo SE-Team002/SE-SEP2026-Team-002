@@ -8,7 +8,7 @@ from fastapi import Header, HTTPException
 
 from app.db import connect, public_user, user_by_id
 
-DEV_SECRET = "dev-only-change-me"
+DEV_SECRET = "dev-only-change-me-before-anyone-else-uses-this"
 
 
 def secret() -> str:

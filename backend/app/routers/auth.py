@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import datetime, timezone
 
@@ -108,6 +109,17 @@ def logout(_user: dict = Depends(current_user)):
 @router.get("/me")
 def me(user: dict = Depends(current_user)):
     return as_public(user)
+
+
+def seed_admin() -> None:
+    email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+    password = os.environ.get("ADMIN_PASSWORD", "")
+    if not email or not password:
+        return
+    with session() as conn:
+        if user_by_email(conn, email):
+            return
+        create_account(conn, os.environ.get("ADMIN_NAME", "MentorLink admin"), email, password, "admin")
 
 
 def ensure_profile(conn, user_id: str, role: str):
