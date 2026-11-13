@@ -75,6 +75,19 @@ def create_app(config_object=None):
     # --------------------------------------------------
     jwt.init_app(app)
 
+    # Import model so SQLAlchemy and migrations discover the table
+    from app.models.token_blocklist import TokenBlocklist
+
+
+    @jwt.token_in_blocklist_loader
+    def check_if_token_revoked(jwt_header, jwt_payload):
+
+        token = TokenBlocklist.query.filter_by(
+            jti=jwt_payload["jti"]
+        ).first()
+
+        return token is not None
+
     # --------------------------------------------------
     # 7. Register API Blueprints
     # --------------------------------------------------
