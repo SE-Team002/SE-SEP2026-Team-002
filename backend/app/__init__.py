@@ -6,6 +6,7 @@ and database connection.
 """
 
 import os
+import uuid
 
 from pathlib import Path
 from dotenv import load_dotenv
@@ -14,13 +15,45 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-from flask import Flask, jsonify
+from flask import Flask, g, jsonify, request
 from sqlalchemy import text
 
 from app.config import get_config
 from app.extensions import db, migrate, cors, jwt
 from app.utils.logging import setup_logging
 from app.api import api_bp
+
+# Import every model so create_all / Alembic can discover the tables.
+from app import models as _models  # noqa: F401
+
+
+def _json_error(status, message, code=None, **extra):
+    """Shared JSON error envelope with the current request id."""
+    body = {
+        "success": False,
+        "status": "error",
+        "error": message,
+        "message": message,
+        "request_id": getattr(g, "request_id", None),
+    }
+    if code is not None:
+        body["code"] = code
+    if extra:
+        body.update(extra)
+    return jsonify(body), status
+
+
+class _V1AliasMiddleware:
+    """Expose every /api route under /api/v1 as well."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        path = environ.get("PATH_INFO", "")
+        if path == "/api/v1" or path.startswith("/api/v1/"):
+            environ["PATH_INFO"] = "/api" + path[len("/api/v1"):]
+        return self.wsgi_app(environ, start_response)
 
 
 def create_app(config_object=None):
@@ -49,6 +82,20 @@ def create_app(config_object=None):
     # 2. Initialize Structured Logging
     # --------------------------------------------------
     setup_logging(app)
+
+    # --------------------------------------------------
+    # 2b. Request correlation id
+    # --------------------------------------------------
+    @app.before_request
+    def assign_request_id():
+        g.request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+
+    @app.after_request
+    def attach_request_id(response):
+        request_id = getattr(g, "request_id", None)
+        if request_id:
+            response.headers["X-Request-ID"] = request_id
+        return response
 
     # --------------------------------------------------
     # 3. Initialize CORS
@@ -89,6 +136,29 @@ def create_app(config_object=None):
         return token is not None
 
     # --------------------------------------------------
+    # 6b. JSON responses for JWT failures
+    # --------------------------------------------------
+    @jwt.unauthorized_loader
+    def missing_token(reason):
+        return _json_error(401, "Authentication required.", "missing_token", reason=reason)
+
+    @jwt.invalid_token_loader
+    def invalid_token(reason):
+        return _json_error(401, "Invalid authentication token.", "invalid_token", reason=reason)
+
+    @jwt.expired_token_loader
+    def expired_token(jwt_header, jwt_payload):
+        return _json_error(401, "Authentication token has expired.", "expired_token")
+
+    @jwt.revoked_token_loader
+    def revoked_token(jwt_header, jwt_payload):
+        return _json_error(401, "Authentication token has been revoked.", "revoked_token")
+
+    @jwt.needs_fresh_token_loader
+    def fresh_token_required(jwt_header, jwt_payload):
+        return _json_error(401, "A fresh authentication token is required.", "fresh_token_required")
+
+    # --------------------------------------------------
     # 7. Register API Blueprints
     # --------------------------------------------------
     app.register_blueprint(api_bp)
@@ -104,6 +174,11 @@ def create_app(config_object=None):
     @app.teardown_appcontext
     def shutdown_session(exception=None):
         db.session.remove()
+
+    # --------------------------------------------------
+    # 10. Expose routes under /api/v1 as well as /api
+    # --------------------------------------------------
+    app.wsgi_app = _V1AliasMiddleware(app.wsgi_app)
 
     app.logger.info(
         "MentorLink Flask backend successfully initialized."
@@ -172,21 +247,50 @@ def register_error_handlers(app):
     Standardized JSON error responses.
     """
 
+    def description(error, fallback):
+        return getattr(error, "description", None) or fallback
+
+    @app.errorhandler(400)
+    def bad_request(error):
+        return _json_error(400, description(error, "Bad request."), "bad_request")
+
+    @app.errorhandler(401)
+    def unauthorized(error):
+        return _json_error(401, description(error, "Authentication required."), "unauthorized")
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        return _json_error(403, description(error, "Forbidden."), "forbidden")
+
     @app.errorhandler(404)
     def not_found(error):
-        return jsonify({
-            'error': 'Not Found',
-            'message': str(error)
-        }), 404
+        return _json_error(404, description(error, "Resource not found."), "not_found")
+
+    @app.errorhandler(405)
+    def method_not_allowed(error):
+        return _json_error(405, description(error, "Method not allowed."), "method_not_allowed")
+
+    @app.errorhandler(409)
+    def conflict(error):
+        return _json_error(409, description(error, "Request conflict."), "conflict")
+
+    @app.errorhandler(415)
+    def unsupported_media_type(error):
+        return _json_error(415, description(error, "Unsupported media type."), "unsupported_media_type")
+
+    @app.errorhandler(422)
+    def unprocessable(error):
+        return _json_error(422, description(error, "Unprocessable request."), "unprocessable_entity")
+
+    @app.errorhandler(429)
+    def too_many_requests(error):
+        return _json_error(429, description(error, "Too many requests."), "too_many_requests")
 
     @app.errorhandler(500)
     def internal_error(error):
-        app.logger.error(
-            "Internal Server Error: %s",
-            str(error)
+        app.logger.error("Internal Server Error: %s", str(error))
+        return _json_error(
+            500,
+            "An unexpected error occurred.",
+            "internal_server_error",
         )
-
-        return jsonify({
-            'error': 'Internal Server Error',
-            'message': 'An unexpected error occurred.'
-        }), 500

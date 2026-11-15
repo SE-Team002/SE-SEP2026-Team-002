@@ -1,0 +1,330 @@
+"""Student reallotment requests and admin decisions."""
+
+from datetime import datetime, timezone
+
+from flask import request
+
+from app.api import api_bp
+from app.extensions import db
+from app.models.mentor import MentorProfile
+from app.models.relationship import MentorshipRelationship, ReallotmentRequest
+from app.models.user import User
+from app.services.mentorship import (
+    mentor_brief,
+    relationship_brief,
+    student_brief,
+)
+from app.utils.audit import record_audit
+from app.utils.auth import current_user, enum_value, roles_required
+from app.utils.responses import error, success
+from app.utils.validation import (
+    get_pagination,
+    iso,
+    json_body,
+    paginate_query,
+)
+
+REASON_CATEGORIES = [
+    "mentor_unresponsive",
+    "domain_pivot",
+    "scheduling_conflict",
+    "lost_contact",
+    "other",
+]
+
+
+def _request_brief(item):
+    return {
+        "id": str(item.id),
+        "student_id": str(item.student_id),
+        "current_mentor_id": str(item.current_mentor_id),
+        "reason_category": item.reason_category,
+        "detailed_justification": item.detailed_justification,
+        "status": enum_value(item.status),
+        "admin_notes": item.admin_notes,
+        "created_at": iso(item.created_at),
+        "resolved_at": iso(item.resolved_at),
+    }
+
+
+def _admin_brief(item):
+    data = _request_brief(item)
+    data["student"] = student_brief(db.session.get(User, item.student_id))
+    data["current_mentor"] = mentor_brief(db.session.get(User, item.current_mentor_id))
+    return data
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/reallotment-requests
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/reallotment-requests", methods=["POST"])
+@roles_required("student")
+def create_reallotment_request(relationship_id):
+    user = current_user()
+    relationship = db.session.get(MentorshipRelationship, relationship_id)
+
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    if str(relationship.student_id) != str(user.id):
+        return error("Only the student in this mentorship can request reallotment.", 403)
+
+    if enum_value(relationship.status) != "active":
+        return error("Reallotment can only be requested for an active mentorship.", 409)
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    reason_category = str(data.get("reason_category") or "").strip().lower()
+    if reason_category not in REASON_CATEGORIES:
+        return error(
+            "A valid reason_category is required.",
+            400,
+            allowed_categories=REASON_CATEGORIES,
+        )
+
+    justification = str(
+        data.get("detailed_justification") or data.get("reason") or ""
+    ).strip()
+
+    if len(justification) < 10:
+        return error("detailed_justification must be at least 10 characters.", 400)
+    if len(justification) > 2000:
+        return error("detailed_justification cannot exceed 2000 characters.", 400)
+
+    open_request = (
+        ReallotmentRequest.query
+        .filter_by(
+            student_id=user.id,
+            current_mentor_id=relationship.mentor_id,
+            status="pending_review",
+        )
+        .first()
+    )
+    if open_request is not None:
+        return error(
+            "An open reallotment request already exists for this mentorship.",
+            409,
+            request_id=str(open_request.id),
+        )
+
+    item = ReallotmentRequest(
+        student_id=user.id,
+        current_mentor_id=relationship.mentor_id,
+        reason_category=reason_category,
+        detailed_justification=justification,
+        status="pending_review",
+    )
+
+    db.session.add(item)
+    record_audit(
+        "reallotment.request",
+        actor=user,
+        entity_type="reallotment_request",
+        entity_id=item.id,
+        details={
+            "relationship_id": str(relationship.id),
+            "reason_category": reason_category,
+        },
+    )
+    db.session.commit()
+
+    return success(
+        data={"reallotment_request": _request_brief(item)},
+        message="Reallotment request submitted for admin review.",
+        status=201,
+    )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/admin/reallotment-requests
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/reallotment-requests", methods=["GET"])
+@roles_required("admin")
+def list_reallotment_requests():
+    page, per_page = get_pagination()
+    query = ReallotmentRequest.query
+
+    status = (request.args.get("status") or "").strip().lower()
+    if status and status != "all":
+        if status not in {"pending_review", "approved_reallotted", "declined"}:
+            return error("Invalid status filter.", 400)
+        query = query.filter_by(status=status)
+
+    query = query.order_by(ReallotmentRequest.created_at.desc())
+    items, meta = paginate_query(query, page, per_page)
+
+    return success(
+        data={
+            "reallotment_requests": [_admin_brief(item) for item in items],
+            "pagination": meta,
+        }
+    )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/admin/reallotment-requests/{id}/approve
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/reallotment-requests/<uuid:request_id>/approve", methods=["POST"])
+@roles_required("admin")
+def approve_reallotment(request_id):
+    user = current_user()
+    item = db.session.get(ReallotmentRequest, request_id)
+
+    if item is None:
+        return error("Reallotment request not found.", 404)
+
+    if enum_value(item.status) != "pending_review":
+        return error(
+            "Only pending reallotment requests can be approved.",
+            409,
+            current_status=enum_value(item.status),
+        )
+
+    data = json_body() or {}
+    admin_notes = str(data.get("admin_notes") or "").strip() or None
+
+    relationship = (
+        MentorshipRelationship.query
+        .filter_by(
+            student_id=item.student_id,
+            mentor_id=item.current_mentor_id,
+            status="active",
+        )
+        .first()
+    )
+
+    if relationship is None:
+        return error("Active mentorship for this request was not found.", 409)
+
+    new_mentor = (
+        User.query
+        .join(MentorProfile, MentorProfile.user_id == User.id)
+        .filter(
+            User.role == "mentor",
+            User.account_status == "active",
+            User.id != item.current_mentor_id,
+            MentorProfile.is_available.is_(True),
+            MentorProfile.is_verified.is_(True),
+            MentorProfile.active_mentee_count < MentorProfile.max_mentees,
+        )
+        .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
+        .first()
+    )
+
+    if new_mentor is None:
+        return error("No available mentor is currently able to take a new mentee.", 409)
+
+    now = datetime.now(timezone.utc)
+
+    relationship.status = "completed"
+    relationship.ended_at = now
+    relationship.end_reason = "reallotment_approved"
+
+    old_mentor = db.session.get(User, item.current_mentor_id)
+    if old_mentor is not None and old_mentor.mentor_profile is not None:
+        old_mentor.mentor_profile.active_mentee_count = max(
+            (old_mentor.mentor_profile.active_mentee_count or 0) - 1,
+            0,
+        )
+
+    student = db.session.get(User, item.student_id)
+    if student is not None and student.student_profile is not None:
+        student.student_profile.has_active_mentor = False
+
+    new_relationship = MentorshipRelationship(
+        student_id=item.student_id,
+        mentor_id=new_mentor.id,
+        status="pending",
+        started_at=now,
+    )
+    db.session.add(new_relationship)
+
+    item.status = "approved_reallotted"
+    item.admin_notes = admin_notes
+    item.resolved_at = now
+
+    record_audit(
+        "reallotment.approve",
+        actor=user,
+        entity_type="reallotment_request",
+        entity_id=item.id,
+        details={
+            "student_id": str(item.student_id),
+            "old_mentor_id": str(item.current_mentor_id),
+            "new_mentor_id": str(new_mentor.id),
+            "old_relationship_id": str(relationship.id),
+            "new_relationship_id": str(new_relationship.id),
+        },
+    )
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return success(
+        data={
+            "reallotment_request": _request_brief(item),
+            "closed_relationship": relationship_brief(relationship),
+            "new_relationship": relationship_brief(new_relationship),
+            "new_mentor": mentor_brief(new_mentor),
+        },
+        message="Reallotment approved and a fresh blind allotment was created.",
+    )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/admin/reallotment-requests/{id}/decline
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/reallotment-requests/<uuid:request_id>/decline", methods=["POST"])
+@roles_required("admin")
+def decline_reallotment(request_id):
+    user = current_user()
+    item = db.session.get(ReallotmentRequest, request_id)
+
+    if item is None:
+        return error("Reallotment request not found.", 404)
+
+    if enum_value(item.status) != "pending_review":
+        return error(
+            "Only pending reallotment requests can be declined.",
+            409,
+            current_status=enum_value(item.status),
+        )
+
+    data = json_body() or {}
+    admin_notes = str(
+        data.get("admin_notes") or data.get("decision_note") or ""
+    ).strip()
+
+    if not admin_notes:
+        return error("A decision note (admin_notes) is required.", 400)
+
+    item.status = "declined"
+    item.admin_notes = admin_notes
+    item.resolved_at = datetime.now(timezone.utc)
+
+    record_audit(
+        "reallotment.decline",
+        actor=user,
+        entity_type="reallotment_request",
+        entity_id=item.id,
+        details={
+            "student_id": str(item.student_id),
+            "mentor_id": str(item.current_mentor_id),
+        },
+    )
+
+    db.session.commit()
+
+    return success(
+        data={"reallotment_request": _request_brief(item)},
+        message="Reallotment request declined; the existing mentorship is unchanged.",
+    )

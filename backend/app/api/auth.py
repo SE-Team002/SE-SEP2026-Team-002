@@ -24,9 +24,38 @@ from flask_jwt_extended import (
 
 from app.extensions import db
 from app.models.user import User
+from app.services.profiles import user_completeness
+from app.utils.audit import record_audit
 
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+ROLE_PERMISSIONS = {
+    "student": [
+        "profile:read",
+        "profile:write",
+        "mentorship:read",
+        "session:write",
+        "message:write",
+        "progress:write",
+        "reallotment:request",
+    ],
+    "mentor": [
+        "profile:read",
+        "profile:write",
+        "mentorship:read",
+        "mentorship:respond",
+        "session:write",
+        "message:write",
+        "progress:write",
+    ],
+    "admin": [
+        "admin:read",
+        "admin:write",
+        "reports:read",
+        "reallotment:decide",
+    ],
+}
 
 
 # ==========================================================
@@ -122,6 +151,16 @@ def register_user():
         )
 
         db.session.add(new_user)
+        db.session.flush()
+
+        record_audit(
+            "auth.register",
+            actor=new_user,
+            entity_type="user",
+            entity_id=new_user.id,
+            details={"role": role},
+        )
+
         db.session.commit()
 
         return jsonify({
@@ -197,10 +236,10 @@ def login_user():
         status = get_enum_value(user.account_status)
 
         # Verify role
-        if role not in ["student", "mentor"]:
+        if role not in ["student", "mentor", "admin"]:
             return jsonify({
                 "success": False,
-                "message": "This account does not have student or mentor access."
+                "message": "This account does not have platform access."
             }), 403
 
         # Verify account status
@@ -223,6 +262,15 @@ def login_user():
         refresh_token = create_refresh_token(
             identity=str(user.id)
         )
+
+        record_audit(
+            "auth.login",
+            actor=user,
+            entity_type="user",
+            entity_id=user.id,
+            details={"role": role},
+        )
+        db.session.commit()
 
         return jsonify({
             "success": True,
@@ -273,7 +321,7 @@ def refresh_access_token():
 
         role = get_enum_value(user.role)
 
-        if role not in ["student", "mentor"]:
+        if role not in ["student", "mentor", "admin"]:
             return jsonify({
                 "success": False,
                 "message": "Account role is not permitted."
@@ -343,12 +391,12 @@ def get_authenticated_user():
     role = get_enum_value(user.role)
     status = get_enum_value(user.account_status)
 
-    if role not in ["student", "mentor"]:
+    if role not in ["student", "mentor", "admin"]:
         return None, (
             jsonify({
                 "success": False,
                 "authenticated": False,
-                "message": "Only student and mentor accounts are allowed."
+                "message": "This account role is not permitted."
             }),
             403
         )
@@ -390,6 +438,32 @@ def validate_user():
         "message": "Authentication successful.",
         "role": result["role"],
         "user": result["user"].to_dict()
+    }), 200
+
+
+# ==========================================================
+# CURRENT USER
+# GET /api/auth/me
+# ==========================================================
+
+@auth_bp.route("/me", methods=["GET"])
+@jwt_required()
+def current_user_profile():
+
+    result, error = get_authenticated_user()
+
+    if error:
+        return error
+
+    user = result["user"]
+    role = result["role"]
+
+    return jsonify({
+        "success": True,
+        "user": user.to_dict(),
+        "role": role,
+        "permissions": ROLE_PERMISSIONS.get(role, []),
+        "onboarding": user_completeness(user),
     }), 200
 
 

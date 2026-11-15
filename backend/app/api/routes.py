@@ -14,6 +14,7 @@ from app.extensions import db
 from app.models.token_blocklist import TokenBlocklist
 from app.models.student import StudentProfile
 from app.models.mentor import MentorProfile
+from app.utils.audit import record_audit
 
 #Get the current user information from the JWT token
 @api_bp.route("/current-user", methods=["GET"])
@@ -42,10 +43,13 @@ def create_or_update_student_profile(user_id, data):
 
     allowed_fields = {
         "cohort",
+        "academic_level",
         "program",
+        "skills",
         "career_interests",
         "target_roles",
         "target_industries",
+        "preferred_domains",
         "mentoring_needs",
         "has_active_mentor"
     }
@@ -79,9 +83,11 @@ def create_or_update_student_profile(user_id, data):
 
         # JSON list fields
         if field in {
+            "skills",
             "career_interests",
             "target_roles",
-            "target_industries"
+            "target_industries",
+            "preferred_domains"
         }:
             if not isinstance(value, list):
                 return {
@@ -225,6 +231,14 @@ def logout():
                     )
                 )
 
+        record_audit(
+            "auth.logout",
+            actor_role=access_claims.get("role"),
+            entity_type="user",
+            entity_id=identity,
+            details={"revoked_tokens": len(tokens_to_revoke)},
+        )
+
         db.session.commit()
 
         return jsonify({
@@ -246,6 +260,13 @@ def logout():
 
 
 
+# Backwards-compatible alias: POST /api/auth/logout
+@api_bp.route("/auth/logout", methods=["POST"])
+@jwt_required()
+def logout_alias():
+    return logout()
+
+
 def create_or_update_mentor_profile(user_id, data):
     """
     Create a new mentor profile or update an existing one.
@@ -262,9 +283,11 @@ def create_or_update_mentor_profile(user_id, data):
         "years_experience",
         "skills",
         "specializations",
+        "availability",
         "bio",
         "linkedin_url",
         "is_available",
+        "max_mentees",
         "preferred_communication"
     }
 
@@ -300,6 +323,14 @@ def create_or_update_mentor_profile(user_id, data):
                 "message": f"{field} must be a list"
             }, 400
 
+    # Validate availability (object of days/time slots, or a list)
+    if "availability" in data:
+        if not isinstance(data["availability"], (dict, list)):
+            return {
+                "status": "error",
+                "message": "availability must be an object or list"
+            }, 400
+
     # Validate boolean fields
     if "is_available" in data:
         if not isinstance(data["is_available"], bool):
@@ -309,7 +340,7 @@ def create_or_update_mentor_profile(user_id, data):
             }, 400
 
     # Validate integer fields
-    for field in ["graduation_year", "years_experience"]:
+    for field in ["graduation_year", "years_experience", "max_mentees"]:
         if field in data:
             value = data[field]
 
@@ -324,6 +355,12 @@ def create_or_update_mentor_profile(user_id, data):
                     "status": "error",
                     "message": f"{field} cannot be negative"
                 }, 400
+
+    if "max_mentees" in data and data["max_mentees"] < 1:
+        return {
+            "status": "error",
+            "message": "max_mentees must be at least 1"
+        }, 400
 
     # Find existing mentor profile
     profile = MentorProfile.query.filter_by(

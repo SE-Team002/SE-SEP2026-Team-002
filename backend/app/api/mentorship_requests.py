@@ -1,0 +1,712 @@
+"""Student-led mentor discovery and admin-approved mentorship requests."""
+
+from datetime import datetime, timezone
+
+from flask import request
+
+from app.api import api_bp
+from app.extensions import db
+from app.models.relationship import MentorshipRelationship, MentorshipRequest
+from app.models.user import User
+from app.services.mentorship import (
+    mentor_brief,
+    mentorship_request_brief,
+    relationship_brief,
+    student_brief,
+)
+from app.utils.audit import record_audit
+from app.utils.auth import current_user, enum_value, roles_required
+from app.utils.responses import error, success
+from app.utils.validation import (
+    get_pagination,
+    json_body,
+    pagination_meta,
+    parse_uuid,
+)
+
+FLOW_STATUSES = {"pending_mentor", "pending_admin", "approved", "rejected"}
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _paginate(items, page, per_page):
+    return items[(page - 1) * per_page: page * per_page], pagination_meta(
+        page,
+        per_page,
+        len(items),
+    )
+
+
+def _skills(value):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return None
+
+    cleaned = []
+    for item in value:
+        if not isinstance(item, str):
+            return None
+        item = item.strip()
+        if not item:
+            continue
+        if len(item) > 100:
+            return None
+        if item not in cleaned:
+            cleaned.append(item)
+    return cleaned[:50]
+
+
+def _student_open_request(mentor_id, student_id):
+    return (
+        MentorshipRequest.query
+        .filter_by(student_id=student_id, mentor_id=mentor_id)
+        .filter(MentorshipRequest.status.in_(["submitted", "accepted"]))
+        .order_by(MentorshipRequest.submitted_at.desc())
+        .first()
+    )
+
+
+def _student_relationship(student_id, status):
+    return (
+        MentorshipRelationship.query
+        .filter_by(student_id=student_id, status=status)
+        .order_by(MentorshipRelationship.started_at.desc())
+        .first()
+    )
+
+
+def _mentor_candidate(user, student_skills, open_requests):
+    profile = getattr(user, "mentor_profile", None)
+    if profile is None:
+        return None
+
+    data = mentor_brief(user)
+    slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
+    shared = [
+        skill for skill in (profile.skills or [])
+        if isinstance(skill, str) and skill.lower() in student_skills
+    ]
+    open_request = open_requests.get(str(user.id))
+
+    data.update(
+        {
+            "available_slots": slots,
+            "is_open": bool(profile.is_available and slots > 0),
+            "shared_skills": shared,
+            "shared_skill_count": len(shared),
+            "has_open_request": open_request is not None,
+            "open_request_id": str(open_request.id) if open_request else None,
+            "open_request_status": (
+                mentorship_request_brief(open_request)["flow_status"]
+                if open_request else None
+            ),
+        }
+    )
+    return data
+
+
+@api_bp.route("/mentors", methods=["GET"])
+@roles_required("student")
+def browse_mentors():
+    user = current_user()
+    page, per_page = get_pagination()
+
+    search = (request.args.get("search") or "").strip().lower()
+    skill = (request.args.get("skill") or "").strip().lower()
+    industry = (request.args.get("industry") or "").strip().lower()
+    available_only = str(request.args.get("available", "")).lower() in {
+        "1", "true", "yes",
+    }
+
+    profile = getattr(user, "student_profile", None)
+    student_skills = {
+        value.lower() for value in (profile.skills or []) if isinstance(value, str)
+    }
+    open_requests = {
+        str(item.mentor_id): item
+        for item in (
+            MentorshipRequest.query
+            .filter_by(student_id=user.id)
+            .filter(MentorshipRequest.status.in_(["submitted", "accepted"]))
+            .all()
+        )
+    }
+
+    mentors = (
+        User.query
+        .filter_by(role="mentor", account_status="active")
+        .order_by(User.display_name.asc())
+        .all()
+    )
+
+    results = []
+    for mentor in mentors:
+        profile_data = getattr(mentor, "mentor_profile", None)
+        if profile_data is None or not profile_data.is_verified:
+            continue
+        if available_only and (
+            not profile_data.is_available
+            or (profile_data.active_mentee_count or 0) >= (profile_data.max_mentees or 0)
+        ):
+            continue
+        if industry and industry not in (profile_data.industry or "").lower():
+            continue
+        mentor_skills = [
+            value for value in (profile_data.skills or [])
+            if isinstance(value, str)
+        ]
+        if skill and not any(
+            skill in value.lower() for value in mentor_skills
+        ):
+            continue
+        haystack = " ".join(
+            str(value or "")
+            for value in (
+                mentor.display_name,
+                profile_data.current_role,
+                profile_data.company,
+                profile_data.industry,
+                " ".join(mentor_skills),
+            )
+        ).lower()
+        if search and search not in haystack:
+            continue
+
+        candidate = _mentor_candidate(mentor, student_skills, open_requests)
+        if candidate is not None:
+            results.append(candidate)
+
+    results.sort(
+        key=lambda item: (
+            -int(item.get("shared_skill_count") or 0),
+            (item.get("display_name") or "").lower(),
+        )
+    )
+    page_items, meta = _paginate(results, page, per_page)
+
+    return success(
+        data={
+            "mentors": page_items,
+            "pagination": meta,
+            "filters": {
+                "search": search or None,
+                "skill": skill or None,
+                "industry": industry or None,
+                "available": available_only,
+            },
+        }
+    )
+
+
+@api_bp.route("/students/me/mentorship-requests", methods=["GET"])
+@roles_required("student")
+def list_student_mentorship_requests():
+    user = current_user()
+    page, per_page = get_pagination()
+    status = (request.args.get("status") or "all").strip().lower()
+
+    if status != "all" and status not in FLOW_STATUSES:
+        return error(
+            "Invalid request status filter.",
+            400,
+            allowed_statuses=sorted(FLOW_STATUSES | {"all"}),
+        )
+
+    items = (
+        MentorshipRequest.query
+        .filter_by(student_id=user.id)
+        .order_by(MentorshipRequest.submitted_at.desc())
+        .all()
+    )
+    serialized = [
+        mentorship_request_brief(item, include_mentor=True)
+        for item in items
+    ]
+
+    if status != "all":
+        serialized = [
+            item for item in serialized if item["flow_status"] == status
+        ]
+
+    page_items, meta = _paginate(serialized, page, per_page)
+    return success(data={"requests": page_items, "pagination": meta})
+
+
+@api_bp.route("/students/me/mentorship-requests", methods=["POST"])
+@roles_required("student")
+def submit_mentorship_request():
+    user = current_user()
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    mentor_id = parse_uuid(data.get("mentor_id"))
+    if mentor_id is None:
+        return error("mentor_id is required.", 400)
+
+    problem = str(
+        data.get("problem_statement") or data.get("request_summary") or ""
+    ).strip()
+    if not problem:
+        return error("problem_statement is required.", 400)
+    if len(problem) > 4000:
+        return error("problem_statement cannot exceed 4000 characters.", 400)
+
+    career_goal = str(data.get("career_goal") or "").strip()
+    if not career_goal:
+        return error("career_goal is required.", 400)
+    if len(career_goal) > 1000:
+        return error("career_goal cannot exceed 1000 characters.", 400)
+
+    expected_outcome = str(data.get("expected_outcome") or "").strip()
+    if not expected_outcome:
+        return error("expected_outcome is required.", 400)
+    if len(expected_outcome) > 2000:
+        return error("expected_outcome cannot exceed 2000 characters.", 400)
+
+    requested_skills = _skills(
+        data.get("requested_skills") or data.get("skills")
+    )
+    requested_topics = _skills(
+        data.get("requested_topics") or data.get("skills")
+    )
+    if requested_skills is None or requested_topics is None:
+        return error(
+            "requested_skills and requested_topics must be lists of strings.",
+            400,
+        )
+
+    student_profile = getattr(user, "student_profile", None)
+    if student_profile is None:
+        return error("Complete your student profile before requesting a mentor.", 400)
+
+    mentor = db.session.get(User, mentor_id)
+    if (
+        mentor is None
+        or enum_value(mentor.role) != "mentor"
+        or enum_value(mentor.account_status) != "active"
+    ):
+        return error("Mentor not found.", 404)
+
+    mentor_profile = getattr(mentor, "mentor_profile", None)
+    if mentor_profile is None:
+        return error("Mentor profile is not available.", 400)
+    if not mentor_profile.is_verified:
+        return error("This mentor is not verified for mentoring yet.", 409)
+    if not mentor_profile.is_available:
+        return error("This mentor is not accepting new mentees.", 409)
+
+    slots = (mentor_profile.max_mentees or 0) - (
+        mentor_profile.active_mentee_count or 0
+    )
+    if slots <= 0:
+        return error(
+            "This mentor is at capacity.",
+            409,
+            max_mentees=mentor_profile.max_mentees,
+            active_mentees=mentor_profile.active_mentee_count,
+        )
+
+    active_relationship = _student_relationship(user.id, "active")
+    if active_relationship is not None:
+        return error("You already have an active mentorship.", 409)
+
+    pending_relationship = _student_relationship(user.id, "pending")
+    if pending_relationship is not None:
+        return error("You already have a match awaiting admin approval.", 409)
+
+    existing = _student_open_request(mentor.id, user.id)
+    if existing is not None:
+        return error(
+            "You already have an open request for this mentor.",
+            409,
+            existing_request_id=str(existing.id),
+            existing_status=mentorship_request_brief(existing)["flow_status"],
+        )
+
+    item = MentorshipRequest(
+        student_id=user.id,
+        mentor_id=mentor.id,
+        request_summary=problem,
+        requested_topics=requested_topics,
+        requested_skills=requested_skills,
+        career_goal=career_goal,
+        expected_outcome=expected_outcome,
+        status="submitted",
+    )
+    db.session.add(item)
+    db.session.flush()
+
+    record_audit(
+        "mentorship_request.submit",
+        actor=user,
+        entity_type="mentorship_request",
+        entity_id=item.id,
+        details={
+            "student_id": str(user.id),
+            "mentor_id": str(mentor.id),
+        },
+    )
+
+    db.session.commit()
+
+    return success(
+        data={
+            "request": mentorship_request_brief(
+                item,
+                include_mentor=True,
+            )
+        },
+        message="Mentorship request submitted to the mentor.",
+        status=201,
+    )
+
+
+@api_bp.route("/mentors/me/mentorship-requests", methods=["GET"])
+@roles_required("mentor")
+def list_mentor_mentorship_requests():
+    user = current_user()
+    page, per_page = get_pagination()
+    status = (request.args.get("status") or "all").strip().lower()
+
+    if status != "all" and status not in FLOW_STATUSES:
+        return error(
+            "Invalid request status filter.",
+            400,
+            allowed_statuses=sorted(FLOW_STATUSES | {"all"}),
+        )
+
+    items = (
+        MentorshipRequest.query
+        .filter_by(mentor_id=user.id)
+        .order_by(MentorshipRequest.submitted_at.desc())
+        .all()
+    )
+    serialized = [
+        mentorship_request_brief(item, include_student=True)
+        for item in items
+    ]
+
+    if status != "all":
+        serialized = [
+            item for item in serialized if item["flow_status"] == status
+        ]
+
+    page_items, meta = _paginate(serialized, page, per_page)
+    return success(data={"requests": page_items, "pagination": meta})
+
+
+@api_bp.route(
+    "/mentorship-requests/<uuid:request_id>/mentor-decision",
+    methods=["POST"],
+)
+@roles_required("mentor")
+def mentor_decide_request(request_id):
+    user = current_user()
+    item = db.session.get(MentorshipRequest, request_id)
+
+    if item is None:
+        return error("Mentorship request not found.", 404)
+    if str(item.mentor_id) != str(user.id):
+        return error("Only the requested mentor can decide this request.", 403)
+    if enum_value(item.status) != "submitted":
+        return error(
+            "This request is no longer waiting for the mentor.",
+            409,
+            current_status=mentorship_request_brief(item)["flow_status"],
+        )
+
+    data = json_body() or {}
+    decision = str(data.get("decision") or "").strip().lower()
+    if decision not in {"accept", "decline"}:
+        return error("decision must be 'accept' or 'decline'.", 400)
+
+    note = str(
+        data.get("message") or data.get("mentor_response") or ""
+    ).strip()
+    if len(note) > 2000:
+        return error("message cannot exceed 2000 characters.", 400)
+
+    now = _now()
+    item.mentor_response = note or (
+        "Accepted. Waiting for program approval."
+        if decision == "accept"
+        else "Unable to take this request right now."
+    )
+    item.mentor_decided_at = now
+    item.decision_at = now
+
+    if decision == "decline":
+        item.status = "declined"
+        record_audit(
+            "mentorship_request.mentor_decline",
+            actor=user,
+            entity_type="mentorship_request",
+            entity_id=item.id,
+            details={
+                "student_id": str(item.student_id),
+                "mentor_id": str(item.mentor_id),
+            },
+        )
+        db.session.commit()
+        return success(
+            data={"request": mentorship_request_brief(item, include_student=True)},
+            message="Mentorship request declined.",
+        )
+
+    profile = getattr(user, "mentor_profile", None)
+    if profile is None:
+        return error("Complete your mentor profile before accepting requests.", 400)
+    if not profile.is_available:
+        return error("You are not accepting new mentees.", 409)
+
+    slots = (profile.max_mentees or 0) - (profile.active_mentee_count or 0)
+    if slots <= 0:
+        return error(
+            "Mentor capacity has been reached.",
+            409,
+            capacity=profile.max_mentees,
+            active_mentees=profile.active_mentee_count,
+        )
+
+    if _student_relationship(item.student_id, "active") is not None:
+        return error("The student already has an active mentorship.", 409)
+    if _student_relationship(item.student_id, "pending") is not None:
+        return error("The student already has a match awaiting admin approval.", 409)
+
+    relationship = MentorshipRelationship(
+        request_id=item.id,
+        student_id=item.student_id,
+        mentor_id=item.mentor_id,
+        status="pending",
+        started_at=now,
+    )
+    db.session.add(relationship)
+    db.session.flush()
+    item.status = "accepted"
+
+    record_audit(
+        "mentorship_request.mentor_accept",
+        actor=user,
+        entity_type="mentorship_request",
+        entity_id=item.id,
+        details={
+            "student_id": str(item.student_id),
+            "mentor_id": str(item.mentor_id),
+            "relationship_id": str(relationship.id),
+        },
+    )
+
+    db.session.commit()
+
+    return success(
+        data={
+            "request": mentorship_request_brief(item, include_student=True),
+            "relationship": relationship_brief(relationship),
+        },
+        message="Mentor accepted. Awaiting admin approval.",
+    )
+
+
+@api_bp.route("/admin/mentorship-requests", methods=["GET"])
+@roles_required("admin")
+def admin_list_mentorship_requests():
+    page, per_page = get_pagination()
+    status = (request.args.get("status") or "pending_admin").strip().lower()
+
+    if status != "all" and status not in FLOW_STATUSES:
+        return error(
+            "Invalid request status filter.",
+            400,
+            allowed_statuses=sorted(FLOW_STATUSES | {"all"}),
+        )
+
+    items = (
+        MentorshipRequest.query
+        .order_by(MentorshipRequest.submitted_at.desc())
+        .all()
+    )
+    serialized = [
+        mentorship_request_brief(
+            item,
+            include_student=True,
+            include_mentor=True,
+        )
+        for item in items
+    ]
+    counts = {
+        value: sum(1 for item in serialized if item["flow_status"] == value)
+        for value in sorted(FLOW_STATUSES)
+    }
+
+    if status != "all":
+        serialized = [
+            item for item in serialized if item["flow_status"] == status
+        ]
+
+    page_items, meta = _paginate(serialized, page, per_page)
+    return success(
+        data={
+            "requests": page_items,
+            "pagination": meta,
+            "status_counts": counts,
+        }
+    )
+
+
+@api_bp.route(
+    "/admin/mentorship-requests/<uuid:request_id>/decision",
+    methods=["POST"],
+)
+@roles_required("admin")
+def admin_decide_mentorship_request(request_id):
+    user = current_user()
+    item = db.session.get(MentorshipRequest, request_id)
+
+    if item is None:
+        return error("Mentorship request not found.", 404)
+    if enum_value(item.status) != "accepted":
+        return error(
+            "Only mentor-accepted requests can be reviewed.",
+            409,
+            current_status=mentorship_request_brief(item)["flow_status"],
+        )
+
+    relationship = (
+        MentorshipRelationship.query
+        .filter_by(request_id=item.id)
+        .order_by(MentorshipRelationship.started_at.desc())
+        .first()
+    )
+    if relationship is None:
+        return error("Pending match not found for this request.", 409)
+    if enum_value(relationship.status) != "pending":
+        return error(
+            "This match has already been decided.",
+            409,
+            relationship_status=enum_value(relationship.status),
+        )
+
+    data = json_body() or {}
+    decision = str(data.get("decision") or "").strip().lower()
+    if decision not in {"approve", "reject"}:
+        return error("decision must be 'approve' or 'reject'.", 400)
+
+    notes = str(data.get("notes") or data.get("admin_notes") or "").strip()
+    if len(notes) > 2000:
+        return error("notes cannot exceed 2000 characters.", 400)
+
+    now = _now()
+    item.admin_id = user.id
+    item.admin_notes = notes or (
+        "Approved by program administration."
+        if decision == "approve"
+        else "Declined by program administration."
+    )
+    item.admin_decided_at = now
+
+    if decision == "reject":
+        item.status = "declined"
+        relationship.status = "cancelled"
+        relationship.ended_at = now
+        relationship.end_reason = "admin_declined"
+        relationship.rejection_reason = item.admin_notes
+        record_audit(
+            "mentorship_request.admin_decline",
+            actor=user,
+            entity_type="mentorship_request",
+            entity_id=item.id,
+            details={
+                "student_id": str(item.student_id),
+                "mentor_id": str(item.mentor_id),
+                "relationship_id": str(relationship.id),
+            },
+        )
+        db.session.commit()
+        return success(
+            data={
+                "request": mentorship_request_brief(
+                    item,
+                    include_student=True,
+                    include_mentor=True,
+                ),
+                "relationship": relationship_brief(relationship),
+            },
+            message="Mentorship match declined.",
+        )
+
+    mentor = db.session.get(User, item.mentor_id)
+    mentor_profile = getattr(mentor, "mentor_profile", None) if mentor else None
+    if mentor_profile is None:
+        return error("Mentor profile is not available.", 409)
+
+    slots = (mentor_profile.max_mentees or 0) - (
+        mentor_profile.active_mentee_count or 0
+    )
+    if slots <= 0:
+        return error(
+            "Mentor capacity has been reached.",
+            409,
+            capacity=mentor_profile.max_mentees,
+            active_mentees=mentor_profile.active_mentee_count,
+        )
+
+    other_active = (
+        MentorshipRelationship.query
+        .filter_by(student_id=item.student_id, status="active")
+        .filter(MentorshipRelationship.id != relationship.id)
+        .first()
+    )
+    if other_active is not None:
+        return error("The student already has an active mentorship.", 409)
+
+    relationship.status = "active"
+    relationship.started_at = now
+    relationship.ended_at = None
+    relationship.end_reason = None
+    relationship.rejection_reason = None
+    mentor_profile.active_mentee_count = (mentor_profile.active_mentee_count or 0) + 1
+
+    student = db.session.get(User, item.student_id)
+    if student is not None and student.student_profile is not None:
+        student.student_profile.has_active_mentor = True
+
+    stale_requests = (
+        MentorshipRequest.query
+        .filter_by(student_id=item.student_id, status="submitted")
+        .filter(MentorshipRequest.id != item.id)
+        .all()
+    )
+    for stale in stale_requests:
+        stale.status = "cancelled"
+        stale.admin_notes = "Cancelled because another mentorship was approved."
+
+    record_audit(
+        "mentorship_request.admin_approve",
+        actor=user,
+        entity_type="mentorship_request",
+        entity_id=item.id,
+        details={
+            "student_id": str(item.student_id),
+            "mentor_id": str(item.mentor_id),
+            "relationship_id": str(relationship.id),
+        },
+    )
+
+    db.session.commit()
+
+    return success(
+        data={
+            "request": mentorship_request_brief(
+                item,
+                include_student=True,
+                include_mentor=True,
+            ),
+            "relationship": relationship_brief(relationship),
+            "student": student_brief(student),
+        },
+        message="Mentorship match approved and activated.",
+    )
