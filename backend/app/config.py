@@ -65,6 +65,10 @@ class TestingConfig(Config):
 
     TESTING = True
     DEBUG = True
+    SECRET_KEY = "testing-secret-key"
+    JWT_SECRET_KEY = "testing-jwt-secret-key"
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
 

@@ -11,6 +11,12 @@ from app.models.relationship import (
     Activity,
     ReallotmentRequest
 )
+from app.models.reference import ReferenceValue
+from app.models.session import MentorshipSession
+from app.models.progress import ProgressUpdate
+from app.models.message import Message
+from app.models.audit import AuditLog
+from app.models.token_blocklist import TokenBlocklist
 
 __all__ = [
     'User',
@@ -19,6 +25,11 @@ __all__ = [
     'MentorshipRequest',
     'MentorshipRelationship',
     'Activity',
-    'ReallotmentRequest'
+    'ReallotmentRequest',
+    'ReferenceValue',
+    'MentorshipSession',
+    'ProgressUpdate',
+    'Message',
+    'AuditLog',
+    'TokenBlocklist',
 ]
-

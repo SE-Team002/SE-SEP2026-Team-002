@@ -15,11 +15,14 @@ class StudentProfile(db.Model):
     user_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), unique=True, nullable=False)
     
     cohort = db.Column(db.String(50))           # e.g. 'Sept-2026'
+    academic_level = db.Column(db.String(50))   # e.g. 'Foundation', 'Diploma'
     program = db.Column(db.String(100), default='BS in Data Science & Applications')
-    
+
+    skills = db.Column(db.JSON, default=list)
     career_interests = db.Column(db.JSON, default=list)
     target_roles = db.Column(db.JSON, default=list)
     target_industries = db.Column(db.JSON, default=list)
+    preferred_domains = db.Column(db.JSON, default=list)
     mentoring_needs = db.Column(db.Text)
     
     has_active_mentor = db.Column(db.Boolean, default=False)
@@ -30,11 +33,18 @@ class StudentProfile(db.Model):
             'id': str(self.id),
             'user_id': str(self.user_id),
             'cohort': self.cohort,
+            'academic_level': self.academic_level,
             'program': self.program,
+            'skills': self.skills or [],
             'career_interests': self.career_interests or [],
             'target_roles': self.target_roles or [],
             'target_industries': self.target_industries or [],
+            'preferred_domains': self.preferred_domains or [],
             'mentoring_needs': self.mentoring_needs,
             'has_active_mentor': self.has_active_mentor,
+            'profile_updated_at': (
+                self.profile_updated_at.isoformat()
+                if self.profile_updated_at else None
+            ),
         }
 

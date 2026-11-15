@@ -30,6 +30,7 @@ class MentorProfile(db.Model):
     
     skills = db.Column(db.JSON, default=list)  # Stored as JSON for SQLite & PostgreSQL compatibility
     specializations = db.Column(db.JSON, default=list)
+    availability = db.Column(db.JSON, default=dict)
     bio = db.Column(db.Text)
     linkedin_url = db.Column(db.String(255))
     
@@ -54,8 +55,15 @@ class MentorProfile(db.Model):
             'industry': self.industry,
             'years_experience': self.years_experience,
             'skills': self.skills or [],
-            'is_available': self.is_available,
+            'specializations': self.specializations or [],
+            'availability': self.availability or {},
+            'bio': self.bio,
+            'linkedin_url': self.linkedin_url,
+            'is_available': bool(self.is_available),
+            'is_verified': bool(self.is_verified),
             'active_mentee_count': self.active_mentee_count,
             'max_mentees': self.max_mentees,
+            'preferred_communication': self.preferred_communication,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
         }
 

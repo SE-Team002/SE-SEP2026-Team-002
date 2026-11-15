@@ -17,6 +17,14 @@ class MentorshipRequest(db.Model):
     
     request_summary = db.Column(db.Text, nullable=False)
     requested_topics = db.Column(db.JSON, default=list)
+    requested_skills = db.Column(db.JSON, default=list)
+    career_goal = db.Column(db.Text)
+    expected_outcome = db.Column(db.Text)
+    mentor_response = db.Column(db.Text)
+    mentor_decided_at = db.Column(db.DateTime(timezone=True))
+    admin_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='SET NULL'))
+    admin_notes = db.Column(db.Text)
+    admin_decided_at = db.Column(db.DateTime(timezone=True))
     status = db.Column(
         db.Enum('draft', 'submitted', 'accepted', 'declined', 'cancelled', name='request_status_enum'),
         nullable=False,
@@ -35,15 +43,29 @@ class MentorshipRelationship(db.Model):
     mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     
     status = db.Column(
-        db.Enum('active', 'paused', 'completed', 'cancelled', name='relationship_status_enum'),
+        db.Enum('pending', 'active', 'paused', 'completed', 'cancelled', name='relationship_status_enum'),
         nullable=False,
         default='active'
     )
     started_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     ended_at = db.Column(db.DateTime(timezone=True))
     end_reason = db.Column(db.String(255))
+    rejection_reason = db.Column(db.Text)
 
     activities = db.relationship('Activity', backref='relationship', cascade='all, delete-orphan')
+
+    def to_dict(self):
+        return {
+            'id': str(self.id),
+            'request_id': str(self.request_id) if self.request_id else None,
+            'student_id': str(self.student_id),
+            'mentor_id': str(self.mentor_id),
+            'status': self.status.value if hasattr(self.status, 'value') else self.status,
+            'started_at': self.started_at.isoformat() if self.started_at else None,
+            'ended_at': self.ended_at.isoformat() if self.ended_at else None,
+            'end_reason': self.end_reason,
+            'rejection_reason': self.rejection_reason,
+        }
 
 
 class Activity(db.Model):
