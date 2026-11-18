@@ -1,9 +1,13 @@
 """End-to-end API tests for the Milestone 3 backend flows."""
 
+import uuid
+from datetime import datetime, timedelta, timezone
+
 from werkzeug.security import generate_password_hash
 
 from app.extensions import db
 from app.models.audit import AuditLog
+from app.models.message import Message
 from app.models.relationship import MentorshipRelationship
 from app.models.user import User
 
@@ -566,3 +570,114 @@ def test_mentor_decline_and_admin_reject_paths(client, app):
             "mentorship_request.mentor_decline",
             "mentorship_request.admin_decline",
         } <= actions
+
+
+# ---------------------------------------------------------------------------
+# Sessions, attendance, progress, messages (API-029 to API-034)
+# ---------------------------------------------------------------------------
+
+def test_sessions_progress_and_message_history(client, app):
+    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = create_relationship(
+        app,
+        "student@test.local",
+        "mentor@test.local",
+        status="active",
+    )
+
+    # API-029: Schedule session
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    created = client.post(
+        f"/api/v1/mentorships/{relationship_id}/sessions",
+        headers=student_headers,
+        json={"topic": "Resume review", "scheduled_at": scheduled_at, "duration_minutes": 30},
+    )
+    assert created.status_code == 201
+    session_id = created.get_json()["data"]["session"]["id"]
+
+    past = client.post(
+        f"/api/v1/mentorships/{relationship_id}/sessions",
+        headers=student_headers,
+        json={"topic": "Past", "scheduled_at": "2020-01-01T00:00:00+00:00"},
+    )
+    assert past.status_code == 400
+
+    # API-030: List sessions
+    listed = client.get(
+        f"/api/v1/mentorships/{relationship_id}/sessions",
+        headers=mentor_headers,
+    )
+    assert listed.status_code == 200
+    assert len(listed.get_json()["data"]["sessions"]) == 1
+
+    # API-031: Attendance confirmations
+    assert client.post(
+        f"/api/v1/sessions/{session_id}/attendance",
+        headers=student_headers,
+        json={"confirmed": True},
+    ).status_code == 200
+    completed = client.post(
+        f"/api/v1/sessions/{session_id}/attendance",
+        headers=mentor_headers,
+        json={"confirmed": True},
+    )
+    assert completed.status_code == 200
+    assert completed.get_json()["data"]["session"]["status"] == "completed"
+
+    # API-033: Dashboard session metrics
+    metrics = client.get(
+        "/api/v1/dashboard/me/session-metrics",
+        headers=student_headers,
+    )
+    assert metrics.status_code == 200
+    assert metrics.get_json()["data"]["metrics"]["conducted_sessions"] == 1
+    assert metrics.get_json()["data"]["metrics"]["attendance_rate"] == 100.0
+
+    # API-032: Milestone progress
+    progress = client.post(
+        f"/api/v1/mentorships/{relationship_id}/progress",
+        headers=mentor_headers,
+        json={
+            "goal_title": "Build portfolio",
+            "milestone": "First project",
+            "progress_percent": 40,
+        },
+    )
+    assert progress.status_code == 201
+    assert client.get(
+        f"/api/v1/mentorships/{relationship_id}/progress",
+        headers=student_headers,
+    ).status_code == 200
+
+    invalid_progress = client.post(
+        f"/api/v1/mentorships/{relationship_id}/progress",
+        headers=mentor_headers,
+        json={"goal_title": "Build portfolio", "progress_percent": 101},
+    )
+    assert invalid_progress.status_code == 400
+
+    # API-034: Message history & privacy firewall
+    with app.app_context():
+        student_user = db.session.query(User).filter_by(email="student@test.local").first()
+        msg = Message(
+            relationship_id=uuid.UUID(relationship_id),
+            sender_id=student_user.id,
+            body="Thank you for the guidance.",
+            sent_at=datetime.now(timezone.utc),
+        )
+        db.session.add(msg)
+        db.session.commit()
+
+    messages = client.get(
+        f"/api/v1/mentorships/{relationship_id}/messages",
+        headers=mentor_headers,
+    )
+    assert messages.status_code == 200
+    assert len(messages.get_json()["data"]["messages"]) == 1
+
+    # Privacy firewall: Admin cannot read private messages
+    assert client.get(
+        f"/api/v1/mentorships/{relationship_id}/messages",
+        headers=admin_headers,
+    ).status_code == 403
+

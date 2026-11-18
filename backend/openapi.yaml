@@ -620,6 +620,190 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
 
+  /mentorships/{id}/sessions:
+    post:
+      tags: [Sessions]
+      summary: Create a mentorship session
+      operationId: createSession
+      x-api-id: API-029
+      x-user-stories: [Story 4.1, Story 6.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SessionInput"}
+            example:
+              topic: Resume review
+              notes: Bring the latest resume draft.
+              scheduled_at: "2026-11-20T18:00:00+00:00"
+              duration_minutes: 30
+      responses:
+        "201":
+          description: Session scheduled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    get:
+      tags: [Sessions]
+      summary: List sessions for a mentorship
+      operationId: listSessions
+      x-api-id: API-030
+      x-user-stories: [Story 4.1, Story 6.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [scheduled, completed, cancelled, no_show]
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Sessions ordered by scheduled time.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /sessions/{id}/attendance:
+    post:
+      tags: [Sessions]
+      summary: Confirm session attendance
+      description: The student and mentor confirm independently. The session becomes completed only when both have confirmed. No ratings or evaluative scores are stored.
+      operationId: confirmAttendance
+      x-api-id: API-031
+      x-user-stories: [Story 6.2, Story 4.2, Story 4.3]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmed: {type: boolean, default: true}
+            example:
+              confirmed: true
+      responses:
+        "200":
+          description: Attendance recorded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/progress:
+    post:
+      tags: [Sessions]
+      summary: Create a progress or milestone record
+      operationId: createProgressUpdate
+      x-api-id: API-032
+      x-user-stories: [Story 6.3, Story 4.1]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProgressInput"}
+            example:
+              goal_title: Build a data portfolio
+              milestone: Finalize capstone dashboard
+              notes: Completed the EDA milestone ahead of schedule.
+              progress_percent: 60
+              task_completed: false
+      responses:
+        "201":
+          description: Progress update recorded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProgressResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    get:
+      tags: [Sessions]
+      summary: List progress updates for a mentorship
+      operationId: listProgressUpdates
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Historical progress and milestone records.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProgressListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /dashboard/me/session-metrics:
+    get:
+      tags: [Sessions]
+      summary: Get session metrics for the signed-in participant
+      operationId: getSessionMetrics
+      x-api-id: API-033
+      x-user-stories: [Story 6.2, Story 4.3]
+      responses:
+        "200":
+          description: Aggregated session counts and attendance metrics.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionMetricsResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /mentorships/{id}/messages:
+    get:
+      tags: [Messages]
+      summary: List messages in a mentorship thread
+      description: Accessible only to the mentor and student in the active pair. Admins and IIC coordinators are explicitly denied access.
+      operationId: listMessages
+      x-api-id: API-034
+      x-user-stories: [Story 5.1, Story 5.2, Story 9.1]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Chronological private messages.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MessageListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
   /admin/dashboard/statistics:
     get:
       tags: [Administration]
