@@ -1,5 +1,7 @@
 """Private mentorship messaging (pair members only, never admins)."""
 
+from datetime import datetime, timezone
+
 from app.api import api_bp
 from app.extensions import db
 from app.models.message import Message
@@ -8,7 +10,7 @@ from app.models.user import User
 from app.services.mentorship import message_brief, pair_role, user_brief
 from app.utils.auth import current_user, roles_required
 from app.utils.responses import error, success
-from app.utils.validation import get_pagination, paginate_query
+from app.utils.validation import get_pagination, json_body, paginate_query
 
 
 def _relationship(relationship_id):
@@ -61,4 +63,47 @@ def list_messages(relationship_id):
             "messages": [_serialize(item) for item in items],
             "pagination": meta,
         }
+    )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/messages (API-035)
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/messages", methods=["POST"])
+@roles_required("student", "mentor")
+def send_message(relationship_id):
+    user = current_user()
+    relationship = _relationship(relationship_id)
+
+    denied = _deny_unless_active_pair(relationship, user)
+    if denied:
+        return denied
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    body = str(data.get("body") or data.get("message") or "").strip()
+
+    if not body:
+        return error("Message body is required.", 400)
+
+    if len(body) > 2000:
+        return error("Message body cannot exceed 2000 characters.", 400)
+
+    message = Message(
+        relationship_id=relationship.id,
+        sender_id=user.id,
+        body=body,
+        sent_at=datetime.now(timezone.utc),
+    )
+
+    db.session.add(message)
+    db.session.commit()
+
+    return success(
+        data={"message": _serialize(message)},
+        message="Message sent.",
+        status=201,
     )

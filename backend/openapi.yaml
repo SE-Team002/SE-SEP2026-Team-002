@@ -803,6 +803,156 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+    post:
+      tags: [Messages]
+      summary: Send a message in a mentorship thread
+      operationId: sendMessage
+      x-api-id: API-035
+      x-user-stories: [Story 5.1, Story 5.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MessageInput"}
+            example:
+              body: Thank you for the review notes.
+      responses:
+        "201":
+          description: Message sent.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MessageResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/reallotment-requests:
+    post:
+      tags: [Reallotment]
+      summary: Submit a reallotment request
+      operationId: createReallotmentRequest
+      x-api-id: API-036
+      x-user-stories: [Story 3.2, Story 7.1, Story 7.3]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReallotmentInput"}
+            example:
+              reason_category: domain_pivot
+              detailed_justification: My interests have shifted toward machine learning.
+      responses:
+        "201":
+          description: Request submitted for admin review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/reallotment-requests:
+    get:
+      tags: [Reallotment]
+      summary: List the reallotment queue
+      operationId: listReallotmentRequests
+      x-api-id: API-037
+      x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending_review, approved_reallotted, declined, all]
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Reallotment requests with connection metadata. Private messages are never included.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/reallotment-requests/{id}/approve:
+    post:
+      tags: [Reallotment]
+      summary: Approve a reallotment request
+      description: Atomically closes the old connection, decrements the old mentor's capacity and creates a fresh pending allotment with an eligible mentor.
+      operationId: approveReallotment
+      x-api-id: API-038
+      x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                admin_notes: {type: string, maxLength: 2000}
+            example:
+              admin_notes: Approved after review.
+      responses:
+        "200":
+          description: Reallotment approved and a fresh allotment created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentDecisionResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/reallotment-requests/{id}/decline:
+    post:
+      tags: [Reallotment]
+      summary: Decline a reallotment request
+      operationId: declineReallotment
+      x-api-id: API-039
+      x-user-stories: [Story 7.1, Story 7.3]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admin_notes]
+              properties:
+                admin_notes: {type: string, maxLength: 2000}
+            example:
+              admin_notes: Please try resolving the schedule directly with the mentor.
+      responses:
+        "200":
+          description: Request declined; the existing mentorship remains active.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
 
   /admin/dashboard/statistics:
     get:

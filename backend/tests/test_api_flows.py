@@ -216,6 +216,7 @@ def test_admin_approval_onboarding_and_reporting(client, app):
         "/api/v1/admin/mentors",
         "/api/v1/admin/connections",
         "/api/v1/admin/reports/summary",
+        "/api/v1/admin/reallotment-requests",
     ):
         response = client.get(path, headers=admin_headers)
         assert response.status_code == 200, (path, response.get_json())
@@ -668,16 +669,142 @@ def test_sessions_progress_and_message_history(client, app):
         db.session.add(msg)
         db.session.commit()
 
+    # API-035: Send message
+    send_resp = client.post(
+        f"/api/v1/mentorships/{relationship_id}/messages",
+        headers=student_headers,
+        json={"body": "Hello, here is my update."},
+    )
+    assert send_resp.status_code == 201
+    assert send_resp.get_json()["data"]["message"]["body"] == "Hello, here is my update."
+
     messages = client.get(
         f"/api/v1/mentorships/{relationship_id}/messages",
         headers=mentor_headers,
     )
     assert messages.status_code == 200
-    assert len(messages.get_json()["data"]["messages"]) == 1
+    assert len(messages.get_json()["data"]["messages"]) == 2
 
     # Privacy firewall: Admin cannot read private messages
     assert client.get(
         f"/api/v1/mentorships/{relationship_id}/messages",
         headers=admin_headers,
     ).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Reallotment and admin oversight (API-036 to API-039)
+# ---------------------------------------------------------------------------
+
+def test_reallotment_approval_creates_fresh_allotment(client, app):
+    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(
+        client,
+        app,
+        mentor_email="mentor1@test.local",
+    )
+    register(client, "mentor2@test.local", role="mentor", display_name="Mentor Two")
+    mentor2_id = approve_mentor(client, admin_headers, app, "mentor2@test.local")
+    mentor2_headers = bearer(client, "mentor2@test.local")
+    assert put_mentor_profile(client, mentor2_headers).status_code == 201
+
+    relationship_id = create_relationship(
+        app,
+        "student@test.local",
+        "mentor1@test.local",
+        status="active",
+    )
+
+    invalid = client.post(
+        f"/api/v1/mentorships/{relationship_id}/reallotment-requests",
+        headers=student_headers,
+        json={"reason_category": "unknown", "detailed_justification": "A valid long reason."},
+    )
+    assert invalid.status_code == 400
+
+    requested = client.post(
+        f"/api/v1/mentorships/{relationship_id}/reallotment-requests",
+        headers=student_headers,
+        json={
+            "reason_category": "domain_pivot",
+            "detailed_justification": "My interests have shifted toward machine learning.",
+        },
+    )
+    assert requested.status_code == 201
+    request_id = requested.get_json()["data"]["reallotment_request"]["id"]
+
+    duplicate = client.post(
+        f"/api/v1/mentorships/{relationship_id}/reallotment-requests",
+        headers=student_headers,
+        json={
+            "reason_category": "domain_pivot",
+            "detailed_justification": "My interests have shifted toward machine learning.",
+        },
+    )
+    assert duplicate.status_code == 409
+
+    listed = client.get(
+        "/api/v1/admin/reallotment-requests?status=pending_review",
+        headers=admin_headers,
+    )
+    assert listed.status_code == 200
+    assert len(listed.get_json()["data"]["reallotment_requests"]) == 1
+
+    approved = client.post(
+        f"/api/v1/admin/reallotment-requests/{request_id}/approve",
+        headers=admin_headers,
+        json={"admin_notes": "Approved after review."},
+    )
+    assert approved.status_code == 200
+    payload = approved.get_json()["data"]
+    assert payload["closed_relationship"]["status"] == "completed"
+    assert payload["new_relationship"]["status"] == "pending"
+    assert payload["new_mentor"]["id"] == mentor2_id
+
+    with app.app_context():
+        actions = {entry.action for entry in AuditLog.query.all()}
+        assert {"reallotment.request", "reallotment.approve"} <= actions
+
+
+def test_reallotment_decline_preserves_existing_mentorship(client, app):
+    admin_headers, student_headers, _ = setup_student_and_mentor(client, app)
+    relationship_id = create_relationship(
+        app,
+        "student@test.local",
+        "mentor@test.local",
+        status="active",
+    )
+
+    requested = client.post(
+        f"/api/v1/mentorships/{relationship_id}/reallotment-requests",
+        headers=student_headers,
+        json={
+            "reason_category": "scheduling_conflict",
+            "detailed_justification": "Our available time slots no longer overlap.",
+        },
+    )
+    assert requested.status_code == 201
+    request_id = requested.get_json()["data"]["reallotment_request"]["id"]
+
+    missing_note = client.post(
+        f"/api/v1/admin/reallotment-requests/{request_id}/decline",
+        headers=admin_headers,
+        json={},
+    )
+    assert missing_note.status_code == 400
+
+    declined = client.post(
+        f"/api/v1/admin/reallotment-requests/{request_id}/decline",
+        headers=admin_headers,
+        json={"admin_notes": "Please try resolving the schedule directly."},
+    )
+    assert declined.status_code == 200
+    assert declined.get_json()["data"]["reallotment_request"]["status"] == "declined"
+
+    with app.app_context():
+        relationship = db.session.get(
+            MentorshipRelationship,
+            uuid.UUID(relationship_id),
+        )
+        assert relationship.status == "active"
+
 
