@@ -1,24 +1,62 @@
+import { useState, useEffect } from 'react';
 import { CheckCircle2, Target, Briefcase, Sparkles, MessageSquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
+import { mentorsApi } from '@/api/mentors';
 
-const mockAssignedStudents = [
-  {
-    id: 'alt-1',
-    studentName: 'Aman Sagar',
-    studentRoll: '23F3001369',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 8.7,
-    problemStatement: 'Transitioning from DS coursework into an ML Engineering role; need guidance on building production-grade ML projects and cracking technical rounds.',
-    careerGoal: 'ML Engineer at a top product company',
-    targetSkills: ['Machine Learning', 'System Design', 'Python', 'TensorFlow'],
-    allottedOn: '2026-10-15',
-    matchScore: 96,
-    interactionStatus: 'Connection Verified • Active Interactions Ongoing',
-  },
-];
+interface AssignedStudentDisplay {
+  id: string;
+  studentName: string;
+  studentRoll: string;
+  degree: string;
+  cgpa: number;
+  problemStatement: string;
+  careerGoal: string;
+  targetSkills: string[];
+  allottedOn: string;
+  matchScore: number;
+  interactionStatus: string;
+}
 
 export default function MentorRequests() {
+  const [assignedStudents, setAssignedStudents] = useState<AssignedStudentDisplay[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAllotments() {
+      try {
+        const allotments = await mentorsApi.getAllotments();
+        if (Array.isArray(allotments) && isMounted) {
+          const mapped: AssignedStudentDisplay[] = allotments.map((item: any) => {
+            const st = item.student || {};
+            const rel = item.relationship || {};
+            return {
+              id: rel.id || 'alt-1',
+              studentName: st.display_name || 'Student Candidate',
+              studentRoll: st.email || st.cohort || 'IITM BS',
+              degree: st.program ? `${st.program}${st.academic_level ? ', ' + st.academic_level : ''}` : 'BS Degree',
+              cgpa: 8.5,
+              problemStatement: st.mentoring_needs || 'Guidance on technical transitions, projects, and interviews.',
+              careerGoal: st.career_interests?.join(', ') || 'Career Growth & Placement',
+              targetSkills: st.skills?.length ? st.skills : ['Python', 'Data Science'],
+              allottedOn: rel.started_at ? rel.started_at.split('T')[0] : '2026-10-15',
+              matchScore: 95,
+              interactionStatus: 'Connection Verified • Active Pairing',
+            };
+          });
+          setAssignedStudents(mapped);
+        }
+      } catch (err) {
+        console.warn('Could not load mentor allotments from API', err);
+        setAssignedStudents([]);
+      }
+    }
+    loadAllotments();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6 text-black dark:text-white">
       <div>
@@ -31,7 +69,7 @@ export default function MentorRequests() {
       <IncomingRequestsPanel />
 
       <div className="space-y-4">
-        {mockAssignedStudents.map((req) => (
+        {assignedStudents.map((req) => (
           <div key={req.id} className="card p-6 space-y-4 hover-lift">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-center gap-3.5">

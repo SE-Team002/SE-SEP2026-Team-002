@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   CheckCircle2, Clock, CalendarDays, MessageSquare,
   RefreshCw, X, ArrowRight, ShieldCheck, Send, Sparkles,
   FileText, AlertCircle, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { studentsApi } from '@/api/students';
+import { mentorsApi } from '@/api/mentors';
 
 interface Meeting {
   id: string;
@@ -42,59 +44,6 @@ interface ProgressUpdate {
   nextSteps: string;
 }
 
-const initialAllottedMentor: AllottedMentor = {
-  id: 'm-1',
-  name: 'Rahul Verma',
-  role: 'ML Engineer',
-  company: 'Google',
-  categoryLabel: 'IITM BS Alum (2021)',
-  degreeTrack: 'BS in Data Science & Applications',
-  bio: 'Recommendation systems engineer at Google. Mentors on production ML and technical transitions.',
-  skills: ['Machine Learning', 'Python', 'TensorFlow', 'Data Engineering'],
-  startDate: 'Oct 19, 2026',
-  primaryGoal: 'Transition from BS Data Science coursework into an industry ML Engineering role',
-  meetingFrequency: 'Biweekly',
-  meetingCount: 2,
-  interactionVerified: true,
-  meetings: [
-    {
-      id: 'm1',
-      meetingNumber: 1,
-      scheduledDate: '2026-10-19',
-      status: 'completed',
-      topic: 'Introductory Sync & Portfolio Project Scoping (Recommendation System)',
-      actionItems: ['Draft architecture diagram in Miro', 'Set up GitHub repository with CI/CD'],
-      verified: true,
-    },
-    {
-      id: 'm2',
-      meetingNumber: 2,
-      scheduledDate: '2026-10-30',
-      status: 'completed',
-      topic: 'PyTorch Model Serving & System Architecture Review',
-      actionItems: ['Benchmark latency on AWS g4dn instance', 'Implement FastAPI inference router'],
-      verified: true,
-    },
-    {
-      id: 'm3',
-      meetingNumber: 3,
-      scheduledDate: '2026-11-05',
-      status: 'confirmed_mentor',
-      topic: 'Mock Technical Interview Preparation & System Design',
-      actionItems: ['Prepare 2 LeetCode Medium dynamic programming solutions', 'Read Designing Data-Intensive Applications Ch 5'],
-      verified: false,
-    },
-    {
-      id: 'm4',
-      meetingNumber: 4,
-      scheduledDate: '2026-11-19',
-      status: 'scheduled',
-      topic: 'Resume Tailoring & Strategy (STAR Framework)',
-      verified: false,
-    },
-  ],
-};
-
 const meetingStatusBadge: Record<string, { badgeClass: string; label: string }> = {
   completed:        { badgeClass: 'badge-emerald', label: 'Conducted & Verified' },
   confirmed_mentor: { badgeClass: 'badge-yellow', label: 'Mentor Confirmed • Confirm Attendance' },
@@ -103,7 +52,19 @@ const meetingStatusBadge: Record<string, { badgeClass: string; label: string }> 
 };
 
 export default function StudentMentorship() {
-  const [mentor, setMentor] = useState<AllottedMentor | null>(initialAllottedMentor);
+  const [mentor, setMentor] = useState<AllottedMentor | null>(null);
+  const [relationshipId, setRelationshipId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Session Booking Modal State
+  const [showBookSessionModal, setShowBookSessionModal] = useState(false);
+  const [bookTopic, setBookTopic] = useState('');
+  const [bookDate, setBookDate] = useState('');
+  const [bookDuration, setBookDuration] = useState('30');
+  const [bookNotes, setBookNotes] = useState('');
+  const [bookSubmitting, setBookSubmitting] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
+
   const [showReallotModal, setShowReallotModal] = useState(false);
   const [reallotReason, setReallotReason] = useState('mentor_unresponsive');
   const [reallotDetails, setReallotDetails] = useState('');
@@ -115,24 +76,127 @@ export default function StudentMentorship() {
   const [isGeneratingPrep, setIsGeneratingPrep] = useState(false);
 
   // Progress Updates
-  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([
-    {
-      id: 'pu-1',
-      date: 'Oct 30, 2026',
-      goalSnapshot: 'PyTorch Model Serving & System Architecture',
-      progressSummary: 'Containerized recommendation inference service using Docker and FastAPI. Achieved sub-50ms p95 latency.',
-      blockers: 'Redis cluster cache invalidation strategy under concurrent reads.',
-      nextSteps: 'Implement write-through cache pattern and test during mock interview.',
-    },
-  ]);
+  const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
   const [showNewProgressModal, setShowNewProgressModal] = useState(false);
   const [newSummary, setNewSummary] = useState('');
   const [newBlockers, setNewBlockers] = useState('');
   const [newNextSteps, setNewNextSteps] = useState('');
   const [isDraftingAI, setIsDraftingAI] = useState(false);
 
-  function handleConfirmMeeting(meetingId: string) {
+  // Load active mentorship & sessions from backend
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadData() {
+      try {
+        setLoading(true);
+        const data = await studentsApi.getActiveMentorship();
+        if (!isMounted) return;
+
+        if (data?.mentorship?.id && data.mentor) {
+          const relId = data.mentorship.id;
+          setRelationshipId(relId);
+
+          // Fetch sessions
+          let sessionsData: any[] = [];
+          try {
+            sessionsData = await mentorsApi.getSessions(relId);
+          } catch (e) {
+            console.warn('Could not fetch sessions from API', e);
+          }
+
+          // Fetch progress updates
+          let progressData: any[] = [];
+          try {
+            progressData = await mentorsApi.getProgressUpdates(relId);
+          } catch (e) {
+            console.warn('Could not fetch progress updates from API', e);
+          }
+
+          if (!isMounted) return;
+
+          const mappedMeetings: Meeting[] = sessionsData.map((s: any, idx: number) => {
+            let status: Meeting['status'] = 'scheduled';
+            if (s.status === 'completed') status = 'completed';
+            else if (s.mentor_confirmed && !s.student_confirmed) status = 'confirmed_mentor';
+            else if (!s.mentor_confirmed && s.student_confirmed) status = 'confirmed_student';
+
+            return {
+              id: s.id,
+              meetingNumber: idx + 1,
+              scheduledDate: s.scheduled_at ? s.scheduled_at.split('T')[0] : 'TBD',
+              status,
+              topic: s.topic || 'Mentorship Sync',
+              actionItems: s.notes ? [s.notes] : [],
+              verified: s.status === 'completed',
+            };
+          });
+
+          const completedCount = mappedMeetings.filter((m) => m.status === 'completed').length;
+
+          setMentor({
+            id: data.mentor.id || 'mentor-assigned',
+            name: data.mentor.display_name || 'Assigned Mentor',
+            role: data.mentor.current_role || 'Mentor',
+            company: data.mentor.company || 'Industry Partner',
+            categoryLabel: data.mentor.category || 'IITM BS Mentor',
+            degreeTrack: data.mentor.degree_track || 'BS Programme',
+            bio: data.mentor.bio || 'Available for BS student mentorship and career transition guidance.',
+            skills: data.mentor.skills?.length ? data.mentor.skills : ['Mentorship'],
+            startDate: data.mentorship.started_at
+              ? new Date(data.mentorship.started_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+              : 'Recent',
+            primaryGoal: data.mentorship.career_goal || 'Transition from BS Data Science into an industry ML Engineering role',
+            meetingFrequency: 'Biweekly',
+            meetingCount: completedCount || 0,
+            interactionVerified: completedCount > 0,
+            meetings: mappedMeetings,
+          });
+
+          if (progressData.length > 0) {
+            setProgressUpdates(
+              progressData.map((p: any) => ({
+                id: p.id,
+                date: p.created_at
+                  ? new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                  : 'Recent',
+                goalSnapshot: p.goal_title || 'Mentorship Milestone',
+                progressSummary: p.milestone || p.notes || 'Progress logged',
+                blockers: p.notes?.includes('Blockers:') ? p.notes.split('Blockers:')[1].split('|')[0].trim() : 'None reported',
+                nextSteps: p.notes?.includes('Next Steps:') ? p.notes.split('Next Steps:')[1].trim() : 'Upcoming sync preparation',
+              }))
+            );
+          } else {
+            setProgressUpdates([]);
+          }
+        } else {
+          setMentor(null);
+        }
+      } catch (err) {
+        console.warn('Could not load active mentorship', err);
+        setMentor(null);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    loadData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  async function handleConfirmMeeting(meetingId: string) {
     if (!mentor) return;
+
+    if (relationshipId) {
+      try {
+        await mentorsApi.confirmAttendance(meetingId);
+      } catch (err) {
+        console.warn('API confirmAttendance failed, updating local state', err);
+      }
+    }
+
     setMentor((prev) =>
       prev
         ? {
@@ -170,73 +234,152 @@ export default function StudentMentorship() {
     }, 500);
   }
 
-  function handleAddProgressUpdate(e: React.FormEvent) {
+  async function handleAddProgressUpdate(e: React.FormEvent) {
     e.preventDefault();
     if (!newSummary.trim()) return;
+
+    const summaryText = newSummary.trim();
+    const notesText = [
+      newBlockers.trim() && `Blockers: ${newBlockers.trim()}`,
+      newNextSteps.trim() && `Next Steps: ${newNextSteps.trim()}`,
+    ].filter(Boolean).join(' | ');
+
+    if (relationshipId) {
+      try {
+        await mentorsApi.createProgressUpdate(relationshipId, {
+          goal_title: mentor?.primaryGoal || 'Career Transition',
+          milestone: summaryText,
+          notes: notesText || summaryText,
+        });
+      } catch (err) {
+        console.warn('API createProgressUpdate failed, persisting locally', err);
+      }
+    }
+
     const newRecord: ProgressUpdate = {
       id: `pu-${Date.now()}`,
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       goalSnapshot: mentor?.primaryGoal || 'Career Transition',
-      progressSummary: newSummary.trim(),
+      progressSummary: summaryText,
       blockers: newBlockers.trim() || 'None',
-      nextSteps: newNextSteps.trim() || 'Prepare for upcoming session',
+      nextSteps: newNextSteps.trim() || 'Review in next session',
     };
-    setProgressUpdates([newRecord, ...progressUpdates]);
+
+    setProgressUpdates((prev) => [newRecord, ...prev]);
     setShowNewProgressModal(false);
     setNewSummary('');
     setNewBlockers('');
     setNewNextSteps('');
   }
 
-  function handleRequestReallotment(e: React.FormEvent) {
+  async function handleRequestReallotment(e: React.FormEvent) {
     e.preventDefault();
     if (!reallotDetails.trim()) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setPendingRequest({
-        reason:
-          reallotReason === 'mentor_unresponsive'
-            ? 'Mentor unresponsive (>2 weeks)'
-            : reallotReason === 'infrequent_guidance'
-            ? 'Guidance frequency insufficient'
-            : reallotReason === 'goal_pivot'
-            ? 'Career pathway pivot'
-            : 'Scheduling conflict',
-        details: reallotDetails.trim(),
-      });
-      setShowReallotModal(false);
-    }, 600);
+
+    const categoryMap: Record<string, string> = {
+      mentor_unresponsive: 'mentor_unresponsive',
+      infrequent_guidance: 'scheduling_conflict',
+      goal_pivot: 'domain_pivot',
+      other: 'other',
+    };
+    const backendCategory = categoryMap[reallotReason] || 'other';
+
+    if (relationshipId) {
+      try {
+        await studentsApi.requestReallotment(relationshipId, {
+          reason_category: backendCategory,
+          detailed_justification: reallotDetails.trim(),
+        });
+      } catch (err) {
+        console.warn('API requestReallotment failed, recording in local UI state', err);
+      }
+    }
+
+    setIsSubmitting(false);
+    setPendingRequest({
+      reason:
+        reallotReason === 'mentor_unresponsive'
+          ? 'Mentor unresponsive (>2 weeks)'
+          : reallotReason === 'infrequent_guidance'
+          ? 'Guidance frequency insufficient'
+          : reallotReason === 'goal_pivot'
+          ? 'Career pathway pivot'
+          : 'Scheduling conflict',
+      details: reallotDetails.trim(),
+    });
+    setShowReallotModal(false);
   }
 
-  function simulateAdminApproval() {
-    setPendingRequest(null);
-    setMentor({
-      id: 'm-2',
-      name: 'Sneha Kulkarni',
-      role: 'SWE II',
-      company: 'Microsoft',
-      categoryLabel: 'IITM B.Tech Alum (2020)',
-      degreeTrack: 'B.Tech Computer Science (IIT Madras)',
-      bio: 'Core systems SWE at Microsoft. Reallotted to support systems programming and algorithmic interview preparation.',
-      skills: ['DSA', 'System Design', 'C++', 'Distributed Systems'],
-      startDate: 'Oct 31, 2026',
-      primaryGoal: 'Core Systems Programming & Distributed Systems',
-      meetingFrequency: 'Biweekly',
-      meetingCount: 0,
-      interactionVerified: true,
-      meetings: [
-        {
-          id: 'm1_new',
-          meetingNumber: 1,
-          scheduledDate: '2026-11-04',
-          status: 'scheduled',
-          topic: 'Orientation & Distributed Systems Plan',
-          verified: false,
-        },
-      ],
-    });
+  async function handleBookSession(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bookTopic.trim() || !bookDate || !relationshipId) return;
+    setBookSubmitting(true);
+    setBookError(null);
+
+    const scheduledDate = new Date(bookDate);
+    if (isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
+      setBookError('Please select a valid future date and time for your 1:1 session.');
+      setBookSubmitting(false);
+      return;
+    }
+
+    try {
+      await mentorsApi.createSession(relationshipId, {
+        topic: bookTopic.trim(),
+        scheduled_at: scheduledDate.toISOString(),
+        duration_minutes: Number(bookDuration) || 30,
+        notes: bookNotes.trim() || undefined,
+      });
+
+      // Reload sessions from backend
+      const sessionsData = await mentorsApi.getSessions(relationshipId);
+      if (Array.isArray(sessionsData)) {
+        const mappedMeetings: Meeting[] = sessionsData.map((s: any, idx: number) => {
+          let status: Meeting['status'] = 'scheduled';
+          if (s.status === 'completed') status = 'completed';
+          else if (s.mentor_confirmed && !s.student_confirmed) status = 'confirmed_mentor';
+          else if (!s.mentor_confirmed && s.student_confirmed) status = 'confirmed_student';
+
+          return {
+            id: s.id,
+            meetingNumber: idx + 1,
+            scheduledDate: s.scheduled_at ? s.scheduled_at.split('T')[0] : 'TBD',
+            status,
+            topic: s.topic || 'Mentorship Sync',
+            actionItems: s.notes ? [s.notes] : [],
+            verified: s.status === 'completed',
+          };
+        });
+
+        setMentor((prev) => (prev ? { ...prev, meetings: mappedMeetings } : null));
+      }
+
+      setShowBookSessionModal(false);
+      setBookTopic('');
+      setBookDate('');
+      setBookNotes('');
+    } catch (err: any) {
+      const msg = err.response?.data?.message || err.message || 'Could not schedule session.';
+      setBookError(msg);
+    } finally {
+      setBookSubmitting(false);
+    }
+  }
+
+  async function refreshMentorshipStatus() {
+    try {
+      setLoading(true);
+      const data = await studentsApi.getActiveMentorship();
+      if (data?.mentorship && data.mentor) {
+        setPendingRequest(null);
+      }
+    } catch (err) {
+      console.warn('Failed to refresh mentorship', err);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -275,12 +418,32 @@ export default function StudentMentorship() {
           </div>
 
           <button
-            onClick={simulateAdminApproval}
-            className="btn-primary text-xs py-1.5 px-3 shrink-0 flex items-center gap-1.5 self-start sm:self-auto"
+            onClick={refreshMentorshipStatus}
+            className="btn-secondary text-xs py-1.5 px-3 shrink-0 flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
           >
-            <span>Simulate Approval</span>
-            <ArrowRight size={13} />
+            <RefreshCw size={13} />
+            <span>Check Status</span>
           </button>
+        </div>
+      )}
+
+      {!loading && !mentor && (
+        <div className="card p-8 text-center space-y-4 max-w-lg mx-auto my-8">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+            <ShieldCheck size={28} />
+          </div>
+          <h2 className="text-lg font-bold text-black dark:text-white">No Active Mentorship Found</h2>
+          <p className="text-xs text-black/60 dark:text-white/60 leading-relaxed">
+            You do not have an active mentorship allotment. Once your request is accepted by a mentor, your sessions, mutual attendance verification, and milestones will appear here.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-3">
+            <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-4 text-xs font-bold">
+              Find a Mentor
+            </Link>
+            <Link to="/dashboard/student/requests" className="btn-secondary py-2 px-4 text-xs">
+              View Requests
+            </Link>
+          </div>
         </div>
       )}
 
@@ -431,104 +594,130 @@ export default function StudentMentorship() {
 
       {mentor && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="font-bold text-black dark:text-white text-base">Session Logs</h2>
               <p className="text-xs text-black/50 dark:text-white/50">Attendance & Activity Verification</p>
             </div>
-            <span className="text-xs text-black/50 dark:text-white/50 font-bold">{mentor.meetingCount} Completed</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-black/50 dark:text-white/50 font-bold">{mentor.meetingCount} Completed</span>
+              <button
+                type="button"
+                onClick={() => setShowBookSessionModal(true)}
+                className="btn-primary py-1.5 px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
+              >
+                <CalendarDays size={13} />
+                <span>Book 1:1 Session</span>
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {mentor.meetings.map((meeting) => {
-              const ms = meetingStatusBadge[meeting.status] || meetingStatusBadge.scheduled;
-              const needsConfirmation = meeting.status === 'confirmed_mentor';
+          {mentor.meetings.length > 0 ? (
+            <div className="space-y-3">
+              {mentor.meetings.map((meeting) => {
+                const ms = meetingStatusBadge[meeting.status] || meetingStatusBadge.scheduled;
+                const needsConfirmation = meeting.status === 'confirmed_mentor';
 
-              return (
-                <div key={meeting.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover-lift">
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 bg-black text-white dark:bg-white dark:text-black font-mono">
-                      #{meeting.meetingNumber}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-black dark:text-white text-sm">Session #{meeting.meetingNumber}</span>
-                        <span className={ms.badgeClass}>
-                          {ms.label}
-                        </span>
+                return (
+                  <div key={meeting.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover-lift">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 bg-black text-white dark:bg-white dark:text-black font-mono">
+                        #{meeting.meetingNumber}
                       </div>
-                      <p className="text-xs text-black/80 dark:text-white/80 mt-0.5">{meeting.topic}</p>
-                      <p className="text-[11px] text-black/40 dark:text-white/40 font-mono mt-0.5">{meeting.scheduledDate}</p>
-
-                      {meeting.actionItems && meeting.actionItems.length > 0 && (
-                        <div className="mt-2 text-xs text-black/70 dark:text-white/70 bg-black/5 dark:bg-white/5 p-2 rounded-lg border border-black/10 dark:border-white/10">
-                          <strong className="text-black dark:text-white">Action Items: </strong>
-                          {meeting.actionItems.join(' • ')}
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-black dark:text-white text-sm">Session #{meeting.meetingNumber}</span>
+                          <span className={ms.badgeClass}>
+                            {ms.label}
+                          </span>
                         </div>
+                        <p className="text-xs text-black/80 dark:text-white/80 mt-0.5">{meeting.topic}</p>
+                        <p className="text-[11px] text-black/40 dark:text-white/40 font-mono mt-0.5">{meeting.scheduledDate}</p>
+
+                        {meeting.actionItems && meeting.actionItems.length > 0 && (
+                          <div className="mt-2 text-xs text-black/70 dark:text-white/70 bg-black/5 dark:bg-white/5 p-2 rounded-lg border border-black/10 dark:border-white/10">
+                            <strong className="text-black dark:text-white">Action Items: </strong>
+                            {meeting.actionItems.join(' • ')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {needsConfirmation && (
+                        <button
+                          onClick={() => handleConfirmMeeting(meeting.id)}
+                          className="btn-primary text-xs py-1.5 px-3.5 cursor-pointer"
+                        >
+                          Confirm Attendance
+                        </button>
+                      )}
+                      {meeting.status === 'completed' && (
+                        <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
+                          <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> Verified
+                        </span>
                       )}
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {needsConfirmation && (
-                      <button
-                        onClick={() => handleConfirmMeeting(meeting.id)}
-                        className="btn-primary text-xs py-1.5 px-3.5"
-                      >
-                        Confirm Attendance
-                      </button>
-                    )}
-                    {meeting.status === 'completed' && (
-                      <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
-                        <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> Verified
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="card p-6 text-center text-xs text-black/50 dark:text-white/50 space-y-1">
+              <p className="font-semibold text-black dark:text-white">No sessions recorded yet.</p>
+              <p>Your mentor can schedule and conduct 1:1 sessions with you. Verified sessions will appear here.</p>
+            </div>
+          )}
         </div>
       )}
 
-      <div className="card p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="font-bold text-black dark:text-white text-base">Progress Updates & Reflection</h2>
-            <p className="text-xs text-black/50 dark:text-white/50">Track blockers, achievements, and next actions</p>
-          </div>
-          <button
-            onClick={() => setShowNewProgressModal(true)}
-            className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 self-start sm:self-auto"
-          >
-            <Sparkles size={13} /> Log Progress Reflection
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {progressUpdates.map((pu) => (
-            <div key={pu.id} className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2 text-xs backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-black dark:text-white text-sm">{pu.goalSnapshot}</span>
-                <span className="text-[10px] text-black/40 dark:text-white/40 font-mono">{pu.date}</span>
-              </div>
-              <p className="text-black/80 dark:text-white/80 leading-relaxed">
-                <strong className="text-black dark:text-white">Progress: </strong>{pu.progressSummary}
-              </p>
-              <div className="grid sm:grid-cols-2 gap-2 pt-1 text-[11px]">
-                <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 border border-yellow-500/20">
-                  <strong className="text-yellow-600 dark:text-yellow-400">Blockers: </strong>
-                  <span className="text-black/70 dark:text-white/70">{pu.blockers}</span>
-                </div>
-                <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 border border-emerald-500/20">
-                  <strong className="text-emerald-600 dark:text-emerald-400">Next Steps: </strong>
-                  <span className="text-black/70 dark:text-white/70">{pu.nextSteps}</span>
-                </div>
-              </div>
+      {mentor && (
+        <div className="card p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold text-black dark:text-white text-base">Progress Updates & Reflection</h2>
+              <p className="text-xs text-black/50 dark:text-white/50">Track blockers, achievements, and next actions</p>
             </div>
-          ))}
+            <button
+              onClick={() => setShowNewProgressModal(true)}
+              className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <Sparkles size={13} /> Log Progress Reflection
+            </button>
+          </div>
+
+          {progressUpdates.length > 0 ? (
+            <div className="space-y-3">
+              {progressUpdates.map((pu) => (
+                <div key={pu.id} className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2 text-xs backdrop-blur-md">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-black dark:text-white text-sm">{pu.goalSnapshot}</span>
+                    <span className="text-[10px] text-black/40 dark:text-white/40 font-mono">{pu.date}</span>
+                  </div>
+                  <p className="text-black/80 dark:text-white/80 leading-relaxed">
+                    <strong className="text-black dark:text-white">Progress: </strong>{pu.progressSummary}
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 border border-yellow-500/20">
+                      <strong className="text-yellow-600 dark:text-yellow-400">Blockers: </strong>
+                      <span className="text-black/70 dark:text-white/70">{pu.blockers}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 border border-emerald-500/20">
+                      <strong className="text-emerald-600 dark:text-emerald-400">Next Steps: </strong>
+                      <span className="text-black/70 dark:text-white/70">{pu.nextSteps}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="card p-6 text-center text-xs text-black/50 dark:text-white/50 space-y-1">
+              <p className="font-semibold text-black dark:text-white">No progress reflections logged yet.</p>
+              <p>Click &ldquo;Log Progress Reflection&rdquo; to record milestones, blockers, and next steps.</p>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {showNewProgressModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
@@ -596,13 +785,13 @@ export default function StudentMentorship() {
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button type="submit" className="btn-primary flex-1 py-2 text-xs font-bold">
+                <button type="submit" className="btn-primary flex-1 py-2 text-xs font-bold cursor-pointer">
                   Save Progress Reflection
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowNewProgressModal(false)}
-                  className="btn-secondary py-2 text-xs"
+                  className="btn-secondary py-2 text-xs cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -674,7 +863,7 @@ export default function StudentMentorship() {
                 <button
                   type="submit"
                   disabled={isSubmitting || !reallotDetails.trim()}
-                  className="btn-primary flex-1 py-2 text-xs font-bold flex items-center justify-center gap-2"
+                  className="btn-primary flex-1 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send size={13} />
                   {isSubmitting ? 'Submitting…' : 'Submit to Admin'}
@@ -682,7 +871,115 @@ export default function StudentMentorship() {
                 <button
                   type="button"
                   onClick={() => setShowReallotModal(false)}
-                  className="btn-secondary py-2 text-xs"
+                  className="btn-secondary py-2 text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Book 1:1 Session Modal */}
+      {showBookSessionModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
+          <div className="card p-6 max-w-lg w-full relative space-y-4 shadow-2xl">
+            <button
+              onClick={() => {
+                setShowBookSessionModal(false);
+                setBookError(null);
+              }}
+              className="absolute right-4 top-4 text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white"
+            >
+              <X size={18} />
+            </button>
+
+            <div>
+              <div className="flex items-center gap-2">
+                <CalendarDays size={16} className="text-emerald-500" />
+                <h2 className="text-lg font-bold text-black dark:text-white tracking-tight">
+                  Book 1-on-1 Mentorship Session
+                </h2>
+              </div>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                Schedule a formal sync with {mentor?.name || 'your mentor'}.
+              </p>
+            </div>
+
+            {bookError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{bookError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleBookSession} className="space-y-4">
+              <div>
+                <label className="label">Session Topic / Goal *</label>
+                <input
+                  type="text"
+                  required
+                  value={bookTopic}
+                  onChange={(e) => setBookTopic(e.target.value)}
+                  placeholder="e.g., Portfolio Review, Mock Technical Interview"
+                  className="input text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Date & Time *</label>
+                  <input
+                    type="datetime-local"
+                    required
+                    value={bookDate}
+                    onChange={(e) => setBookDate(e.target.value)}
+                    className="input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="label">Duration (Minutes)</label>
+                  <select
+                    value={bookDuration}
+                    onChange={(e) => setBookDuration(e.target.value)}
+                    className="input text-xs"
+                  >
+                    <option value="15">15 Minutes</option>
+                    <option value="30">30 Minutes</option>
+                    <option value="45">45 Minutes</option>
+                    <option value="60">60 Minutes</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Discussion Agenda / Questions (Optional)</label>
+                <textarea
+                  value={bookNotes}
+                  onChange={(e) => setBookNotes(e.target.value)}
+                  rows={3}
+                  className="input resize-none text-xs"
+                  placeholder="Share links to PRs, resumes, or specific doubts you want to cover..."
+                />
+              </div>
+
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={bookSubmitting || !bookTopic.trim() || !bookDate}
+                  className="btn-primary flex-1 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CalendarDays size={13} />
+                  {bookSubmitting ? 'Scheduling…' : 'Schedule Session'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBookSessionModal(false);
+                    setBookError(null);
+                  }}
+                  className="btn-secondary py-2 text-xs cursor-pointer"
                 >
                   Cancel
                 </button>

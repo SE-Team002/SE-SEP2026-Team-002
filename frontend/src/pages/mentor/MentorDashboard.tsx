@@ -14,6 +14,7 @@ import {
   deleteMenteeTask,
 } from '@/mock/mentorData';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
+import { mentorsApi } from '@/api/mentors';
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -39,11 +40,58 @@ export default function MentorDashboard() {
   const [timerSeconds, setTimerSeconds] = useState(5048);
 
   useEffect(() => {
-    const list = getAssignedMentees();
-    setMentees(list);
-    if (list.length > 0 && !list.some((m) => m.id === selectedMenteeId)) {
-      setSelectedMenteeId(list[0].id);
+    let isMounted = true;
+
+    async function loadBackendMentees() {
+      try {
+        const apiMentees = await mentorsApi.getMentees();
+        if (Array.isArray(apiMentees) && isMounted) {
+          const mapped: AssignedMentee[] = apiMentees.map((m: any, idx: number) => {
+            const st = m.student || {};
+            const rel = m.relationship || {};
+            const name = st.display_name || 'Student Mentee';
+            const initial = name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
+            return {
+              id: rel.id || `m-backend-${idx}`,
+              studentName: name,
+              roll: st.email || st.cohort || 'IITM BS',
+              degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Data Science',
+              term: st.academic_level || 'Degree Level',
+              cgpa: 8.7,
+              initial: initial || 'SM',
+              avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
+              goal: st.mentoring_needs || st.career_interests?.join(', ') || 'Career transition and guidance',
+              startDate: rel.started_at ? rel.started_at.split('T')[0] : 'Recent',
+              meetingCount: m.session_summary?.completed || 0,
+              nextMeeting: 'To be scheduled',
+              meetingTime: 'Google Meet',
+              pendingMeetingConfirm: false,
+              status: 'On Track',
+              unreadCount: 0,
+              tasks: [],
+              messages: [],
+            };
+          });
+
+          setMentees(mapped);
+          if (mapped.length > 0 && !mapped.some((m) => m.id === selectedMenteeId)) {
+            setSelectedMenteeId(mapped[0].id);
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn('Could not load mentees from backend', err);
+      }
+
+      if (isMounted) {
+        setMentees([]);
+      }
     }
+
+    loadBackendMentees();
+    return () => {
+      isMounted = false;
+    };
   }, [selectedMenteeId]);
 
   useEffect(() => {
@@ -56,15 +104,92 @@ export default function MentorDashboard() {
 
   const activeMentee = mentees.find((m) => m.id === selectedMenteeId) || mentees[0];
 
-  function handleAllotTask(e: React.FormEvent) {
+  useEffect(() => {
+    if (!activeMentee?.id || !activeMentee.id.includes('-') || activeMentee.id.length < 30) return;
+    let isMounted = true;
+
+    async function loadTasks() {
+      try {
+        const updates = await mentorsApi.getProgressUpdates(activeMentee.id);
+        if (Array.isArray(updates) && isMounted) {
+          const mappedTasks = updates.map((p: any) => ({
+            id: p.id,
+            title: p.goal_title,
+            due: p.notes || 'Ongoing',
+            category: p.milestone || 'General',
+            done: p.task_completed || p.progress_percent === 100,
+          }));
+          setMentees((prev) =>
+            prev.map((m) => (m.id === activeMentee.id ? { ...m, tasks: mappedTasks } : m))
+          );
+        }
+      } catch (err) {
+        console.warn('Could not load mentee progress tasks from backend', err);
+      }
+    }
+
+    loadTasks();
+    return () => {
+      isMounted = false;
+    };
+  }, [activeMentee?.id]);
+
+  async function handleAllotTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTaskTitle.trim() || !activeMentee) return;
-    allotTaskToMentee(activeMentee.id, {
-      title: newTaskTitle.trim(),
-      due: newTaskDue.trim() || 'Upcoming Review',
-      category: newTaskCategory,
-    });
-    setMentees(getAssignedMentees());
+
+    if (activeMentee.id.includes('-') && activeMentee.id.length > 30) {
+      try {
+        await mentorsApi.createProgressUpdate(activeMentee.id, {
+          goal_title: newTaskTitle.trim(),
+          milestone: newTaskCategory,
+          notes: newTaskDue.trim() || 'Upcoming Review',
+          task_completed: false,
+          progress_percent: 0,
+        });
+        const updates = await mentorsApi.getProgressUpdates(activeMentee.id);
+        if (Array.isArray(updates)) {
+          const newTasks = updates.map((p: any) => ({
+            id: p.id,
+            title: p.goal_title,
+            due: p.notes || 'Upcoming Review',
+            category: p.milestone || 'General',
+            done: p.task_completed || p.progress_percent === 100,
+          }));
+          setMentees((prev) =>
+            prev.map((m) => (m.id === activeMentee.id ? { ...m, tasks: newTasks } : m))
+          );
+        }
+      } catch (err) {
+        console.warn('Failed to allot task to backend', err);
+      }
+    } else {
+      allotTaskToMentee(activeMentee.id, {
+        title: newTaskTitle.trim(),
+        due: newTaskDue.trim() || 'Upcoming Review',
+        category: newTaskCategory,
+      });
+      setMentees((prev) =>
+        prev.map((m) =>
+          m.id === activeMentee.id
+            ? {
+                ...m,
+                tasks: [
+                  ...m.tasks,
+                  {
+                    id: `task-${Date.now()}`,
+                    title: newTaskTitle.trim(),
+                    due: newTaskDue.trim() || 'Upcoming Review',
+                    category: newTaskCategory,
+                    done: false,
+                  },
+                ],
+              }
+            : m
+        )
+      );
+    }
+
     setNewTaskTitle('');
     setNewTaskDue('');
     setIsAddingTask(false);
@@ -72,14 +197,30 @@ export default function MentorDashboard() {
 
   function handleToggleTask(taskId: string) {
     if (!activeMentee) return;
-    toggleMenteeTask(activeMentee.id, taskId);
-    setMentees(getAssignedMentees());
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === activeMentee.id
+          ? {
+              ...m,
+              tasks: m.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+            }
+          : m
+      )
+    );
   }
 
   function handleDeleteTask(taskId: string) {
     if (!activeMentee) return;
-    deleteMenteeTask(activeMentee.id, taskId);
-    setMentees(getAssignedMentees());
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === activeMentee.id
+          ? {
+              ...m,
+              tasks: m.tasks.filter((t) => t.id !== taskId),
+            }
+          : m
+      )
+    );
   }
 
   // Calculate stats

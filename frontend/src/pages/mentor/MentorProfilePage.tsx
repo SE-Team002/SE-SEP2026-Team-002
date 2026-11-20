@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Save, Plus, X, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
 import {
   WEEK_DAYS,
@@ -8,6 +8,7 @@ import {
   saveMentorSettings,
   type MentorSettings,
 } from '@/mock/mentorSettings';
+import { mentorsApi } from '@/api/mentors';
 
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
 const specializationOptions = [
@@ -19,6 +20,34 @@ export default function MentorProfilePage() {
   const [form, setForm] = useState<MentorSettings>(() => getMentorSettings());
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    async function loadBackendProfile() {
+      try {
+        const res = await mentorsApi.getProfile();
+        const prof = res?.profile || res;
+        if (prof) {
+          setForm((prev) => ({
+            ...prev,
+            currentRole: prof.current_role || prev.currentRole,
+            company: prof.company || prev.company,
+            industry: prof.industry || prev.industry,
+            yearsExperience: prof.years_experience ?? prev.yearsExperience,
+            graduationYear: prof.graduation_year ?? prev.graduationYear,
+            degreeTrack: prof.degree_track || prev.degreeTrack,
+            maxMentees: prof.max_mentees ?? prev.maxMentees,
+            skills: prof.skills?.length ? prof.skills : prev.skills,
+            specializations: prof.specializations?.length ? prof.specializations : prev.specializations,
+            bio: prof.bio || prev.bio,
+            isAvailable: prof.is_available ?? prev.isAvailable,
+          }));
+        }
+      } catch (err) {
+        console.warn('Could not load mentor profile from API, using local settings', err);
+      }
+    }
+    loadBackendProfile();
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
@@ -54,9 +83,29 @@ export default function MentorProfilePage() {
     }));
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     saveMentorSettings(form);
+
+    try {
+      await mentorsApi.updateProfile({
+        current_role: form.currentRole,
+        company: form.company,
+        industry: form.industry,
+        years_experience: form.yearsExperience,
+        graduation_year: form.graduationYear,
+        degree_track: form.degreeTrack,
+        skills: form.skills,
+        specializations: form.specializations,
+        bio: form.bio,
+        is_available: form.isAvailable,
+        max_mentees: form.maxMentees,
+        preferred_communication: form.preferredCommunication,
+      });
+    } catch (err) {
+      console.warn('Backend mentor profile update failed', err);
+    }
+
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }

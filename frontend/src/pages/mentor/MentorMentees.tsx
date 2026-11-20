@@ -12,6 +12,7 @@ import {
   deleteMenteeTask,
   confirmMeeting,
 } from '@/mock/mentorData';
+import { mentorsApi } from '@/api/mentors';
 
 export default function MentorMentees() {
   const [mentees, setMentees] = useState<AssignedMentee[]>([]);
@@ -29,47 +30,169 @@ export default function MentorMentees() {
   const [logNotes, setLogNotes] = useState('');
 
   useEffect(() => {
-    setMentees(getAssignedMentees());
+    let isMounted = true;
+    async function loadMentees() {
+      try {
+        const apiMentees = await mentorsApi.getMentees();
+        if (Array.isArray(apiMentees) && isMounted) {
+          const mapped: AssignedMentee[] = apiMentees.map((m: any, idx: number) => {
+            const st = m.student || {};
+            const rel = m.relationship || {};
+            const name = st.display_name || 'Student Mentee';
+            const initial = name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
+            return {
+              id: rel.id || `m-backend-${idx}`,
+              studentName: name,
+              roll: st.email || st.cohort || 'IITM BS',
+              degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Data Science',
+              term: st.academic_level || 'Degree Level',
+              cgpa: 8.7,
+              initial: initial || 'SM',
+              avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
+              goal: st.mentoring_needs || st.career_interests?.join(', ') || 'Career transition & mentoring',
+              startDate: rel.started_at ? rel.started_at.split('T')[0] : 'Recent',
+              meetingCount: m.session_summary?.completed || 0,
+              nextMeeting: 'To be scheduled',
+              meetingTime: 'Google Meet',
+              pendingMeetingConfirm: false,
+              status: 'On Track',
+              unreadCount: 0,
+              tasks: [],
+              messages: [],
+            };
+          });
+          setMentees(mapped);
+          return;
+        }
+      } catch (err) {
+        console.warn('Could not fetch mentees from backend', err);
+      }
+      if (isMounted) setMentees([]);
+    }
+
+    loadMentees();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  function handleConfirmMeeting(id: string) {
-    confirmMeeting(id);
-    setMentees(getAssignedMentees());
+  async function handleConfirmMeeting(id: string) {
+    if (id.includes('-') && id.length > 30) {
+      try {
+        await mentorsApi.confirmAttendance(id);
+      } catch (err) {
+        console.warn('API confirmAttendance failed', err);
+      }
+    }
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === id ? { ...m, meetingCount: m.meetingCount + 1, pendingMeetingConfirm: false } : m
+      )
+    );
   }
 
-  function handleSaveSessionLog(e: React.FormEvent) {
+  async function handleSaveSessionLog(e: React.FormEvent) {
     e.preventDefault();
     if (!logTopic.trim() || !logModalMenteeId) return;
-    confirmMeeting(logModalMenteeId);
-    setMentees(getAssignedMentees());
+
+    if (logModalMenteeId.includes('-') && logModalMenteeId.length > 30) {
+      try {
+        await mentorsApi.createSession(logModalMenteeId, {
+          topic: logTopic.trim(),
+          scheduled_at: new Date(Date.now() + 86400000).toISOString(),
+          duration_minutes: Number(logDuration) || 45,
+          notes: logNotes.trim(),
+        });
+      } catch (err) {
+        console.warn('API createSession failed', err);
+      }
+    }
+
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === logModalMenteeId
+          ? { ...m, meetingCount: m.meetingCount + 1, pendingMeetingConfirm: false }
+          : m
+      )
+    );
     setLogModalMenteeId(null);
     setLogTopic('');
     setLogNotes('');
   }
 
-  function handleCreateTask(e: React.FormEvent) {
+  async function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTaskTitle.trim() || !taskModalMenteeId) return;
 
-    allotTaskToMentee(taskModalMenteeId, {
-      title: newTaskTitle.trim(),
-      due: newTaskDue.trim() || 'Upcoming Review',
-      category: newTaskCategory,
-    });
-    setMentees(getAssignedMentees());
+    if (taskModalMenteeId.includes('-') && taskModalMenteeId.length > 30) {
+      try {
+        await mentorsApi.createProgressUpdate(taskModalMenteeId, {
+          goal_title: newTaskTitle.trim(),
+          milestone: newTaskCategory,
+          notes: newTaskDue.trim() || 'Upcoming Review',
+          task_completed: false,
+          progress_percent: 0,
+        });
+      } catch (err) {
+        console.warn('Failed to allot task to backend', err);
+      }
+    } else {
+      allotTaskToMentee(taskModalMenteeId, {
+        title: newTaskTitle.trim(),
+        due: newTaskDue.trim() || 'Upcoming Review',
+        category: newTaskCategory,
+      });
+    }
+
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === taskModalMenteeId
+          ? {
+              ...m,
+              tasks: [
+                ...m.tasks,
+                {
+                  id: `task-${Date.now()}`,
+                  title: newTaskTitle.trim(),
+                  due: newTaskDue.trim() || 'Upcoming Review',
+                  category: newTaskCategory,
+                  done: false,
+                },
+              ],
+            }
+          : m
+      )
+    );
+
     setTaskModalMenteeId(null);
     setNewTaskTitle('');
     setNewTaskDue('');
   }
 
   function handleToggleTask(menteeId: string, taskId: string) {
-    toggleMenteeTask(menteeId, taskId);
-    setMentees(getAssignedMentees());
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === menteeId
+          ? {
+              ...m,
+              tasks: m.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+            }
+          : m
+      )
+    );
   }
 
   function handleDeleteTask(menteeId: string, taskId: string) {
-    deleteMenteeTask(menteeId, taskId);
-    setMentees(getAssignedMentees());
+    setMentees((prev) =>
+      prev.map((m) =>
+        m.id === menteeId
+          ? {
+              ...m,
+              tasks: m.tasks.filter((t) => t.id !== taskId),
+            }
+          : m
+      )
+    );
   }
 
   const targetTaskMentee = mentees.find((m) => m.id === taskModalMenteeId);

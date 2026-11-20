@@ -1,34 +1,129 @@
 import { useState, useRef, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Send, Search, Target, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import {
   getAssignedMentees,
   AssignedMentee,
   sendMenteeMessage,
 } from '@/mock/mentorData';
+import { mentorsApi } from '@/api/mentors';
+import { messagesApi } from '@/api/messages';
 
 export default function MentorMessages() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [mentees, setMentees] = useState<AssignedMentee[]>([]);
   const [selectedMenteeId, setSelectedMenteeId] = useState<string>('m-1');
   const [searchQuery, setSearchQuery] = useState('');
   const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Initialize and load mentees
   useEffect(() => {
-    const list = getAssignedMentees();
-    setMentees(list);
+    let isMounted = true;
 
-    const queryMentee = searchParams.get('mentee');
-    if (queryMentee && list.some((m) => m.id === queryMentee)) {
-      setSelectedMenteeId(queryMentee);
-    } else if (list.length > 0) {
-      setSelectedMenteeId(list[0].id);
+    async function loadBackendMentees() {
+      try {
+        const apiMentees = await mentorsApi.getMentees();
+        if (Array.isArray(apiMentees) && isMounted) {
+          const mapped: AssignedMentee[] = apiMentees.map((m: any, idx: number) => {
+            const st = m.student || {};
+            const rel = m.relationship || {};
+            const name = st.display_name || 'Student Mentee';
+            const initial = name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
+            return {
+              id: rel.id || `m-backend-${idx}`,
+              studentName: name,
+              roll: st.email || st.cohort || 'IITM BS',
+              degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Data Science',
+              term: st.academic_level || 'Degree Level',
+              cgpa: 8.7,
+              initial: initial || 'SM',
+              avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
+              goal: st.mentoring_needs || st.career_interests?.join(', ') || 'Mentorship guidance',
+              startDate: rel.started_at ? rel.started_at.split('T')[0] : 'Recent',
+              meetingCount: m.session_summary?.completed || 0,
+              nextMeeting: 'To be scheduled',
+              meetingTime: 'Google Meet',
+              pendingMeetingConfirm: false,
+              status: 'On Track',
+              unreadCount: 0,
+              tasks: [],
+              messages: [],
+            };
+          });
+
+          setMentees(mapped);
+
+          const queryMentee = searchParams.get('mentee');
+          if (queryMentee && mapped.some((m) => m.id === queryMentee)) {
+            setSelectedMenteeId(queryMentee);
+          } else if (mapped.length > 0) {
+            setSelectedMenteeId(mapped[0].id);
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn('Could not load mentees from backend', err);
+      }
+
+      if (isMounted) {
+        setMentees([]);
+      }
     }
+
+    loadBackendMentees();
+    return () => {
+      isMounted = false;
+    };
   }, [searchParams]);
 
   const activeMentee = mentees.find((m) => m.id === selectedMenteeId) || mentees[0];
+  const isBackendPair = activeMentee?.id && activeMentee.id.includes('-') && activeMentee.id.length > 30;
+
+  // Poll backend messages if selected mentee is a backend relationship
+  useEffect(() => {
+    if (!isBackendPair || !activeMentee) return;
+    let isMounted = true;
+
+    async function fetchChat() {
+      try {
+        const msgs = await messagesApi.getMessages(activeMentee.id);
+        if (Array.isArray(msgs) && msgs.length > 0 && isMounted) {
+          setMentees((prev) =>
+            prev.map((m) =>
+              m.id === activeMentee.id
+                ? {
+                    ...m,
+                    messages: msgs.map((apiMsg: any) => ({
+                      id: apiMsg.id,
+                      senderName: apiMsg.sender?.display_name || (apiMsg.sender_id === user?.id ? 'Me' : activeMentee.studentName),
+                      content: apiMsg.body,
+                      sentAt: apiMsg.sent_at
+                        ? new Date(apiMsg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : '',
+                      isOwn: apiMsg.sender_id === user?.id || apiMsg.sender?.email === user?.email,
+                    })),
+                  }
+                : m
+            )
+          );
+        }
+      } catch (err) {
+        // quiet polling error
+      }
+    }
+
+    fetchChat();
+    messagesApi.markRead(activeMentee.id).catch(() => {});
+    const interval = setInterval(fetchChat, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [activeMentee?.id, isBackendPair, user]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -39,13 +134,65 @@ export default function MentorMessages() {
     setSearchParams({ mentee: id });
   }
 
-  function handleSendMessage(e: React.FormEvent) {
+  async function handleSendMessage(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() || !activeMentee) return;
+    const text = input.trim();
+    if (!text || !activeMentee || sending) return;
 
-    sendMenteeMessage(activeMentee.id, input.trim());
-    setMentees(getAssignedMentees());
     setInput('');
+    setSending(true);
+
+    if (isBackendPair) {
+      try {
+        await messagesApi.sendMessage(activeMentee.id, text);
+        const msgs = await messagesApi.getMessages(activeMentee.id);
+        if (Array.isArray(msgs)) {
+          setMentees((prev) =>
+            prev.map((m) =>
+              m.id === activeMentee.id
+                ? {
+                    ...m,
+                    messages: msgs.map((apiMsg: any) => ({
+                      id: apiMsg.id,
+                      senderName: apiMsg.sender?.display_name || 'Me',
+                      content: apiMsg.body,
+                      sentAt: apiMsg.sent_at
+                        ? new Date(apiMsg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : '',
+                      isOwn: true,
+                    })),
+                  }
+                : m
+            )
+          );
+        }
+      } catch (err) {
+        console.error('Failed to post mentor message to backend', err);
+      } finally {
+        setSending(false);
+      }
+    } else {
+      setMentees((prev) =>
+        prev.map((m) =>
+          m.id === activeMentee.id
+            ? {
+                ...m,
+                messages: [
+                  ...m.messages,
+                  {
+                    id: `msg-${Date.now()}`,
+                    senderName: 'Me',
+                    content: text,
+                    sentAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    isOwn: true,
+                  },
+                ],
+              }
+            : m
+        )
+      );
+      setSending(false);
+    }
   }
 
   const filteredMentees = mentees.filter((m) =>
@@ -98,51 +245,47 @@ export default function MentorMessages() {
                     : 'hover:bg-black/5 dark:hover:bg-white/5'
                 }`}
               >
-                <div className="relative shrink-0">
-                  <div className={`w-10 h-10 rounded-xl ${mentee.avatarColor} text-white font-bold flex items-center justify-center text-xs shadow-xs`}>
-                    {mentee.initial}
-                  </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-black" />
+                <div className={`w-9 h-9 rounded-xl ${mentee.avatarColor} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs`}>
+                  {mentee.initial}
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <p className={`text-xs font-bold truncate ${isSelected ? 'text-emerald-700 dark:text-emerald-300' : 'text-black dark:text-white'}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <p className="font-bold text-xs text-black dark:text-white truncate">
                       {mentee.studentName}
                     </p>
-                    <span className="text-[10px] text-black/40 dark:text-white/40 font-mono shrink-0 ml-1">
-                      {lastMsg?.sentAt || 'Today'}
-                    </span>
+                    {lastMsg && (
+                      <span className="text-[10px] text-black/40 dark:text-white/40 shrink-0 font-mono">
+                        {lastMsg.sentAt}
+                      </span>
+                    )}
                   </div>
 
-                  <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-                    {mentee.degree.split('in ')[1] || mentee.degree}
+                  <p className="text-[11px] text-black/50 dark:text-white/50 truncate mb-1">
+                    {mentee.degree}
                   </p>
 
-                  <p className="text-[11px] text-black/70 dark:text-white/70 truncate mt-1 italic">
-                    {lastMsg ? `${lastMsg.isOwn ? 'You: ' : ''}${lastMsg.content}` : 'No messages yet'}
-                  </p>
+                  {lastMsg && (
+                    <p className="text-xs text-black/70 dark:text-white/70 truncate leading-snug">
+                      {lastMsg.isOwn && <span className="text-emerald-500 font-semibold">You: </span>}
+                      {lastMsg.content}
+                    </p>
+                  )}
                 </div>
               </button>
             );
           })}
-
-          {filteredMentees.length === 0 && (
-            <div className="p-6 text-center text-xs text-black/40 dark:text-white/40">
-              No mentees match your search.
-            </div>
-          )}
         </div>
       </aside>
 
       {/* ═════════════════════════════════════════════════════════════════════
-          RIGHT CANVAS: ACTIVE CONVERSATION THREAD
+          RIGHT CHAT PANE
           ═════════════════════════════════════════════════════════════════════ */}
       <section className="flex-1 flex flex-col min-w-0 bg-transparent">
         {/* Chat Header */}
-        <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
+        <div className="px-5 py-3.5 border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-9 h-9 rounded-xl ${activeMentee?.avatarColor} text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-xs`}>
+            <div className={`w-9 h-9 rounded-xl ${activeMentee?.avatarColor} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs`}>
               {activeMentee?.initial}
             </div>
             <div className="min-w-0">
@@ -153,6 +296,9 @@ export default function MentorMessages() {
                 <span className="badge-emerald text-[9px] font-mono">
                   {activeMentee?.roll}
                 </span>
+                {isBackendPair && (
+                  <span className="badge-emerald text-[9px] px-1.5 py-0.2">Live Sync</span>
+                )}
               </div>
               <p className="text-xs text-black/50 dark:text-white/50 truncate">
                 {activeMentee?.degree} &bull; {activeMentee?.term}
@@ -212,13 +358,14 @@ export default function MentorMessages() {
               onChange={(e) => setInput(e.target.value)}
               placeholder={`Message ${activeMentee?.studentName.split(' ')[0]}...`}
               className="input flex-1 py-2 text-xs"
+              disabled={sending}
             />
             <button
               type="submit"
-              disabled={!input.trim()}
+              disabled={!input.trim() || sending}
               className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
-              <span>Send</span>
+              <span>{sending ? 'Sending...' : 'Send'}</span>
               <Send size={13} />
             </button>
           </div>

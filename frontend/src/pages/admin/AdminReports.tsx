@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Download, TrendingUp, CheckCircle2,
   FileSpreadsheet, FileText, Sparkles, Filter, RefreshCw, GraduationCap
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { adminApi } from '@/api/admin';
 
 const mockReportData = {
   cohort: 'September 2026 Graduating BS Cohort',
@@ -30,30 +31,63 @@ export default function AdminReports() {
   const [selectedFormat, setSelectedFormat] = useState<'pdf' | 'csv'>('pdf');
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [reportData, setReportData] = useState(mockReportData);
 
-  function handleGenerateReport() {
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchSummary() {
+      try {
+        const res = await adminApi.getReportsSummary();
+        if (res && isMounted) {
+          const m = res.mentorships || {};
+          const s = res.sessions || {};
+          const r = res.reallotments || {};
+          setReportData((prev) => ({
+            ...prev,
+            totalAllotted: m.total || prev.totalAllotted,
+            successfulInteractions: m.active || prev.successfulInteractions,
+            connectionSuccessRate: m.total ? Math.round(((m.active || 0) / m.total) * 1000) / 10 : prev.connectionSuccessRate,
+            totalMeetingsLogged: s.total || prev.totalMeetingsLogged,
+            reallotmentsHandled: r.total || prev.reallotmentsHandled,
+          }));
+        }
+      } catch (err) {
+        console.warn('Could not load report summary from backend', err);
+      }
+    }
+    fetchSummary();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  async function handleGenerateReport() {
     setIsExporting(true);
-    setTimeout(() => {
-      setIsExporting(false);
-      setExportSuccess(true);
+    try {
       if (selectedFormat === 'csv') {
-        const lines = [
-          'Metric,Value',
-          `Cohort,"${mockReportData.cohort}"`,
-          `Generated Date,"${mockReportData.generatedOn}"`,
-          `Total Allotted Students,${mockReportData.totalAllotted}`,
-          `Successful Interactions,${mockReportData.successfulInteractions}`,
-          `Connection Success Rate,${mockReportData.connectionSuccessRate}%`,
-          `Total Meetings Logged,${mockReportData.totalMeetingsLogged}`,
-          `Reallotments Handled,${mockReportData.reallotmentsHandled}`,
-          `Reallotment Rate,${mockReportData.reallotmentRate}%`,
-          `Skill Match Allotments,${mockReportData.skillMatchCount}`,
-          `Default Capacity Allotments,${mockReportData.defaultAllotmentCount}`,
-          '',
-          'Industry Distribution,Student Count,Percentage',
-          ...mockReportData.topIndustries.map((i) => `"${i.industry}",${i.count},${i.percentage}%`)
-        ];
-        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let blob: Blob;
+        try {
+          const csvData = await adminApi.exportReportCsv();
+          blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
+        } catch {
+          const lines = [
+            'Metric,Value',
+            `Cohort,"${reportData.cohort}"`,
+            `Generated Date,"${reportData.generatedOn}"`,
+            `Total Allotted Students,${reportData.totalAllotted}`,
+            `Successful Interactions,${reportData.successfulInteractions}`,
+            `Connection Success Rate,${reportData.connectionSuccessRate}%`,
+            `Total Meetings Logged,${reportData.totalMeetingsLogged}`,
+            `Reallotments Handled,${reportData.reallotmentsHandled}`,
+            `Reallotment Rate,${reportData.reallotmentRate}%`,
+            `Skill Match Allotments,${reportData.skillMatchCount}`,
+            `Default Capacity Allotments,${reportData.defaultAllotmentCount}`,
+            '',
+            'Industry Distribution,Student Count,Percentage',
+            ...reportData.topIndustries.map((i) => `"${i.industry}",${i.count},${i.percentage}%`)
+          ];
+          blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -62,8 +96,11 @@ export default function AdminReports() {
         a.click();
         document.body.removeChild(a);
       }
+      setExportSuccess(true);
       setTimeout(() => setExportSuccess(false), 3000);
-    }, 700);
+    } finally {
+      setIsExporting(false);
+    }
   }
 
   return (
@@ -98,7 +135,7 @@ export default function AdminReports() {
         <div className="card p-4 flex items-center gap-3 border border-emerald-500/40 text-black dark:text-white animate-in fade-in">
           <CheckCircle2 size={18} className="text-emerald-500" />
           <p className="text-xs font-semibold">
-            Report generated successfully! Download initiated for {mockReportData.cohort}.
+            Report generated successfully! Download initiated for {reportData.cohort}.
           </p>
         </div>
       )}
@@ -173,7 +210,7 @@ export default function AdminReports() {
             <Sparkles size={14} className="text-emerald-500" />
           </div>
           <p className="text-3xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">100%</p>
-          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{mockReportData.totalAllotted} students paired</p>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{reportData.totalAllotted} students paired</p>
           <span className="badge-emerald mt-2.5 text-[10px]">Zero Unmatched Students</span>
         </div>
 
@@ -183,9 +220,9 @@ export default function AdminReports() {
             <CheckCircle2 size={14} className="text-emerald-500" />
           </div>
           <p className="text-3xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">
-            {mockReportData.connectionSuccessRate}%
+            {reportData.connectionSuccessRate}%
           </p>
-          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{mockReportData.successfulInteractions} verified active</p>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{reportData.successfulInteractions} verified active</p>
           <span className="badge-emerald mt-2.5 text-[10px]">
             Successful Interaction
           </span>
@@ -197,8 +234,8 @@ export default function AdminReports() {
             <TrendingUp size={14} className="text-yellow-500 dark:text-yellow-400" />
           </div>
           <p className="text-3xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">83.8%</p>
-          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{mockReportData.skillMatchCount} direct skill matches</p>
-          <span className="badge-yellow mt-2.5 text-[10px]">{mockReportData.defaultAllotmentCount} default allotted</span>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{reportData.skillMatchCount} direct skill matches</p>
+          <span className="badge-yellow mt-2.5 text-[10px]">{reportData.defaultAllotmentCount} default allotted</span>
         </div>
 
         <div className="card p-5 hover-lift">
@@ -207,9 +244,9 @@ export default function AdminReports() {
             <RefreshCw size={14} className="text-yellow-500 dark:text-yellow-400" />
           </div>
           <p className="text-3xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">
-            {mockReportData.reallotmentRate}%
+            {reportData.reallotmentRate}%
           </p>
-          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{mockReportData.reallotmentsHandled} reassigned on request</p>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{reportData.reallotmentsHandled} reassigned on request</p>
           <span className="badge-black mt-2.5 text-[10px]">Absence / Cadence Handled</span>
         </div>
       </div>
@@ -224,7 +261,7 @@ export default function AdminReports() {
           </div>
 
           <div className="space-y-3.5">
-            {mockReportData.topIndustries.map((item) => (
+            {reportData.topIndustries.map((item) => (
               <div key={item.industry} className="space-y-1">
                 <div className="flex justify-between text-xs">
                   <span className="font-medium text-black dark:text-white">{item.industry}</span>
