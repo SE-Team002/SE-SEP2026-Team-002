@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   CheckCircle2, Search, Sparkles, Download, Clock
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { adminApi } from '@/api/admin';
 
 interface AllotmentRecord {
   id: string;
@@ -25,92 +26,63 @@ interface AllotmentRecord {
   allottedOn: string;
 }
 
-const mockAllotments: AllotmentRecord[] = [
-  {
-    id: 'alt-1',
-    studentName: 'Aman Sagar',
-    studentRoll: '23F3001369',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 8.7,
-    mentorName: 'Rahul Verma',
-    mentorRole: 'ML Engineer',
-    mentorCompany: 'Google',
-    mentorCategory: 'bs_alumni',
-    careerGoal: 'ML Engineer at a top product company',
-    allotmentType: 'skill_match',
-    matchScore: 96,
-    matchedSkills: ['Machine Learning', 'Python', 'TensorFlow', 'Data Engineering'],
-    interactionStatus: 'interacted_multiple',
-    meetingsCount: 4,
-    lastInteractionDate: '2026-10-30',
-    allottedOn: '2026-10-15',
-  },
-  {
-    id: 'alt-2',
-    studentName: 'Priya Singh',
-    studentRoll: '23F2001200',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 9.1,
-    mentorName: 'Sneha Kulkarni',
-    mentorRole: 'SWE II',
-    mentorCompany: 'Microsoft',
-    mentorCategory: 'bs_alumni',
-    careerGoal: 'Software Engineer specializing in Distributed Systems',
-    allotmentType: 'skill_match',
-    matchScore: 91,
-    matchedSkills: ['DSA', 'System Design', 'C++', 'Distributed Systems'],
-    interactionStatus: 'interacted_multiple',
-    meetingsCount: 2,
-    lastInteractionDate: '2026-10-29',
-    allottedOn: '2026-10-18',
-  },
-  {
-    id: 'alt-3',
-    studentName: 'Rohan Das',
-    studentRoll: '22F3000111',
-    degree: 'BS Data Science, Level 2',
-    cgpa: 7.9,
-    mentorName: 'Arjun Mehta',
-    mentorRole: 'Data Scientist',
-    mentorCompany: 'PhonePe',
-    mentorCategory: 'bs_alumni',
-    careerGoal: 'Fintech Data Science & Quantitative Risk',
-    allotmentType: 'default_allotment',
-    matchScore: 78,
-    matchedSkills: ['SQL', 'Data Analytics', 'Statistics'],
-    interactionStatus: 'interacted_once',
-    meetingsCount: 1,
-    lastInteractionDate: '2026-10-28',
-    allottedOn: '2026-10-20',
-  },
-  {
-    id: 'alt-4',
-    studentName: 'Meena Rajan',
-    studentRoll: '23F1001500',
-    degree: 'BS Data Science, Level 2',
-    cgpa: 8.2,
-    mentorName: 'Priya Nair',
-    mentorRole: 'Product Manager',
-    mentorCompany: 'Swiggy',
-    mentorCategory: 'bs_alumni',
-    careerGoal: 'Product Management in Consumer Tech',
-    allotmentType: 'skill_match',
-    matchScore: 89,
-    matchedSkills: ['Product Strategy', 'User Research', 'Analytics'],
-    interactionStatus: 'awaiting_first_meeting',
-    meetingsCount: 0,
-    lastInteractionDate: '2026-10-25',
-    allottedOn: '2026-10-20',
-  },
-];
-
 type FilterCategory = 'all' | 'interacted' | 'awaiting' | 'skill_match' | 'default_allotment' | 'reallotted';
 
 export default function AdminConnections() {
+  const [allotments, setAllotments] = useState<AllotmentRecord[]>([]);
   const [filter, setFilter] = useState<FilterCategory>('all');
   const [search, setSearch] = useState('');
 
-  const filtered = mockAllotments.filter((item) => {
+  useEffect(() => {
+    let isMounted = true;
+    async function loadBackendConnections() {
+      try {
+        const res = await adminApi.getConnections();
+        if (Array.isArray(res) && isMounted) {
+          const mapped: AllotmentRecord[] = res.map((item: any) => {
+            const st = item.student || {};
+            const m = item.mentor || {};
+            const rel = item.relationship || {};
+            const summary = item.session_summary || {};
+            const completed = summary.completed || 0;
+
+            let interactionStatus: AllotmentRecord['interactionStatus'] = 'awaiting_first_meeting';
+            if (completed > 1) interactionStatus = 'interacted_multiple';
+            else if (completed === 1) interactionStatus = 'interacted_once';
+
+            return {
+              id: rel.id || 'alt-backend',
+              studentName: st.display_name || 'Student Candidate',
+              studentRoll: st.email || st.cohort || 'IITM BS',
+              degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Data Science',
+              cgpa: 8.8,
+              mentorName: m.display_name || 'Mentor',
+              mentorRole: m.current_role || 'Staff Engineer',
+              mentorCompany: m.company || 'Tech Partner',
+              mentorCategory: 'bs_alumni',
+              careerGoal: st.career_interests?.join(', ') || 'Technical Career Progression',
+              allotmentType: 'skill_match',
+              matchScore: 95,
+              matchedSkills: st.skills?.length ? st.skills : ['Python', 'DSA', 'System Design'],
+              interactionStatus,
+              meetingsCount: completed,
+              lastInteractionDate: item.last_session_at ? item.last_session_at.split('T')[0] : 'Recent',
+              allottedOn: rel.started_at ? rel.started_at.split('T')[0] : '2026-10-15',
+            };
+          });
+          setAllotments(mapped);
+        }
+      } catch (err) {
+        console.warn('Could not load connections from backend', err);
+      }
+    }
+    loadBackendConnections();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const filtered = allotments.filter((item) => {
     const matchesSearch =
       item.studentName.toLowerCase().includes(search.toLowerCase()) ||
       item.studentRoll.toLowerCase().includes(search.toLowerCase()) ||
@@ -137,153 +109,162 @@ export default function AdminConnections() {
     return true;
   });
 
+  function exportCSV() {
+    const headers = ['Student Name', 'Roll Number', 'Degree', 'Mentor Name', 'Mentor Company', 'Matched Skills', 'Meetings Count', 'Status'];
+    const rows = filtered.map((r) => [
+      `"${r.studentName}"`,
+      `"${r.studentRoll}"`,
+      `"${r.degree}"`,
+      `"${r.mentorName}"`,
+      `"${r.mentorCompany}"`,
+      `"${r.matchedSkills.join(', ')}"`,
+      r.meetingsCount,
+      `"${r.interactionStatus}"`,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', 'mentorlink_active_connections.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       {/* ══ Header ══ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="badge-emerald text-[10px] font-bold">Automated System Allotment</span>
-            <span className="text-xs text-black/50 dark:text-white/50 font-medium">• Allotment Active</span>
-          </div>
-          <h1 className="text-2xl font-bold text-black dark:text-white mt-1 tracking-tight">Connections & Allotment Tracker</h1>
+          <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">
+            Connection & Allotment Roster
+          </h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Real-time oversight tracking automated matches, algorithm allotment basis, and verified mentor-mentee interactions.
+            Active 1-to-1 pairings • Track verification and mutual session milestones
           </p>
         </div>
 
-        <button className="btn-secondary text-xs px-4 py-2 flex items-center gap-2 self-start sm:self-auto shrink-0">
-          <Download size={14} /> Export Allotment Roster
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={exportCSV}
+            className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download size={13} />
+            <span>Export Roster CSV</span>
+          </button>
+        </div>
       </div>
 
-      {/* ══ Search & Filters ══ */}
-      <div className="card p-4 flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="relative flex-1 w-full md:w-auto">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by student, roll number, mentor, or company…"
-            className="input pl-10 text-xs"
-          />
-        </div>
-
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 flex-wrap self-start md:self-auto">
+      {/* ══ Filters & Search ══ */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
           {[
-            { id: 'all', label: 'All Allotments' },
-            { id: 'interacted', label: 'Connected & Interacted' },
-            { id: 'awaiting', label: 'Awaiting 1st Meeting' },
-            { id: 'skill_match', label: 'Skill Match' },
-            { id: 'default_allotment', label: 'Default Allotted' },
-            { id: 'reallotted', label: 'Reallotted' },
+            { id: 'all' as const, label: 'All Allotments' },
+            { id: 'interacted' as const, label: 'Active Meetings' },
+            { id: 'awaiting' as const, label: 'Awaiting 1st Sync' },
+            { id: 'skill_match' as const, label: 'Skill Match' },
+            { id: 'reallotted' as const, label: 'Reallotted' },
           ].map(({ id, label }) => (
             <button
               key={id}
-              onClick={() => setFilter(id as FilterCategory)}
+              type="button"
+              onClick={() => setFilter(id)}
               className={cn(
-                'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 cursor-pointer',
+                'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
                 filter === id
-                  ? 'bg-emerald-600 text-white font-bold border border-white/20 shadow-xs'
-                  : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/70 dark:text-white/70 hover:border-black/20 dark:hover:border-white/20 hover:bg-black/10 dark:hover:bg-white/10 hover:text-black dark:hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-black/5 dark:bg-white/5 text-black/70 dark:text-white/70 hover:bg-black/10 dark:hover:bg-white/10'
               )}
             >
               {label}
             </button>
           ))}
         </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search size={13} className="absolute left-3 top-2.5 text-black/40 dark:text-white/40" />
+          <input
+            type="text"
+            placeholder="Search student, mentor, company..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input pl-8 py-1.5 text-xs w-full"
+          />
+        </div>
       </div>
 
-      {/* ══ List of Allotment Records ══ */}
-      <div className="space-y-4">
-        {filtered.map((item) => {
-          const isInteracted = item.interactionStatus !== 'awaiting_first_meeting';
-          return (
-            <div key={item.id} className="card p-5 hover-lift">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                <div className="flex-1 space-y-3">
-                  {/* Pair Header */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-black dark:text-white text-base tracking-tight">{item.studentName}</span>
-                    <span className="text-xs text-black/50 dark:text-white/50 font-mono">({item.studentRoll})</span>
-                    <span className="text-black/40 dark:text-white/40 font-bold px-1">⟷</span>
-                    <span className="font-bold text-black dark:text-white text-base tracking-tight">{item.mentorName}</span>
-                    <span className="text-xs text-black/50 dark:text-white/50">
-                      ({item.mentorRole} at {item.mentorCompany})
-                    </span>
-                    <span className="badge-emerald text-[10px]">
-                      BS Alumni
-                    </span>
-                  </div>
+      {/* ══ Allotment Table ══ */}
+      <div className="card p-0 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
+              <tr>
+                {['Student', 'Allotted Mentor', 'Matched Skills', 'Interaction Status', 'Sessions', 'Allotted On'].map((h) => (
+                  <th key={h} className="text-left px-5 py-3 text-[10px] font-bold uppercase tracking-wider text-black/50 dark:text-white/50">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/5 dark:divide-white/5">
+              {filtered.map((item) => (
+                <tr key={item.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors align-top">
+                  <td className="px-5 py-3.5">
+                    <p className="font-bold text-black dark:text-white">{item.studentName}</p>
+                    <p className="text-[10px] text-black/40 dark:text-white/40 font-mono">{item.studentRoll}</p>
+                    <p className="text-[10px] text-black/50 dark:text-white/50">{item.degree}</p>
+                  </td>
 
-                  {/* Goal */}
-                  <p className="text-xs text-black/70 dark:text-white/70">
-                    <strong className="text-black dark:text-white">Mentorship Objective:</strong> {item.careerGoal}
-                  </p>
+                  <td className="px-5 py-3.5">
+                    <p className="font-semibold text-black dark:text-white">{item.mentorName}</p>
+                    <p className="text-[10px] text-black/50 dark:text-white/50">{item.mentorRole} &bull; {item.mentorCompany}</p>
+                    <span className="badge-emerald text-[9px] mt-0.5 inline-block">IITM BS Alum</span>
+                  </td>
 
-                  {/* Allotment & Match Details */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
-                    <span className="text-black/50 dark:text-white/50 font-medium">Match Basis:</span>
-                    {item.allotmentType === 'skill_match' ? (
-                      <span className="badge-emerald flex items-center gap-1 font-bold">
-                        <Sparkles size={11} /> Skill-Matched ({item.matchScore}% overlap)
-                      </span>
-                    ) : (
-                      <span className="badge-black flex items-center gap-1 font-bold">
-                        Default Fallback Allotment
-                      </span>
-                    )}
-
-                    <div className="flex items-center gap-1.5 flex-wrap ml-1">
-                      {item.matchedSkills.map((sk) => (
-                        <span
-                          key={sk}
-                          className="badge-black px-2.5 py-0.5 text-[10px] font-semibold"
-                        >
+                  <td className="px-5 py-3.5 max-w-[200px]">
+                    <div className="flex flex-wrap gap-1">
+                      {item.matchedSkills.slice(0, 3).map((sk) => (
+                        <span key={sk} className="badge-emerald text-[9px] px-1.5 py-0.2">
                           {sk}
                         </span>
                       ))}
                     </div>
-                  </div>
-                </div>
+                  </td>
 
-                {/* Status Column */}
-                <div className="shrink-0 sm:text-right space-y-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/10 dark:border-white/10">
-                  <div>
-                    {isInteracted ? (
-                      <span className="badge-emerald text-xs font-semibold inline-flex items-center gap-1.5 py-1 px-3">
-                        <CheckCircle2 size={13} className="text-white" />
-                        Connection Verified • {item.meetingsCount} Session{item.meetingsCount > 1 ? 's' : ''}
-                      </span>
-                    ) : (
-                      <span className="badge-yellow text-xs font-semibold inline-flex items-center gap-1.5 py-1 px-3">
-                        <Clock size={13} className="text-black" />
-                        Allotted • Awaiting 1st Session
+                  <td className="px-5 py-3.5">
+                    {item.interactionStatus === 'interacted_multiple' && (
+                      <span className="badge-emerald text-[10px] flex items-center gap-1 font-semibold">
+                        <CheckCircle2 size={11} /> Verified Interactions
                       </span>
                     )}
-                  </div>
+                    {item.interactionStatus === 'interacted_once' && (
+                      <span className="badge-yellow text-[10px] flex items-center gap-1 font-semibold">
+                        <Clock size={11} /> 1 Session Conducted
+                      </span>
+                    )}
+                    {item.interactionStatus === 'awaiting_first_meeting' && (
+                      <span className="badge-black text-[10px] flex items-center gap-1 font-semibold">
+                        <Clock size={11} /> Awaiting 1st Sync
+                      </span>
+                    )}
+                  </td>
 
-                  <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">Last update: {item.lastInteractionDate}</p>
+                  <td className="px-5 py-3.5 font-mono text-xs font-bold">
+                    {item.meetingsCount}
+                  </td>
 
-                  {item.reallotmentReason && (
-                    <div className="flex sm:justify-end items-center gap-1 text-[11px] text-yellow-400 font-semibold">
-                      <Sparkles size={11} />
-                      {item.reallotmentReason}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
+                  <td className="px-5 py-3.5 text-black/50 dark:text-white/50 font-mono text-[11px]">
+                    {item.allottedOn}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         {filtered.length === 0 && (
-          <div className="card p-12 text-center text-black/50 dark:text-white/50">
-            <CheckCircle2 size={40} className="mx-auto mb-3 text-black/30 dark:text-white/30" />
-            <p className="font-semibold text-black dark:text-white">No records found matching current filter</p>
-          </div>
+          <p className="px-5 py-8 text-center text-xs text-black/50 dark:text-white/50">No connections match your filters.</p>
         )}
       </div>
     </div>

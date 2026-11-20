@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
 import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
+import { studentsApi } from '@/api/students';
 
 const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
 const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
@@ -13,6 +14,31 @@ export default function StudentProfile() {
   const [saved, setSaved] = useState(false);
   const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchBackendProfile() {
+      try {
+        const res = await studentsApi.getProfile();
+        const prof = res?.profile || res;
+        if (prof) {
+          setForm((prev) => ({
+            ...prev,
+            rollNumber: prof.cohort || prev.rollNumber,
+            degree: prof.program || prev.degree,
+            level: prof.academic_level || prev.level,
+            skills: prof.skills?.length ? prof.skills : prev.skills,
+            targetRoles: prof.target_roles?.length ? prof.target_roles : prev.targetRoles,
+            targetIndustries: prof.target_industries?.length ? prof.target_industries : prev.targetIndustries,
+            mentoringNeeds: prof.mentoring_needs || prev.mentoringNeeds,
+            careerGoal: prof.career_interests?.join(', ') || prev.careerGoal,
+          }));
+        }
+      } catch (err) {
+        console.warn('Could not fetch backend student profile, keeping local form', err);
+      }
+    }
+    fetchBackendProfile();
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -59,9 +85,26 @@ export default function StudentProfile() {
     setAiSuggestions(null);
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     saveStudentProfile(form);
+
+    try {
+      await studentsApi.updateProfile({
+        cohort: form.rollNumber,
+        program: form.degree,
+        academic_level: form.level,
+        skills: form.skills,
+        career_interests: form.interests?.length ? form.interests : [form.careerGoal],
+        target_roles: form.targetRoles,
+        target_industries: form.targetIndustries,
+        preferred_domains: form.targetRoles,
+        mentoring_needs: form.mentoringNeeds,
+      });
+    } catch (err) {
+      console.warn('Backend student profile update failed', err);
+    }
+
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   }

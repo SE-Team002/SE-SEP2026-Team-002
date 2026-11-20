@@ -1,31 +1,95 @@
 import { apiClient } from './client';
-import type { MentorProfile, MentorshipRequest, MentorshipRelationship, Meeting, ProgressReport, PaginatedResponse } from '@/types';
+
+export interface MentorProfileData {
+  id?: string;
+  user_id?: string;
+  current_role?: string;
+  company?: string;
+  industry?: string;
+  degree_track?: string;
+  graduation_year?: number;
+  years_experience?: number;
+  skills?: string[];
+  specializations?: string[];
+  bio?: string;
+  is_available?: boolean;
+  max_mentees?: number;
+  active_mentee_count?: number;
+  preferred_communication?: string;
+}
 
 export const mentorsApi = {
-  getProfile: (mentorId: string) =>
-    apiClient.get<MentorProfile>(`/mentors/${mentorId}/profile`).then((r) => r.data),
+  getProfile: async () => {
+    const res = await apiClient.get('/mentors/me/profile');
+    return res.data?.data || res.data;
+  },
 
-  updateProfile: (mentorId: string, data: Partial<MentorProfile>) =>
-    apiClient.put<MentorProfile>(`/mentors/${mentorId}/profile`, data).then((r) => r.data),
+  updateProfile: async (data: Partial<MentorProfileData>) => {
+    const res = await apiClient.put('/mentors/me/profile', data);
+    return res.data?.data || res.data;
+  },
 
-  getIncomingRequests: (mentorId: string) =>
-    apiClient.get<MentorshipRequest[]>(`/mentors/${mentorId}/requests`).then((r) => r.data),
+  getIncomingRequests: async () => {
+    const res = await apiClient.get('/mentors/me/mentorship-requests');
+    const data = res.data?.data || res.data;
+    return (data?.requests || data || []);
+  },
 
-  respondToRequest: (requestId: string, decision: 'accept' | 'reject', message?: string) =>
-    apiClient.post<MentorshipRequest>(`/requests/${requestId}/mentor-respond`, { decision, message }).then((r) => r.data),
+  respondToRequest: async (requestId: string, decision: 'accepted' | 'declined', reason?: string) => {
+    const res = await apiClient.post(`/mentorship-requests/${requestId}/mentor-decision`, {
+      decision,
+      rejection_reason: reason,
+    });
+    return res.data?.data || res.data;
+  },
 
-  getRelationships: (mentorId: string) =>
-    apiClient.get<MentorshipRelationship[]>(`/mentors/${mentorId}/relationships`).then((r) => r.data),
+  getAllotments: async () => {
+    const res = await apiClient.get('/mentors/me/allotments');
+    const data = res.data?.data || res.data;
+    return (data?.allotments || data || []);
+  },
 
-  getMeetings: (mentorId: string) =>
-    apiClient.get<Meeting[]>(`/mentors/${mentorId}/meetings`).then((r) => r.data),
+  getMentees: async () => {
+    const res = await apiClient.get('/mentors/me/mentees');
+    const data = res.data?.data || res.data;
+    return (data?.mentees || data || []);
+  },
 
-  confirmMeeting: (meetingId: string) =>
-    apiClient.post(`/meetings/${meetingId}/mentor-confirm`).then((r) => r.data),
+  getSessions: async (relationshipId: string) => {
+    const res = await apiClient.get(`/mentorships/${relationshipId}/sessions`);
+    const data = res.data?.data || res.data;
+    return (data?.sessions || data || []);
+  },
 
-  submitProgressReport: (relationshipId: string, data: Omit<ProgressReport, 'id' | 'mentorId' | 'reportDate'>) =>
-    apiClient.post<ProgressReport>(`/relationships/${relationshipId}/progress-reports`, data).then((r) => r.data),
+  createSession: async (relationshipId: string, payload: {
+    topic: string;
+    scheduled_at: string;
+    duration_minutes?: number;
+    notes?: string;
+  }) => {
+    const res = await apiClient.post(`/mentorships/${relationshipId}/sessions`, payload);
+    return res.data?.data || res.data;
+  },
 
-  getProgressReports: (relationshipId: string) =>
-    apiClient.get<ProgressReport[]>(`/relationships/${relationshipId}/progress-reports`).then((r) => r.data),
+  confirmAttendance: async (sessionId: string) => {
+    const res = await apiClient.post(`/sessions/${sessionId}/attendance`);
+    return res.data?.data || res.data;
+  },
+
+  createProgressUpdate: async (relationshipId: string, payload: {
+    goal_title: string;
+    milestone?: string;
+    notes?: string;
+    progress_percent?: number;
+    task_completed?: boolean;
+  }) => {
+    const res = await apiClient.post(`/mentorships/${relationshipId}/progress`, payload);
+    return res.data?.data || res.data;
+  },
+
+  getProgressUpdates: async (relationshipId: string) => {
+    const res = await apiClient.get(`/mentorships/${relationshipId}/progress`);
+    const data = res.data?.data || res.data;
+    return (data?.progress_updates || data || []);
+  },
 };

@@ -1,13 +1,30 @@
 import { apiClient } from './client';
-import type { Message } from '@/types';
+
+export interface ChatMessage {
+  id: string;
+  relationship_id: string;
+  sender_id: string;
+  sender_role?: string;
+  sender_name?: string;
+  body: string;
+  sent_at: string;
+  read_at?: string;
+}
 
 export const messagesApi = {
-  getMessages: (relationshipId: string) =>
-    apiClient.get<Message[]>(`/relationships/${relationshipId}/messages`).then((r) => r.data),
+  getMessages: async (relationshipId: string) => {
+    const res = await apiClient.get(`/mentorships/${relationshipId}/messages`);
+    const data = res.data?.data || res.data;
+    return (data?.messages || data || []) as ChatMessage[];
+  },
 
-  sendMessage: (relationshipId: string, content: string) =>
-    apiClient.post<Message>(`/relationships/${relationshipId}/messages`, { content }).then((r) => r.data),
+  sendMessage: async (relationshipId: string, body: string) => {
+    const res = await apiClient.post(`/mentorships/${relationshipId}/messages`, { body });
+    return res.data?.data || res.data;
+  },
 
-  markRead: (relationshipId: string) =>
-    apiClient.post(`/relationships/${relationshipId}/messages/read`).then((r) => r.data),
+  markRead: async (relationshipId: string) => {
+    const res = await apiClient.post(`/mentorships/${relationshipId}/messages/read`);
+    return res.data?.data || res.data;
+  },
 };

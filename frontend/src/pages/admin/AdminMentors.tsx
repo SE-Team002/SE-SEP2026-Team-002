@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, CheckCircle2, Shield, Briefcase, Search, GraduationCap } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { adminApi } from '@/api/admin';
 
 export type MentorCategory = 'bs_alumni';
 
@@ -23,103 +24,46 @@ interface MentorRecord {
   bio: string;
 }
 
-const initialMentors: MentorRecord[] = [
-  {
-    id: '1',
-    name: 'Rahul Verma',
-    email: 'rahul.verma@alumni.iitm.ac.in',
-    role: 'ML Engineer',
-    company: 'Google',
-    industry: 'Technology',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2021,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: true,
-    activeMentees: 1,
-    maxMentees: 2,
-    skills: ['Machine Learning', 'Python', 'TensorFlow', 'Data Engineering'],
-    bio: 'IITM BS alumnus (2021). Works on production ML at Google. Active mentor supporting ML transition roadmaps.',
-  },
-  {
-    id: '2',
-    name: 'Priya Nair',
-    email: 'priya.nair@alumni.iitm.ac.in',
-    role: 'Product Manager',
-    company: 'Swiggy',
-    industry: 'Consumer Tech',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2022,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: true,
-    activeMentees: 1,
-    maxMentees: 1,
-    skills: ['Product Strategy', 'User Research', 'Analytics', 'A/B Testing'],
-    bio: 'Product manager at Swiggy, guiding students on PM case studies and consumer tech product sense.',
-  },
-  {
-    id: '3',
-    name: 'Sneha Kulkarni',
-    email: 'sneha.k@microsoft.com',
-    role: 'SWE II',
-    company: 'Microsoft',
-    industry: 'Technology',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Electronic Systems',
-    graduationYear: 2021,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: true,
-    activeMentees: 1,
-    maxMentees: 2,
-    skills: ['DSA', 'System Design', 'C++', 'Distributed Systems'],
-    bio: 'IIT Madras BS Electronic Systems alum. Mentors students on algorithmic problem solving and low-level systems engineering.',
-  },
-  {
-    id: '4',
-    name: 'Dr. Anand Rajan',
-    email: 'anand.rajan@adobe.com',
-    role: 'Staff Research Scientist',
-    company: 'Adobe Research',
-    industry: 'Research',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2020,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: false,
-    activeMentees: 1,
-    maxMentees: 1,
-    skills: ['Computer Vision', 'Deep Learning', 'Research Publications', 'PyTorch'],
-    bio: 'BS graduate from IIT Madras. Guides students on academic research pathways and publications.',
-  },
-  {
-    id: '5',
-    name: 'Vikram Patel',
-    email: 'vikram.patel@tcs.com',
-    role: 'Lead Architect',
-    company: 'TCS Innovation Labs',
-    industry: 'Technology',
-    category: 'bs_alumni',
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: 2022,
-    source: 'bs_alumni_portal',
-    isVerified: true,
-    isAvailable: true,
-    activeMentees: 0,
-    maxMentees: 3,
-    skills: ['Enterprise Architecture', 'Cloud Solutions', 'FastAPI'],
-    bio: 'IIT Madras BS alum guiding final year degree students on enterprise cloud solutions and architecture.',
-  },
-];
-
 export default function AdminMentors() {
-  const [mentorsList, setMentorsList] = useState<MentorRecord[]>(initialMentors);
+  const [mentorsList, setMentorsList] = useState<MentorRecord[]>([]);
   const [search, setSearch] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadBackendMentors() {
+      try {
+        const res = await adminApi.getAllMentors();
+        if (Array.isArray(res) && isMounted) {
+          const mapped: MentorRecord[] = res.map((m: any) => ({
+            id: m.id || String(Date.now()),
+            name: m.display_name || 'Alumni Mentor',
+            email: m.email || '',
+            role: m.current_role || 'Mentor',
+            company: m.company || 'Tech Partner',
+            industry: m.industry || 'Technology',
+            category: 'bs_alumni',
+            degreeTrack: m.degree_track || 'BS Data Science',
+            graduationYear: m.graduation_year || 2021,
+            source: 'bs_alumni_portal',
+            isVerified: Boolean(m.is_verified),
+            isAvailable: Boolean(m.is_available),
+            activeMentees: m.active_mentee_count || 0,
+            maxMentees: m.max_mentees || 2,
+            skills: m.skills?.length ? m.skills : ['Mentorship'],
+            bio: m.bio || 'BS Alumnus from IIT Madras dedicated to voluntary mentoring.',
+          }));
+          setMentorsList(mapped);
+        }
+      } catch (err) {
+        console.warn('Could not load mentors from backend', err);
+      }
+    }
+    loadBackendMentors();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const [newMentor, setNewMentor] = useState({
     name: '',
@@ -142,9 +86,22 @@ export default function AdminMentors() {
     setNewMentor((prev) => ({ ...prev, [name]: value }));
   }
 
-  function handleAddMentor(e: React.FormEvent) {
+  async function handleAddMentor(e: React.FormEvent) {
     e.preventDefault();
     if (!newMentor.name || !newMentor.email) return;
+
+    try {
+      await adminApi.onboardMentor({
+        display_name: newMentor.name,
+        email: newMentor.email,
+        current_role: newMentor.role || 'Alumni Mentor',
+        company: newMentor.company || 'Industry Partner',
+        industry: newMentor.industry,
+        skills: newMentor.skills ? newMentor.skills.split(',').map((s) => s.trim()) : ['Mentorship'],
+      });
+    } catch (err) {
+      console.warn('Backend onboard mentor failed, saving locally', err);
+    }
 
     const record: MentorRecord = {
       id: String(Date.now()),
@@ -182,7 +139,14 @@ export default function AdminMentors() {
     });
   }
 
-  function handleVerify(id: string) {
+  async function handleVerify(id: string) {
+    if (id.includes('-') && id.length > 30) {
+      try {
+        await adminApi.verifyMentor(id);
+      } catch (err) {
+        console.warn('Failed to verify mentor on backend', err);
+      }
+    }
     setMentorsList((prev) =>
       prev.map((m) => (m.id === id ? { ...m, isVerified: true } : m))
     );

@@ -32,6 +32,16 @@ ACCOUNTS = [
         "role": "admin",
     },
     {
+        "email": "23f1001623@ds.study.iitm.ac.in",
+        "display_name": "Aman Sagar",
+        "role": "student",
+    },
+    {
+        "email": "22f2000005@es.study.iitm.ac.in",
+        "display_name": "Priya Nair",
+        "role": "student",
+    },
+    {
         "email": "student@mentorlink.local",
         "display_name": "Demo Student",
         "role": "student",
@@ -71,15 +81,16 @@ def get_or_create_user(entry):
     return user, True
 
 
-def ensure_student_profile(user):
-    if user.student_profile is not None:
-        return user.student_profile
+def ensure_student_profile(user, program="BS in Data Science & Applications"):
+    profile = StudentProfile.query.filter_by(user_id=user.id).first()
+    if profile is not None:
+        return profile
 
     profile = StudentProfile(
         user_id=user.id,
         cohort="Sept-2026",
         academic_level="Diploma",
-        program="BS in Data Science & Applications",
+        program=program,
         skills=["Python", "SQL", "Data Analysis"],
         career_interests=["Data Science", "Artificial Intelligence"],
         target_roles=["Data Analyst", "ML Engineer"],
@@ -89,12 +100,14 @@ def ensure_student_profile(user):
         has_active_mentor=False,
     )
     db.session.add(profile)
+    db.session.flush()
     return profile
 
 
 def ensure_mentor_profile(user, index=1):
-    if user.mentor_profile is not None:
-        return user.mentor_profile
+    profile = MentorProfile.query.filter_by(user_id=user.id).first()
+    if profile is not None:
+        return profile
 
     profile = MentorProfile(
         user_id=user.id,
@@ -118,6 +131,7 @@ def ensure_mentor_profile(user, index=1):
         is_verified=True,
     )
     db.session.add(profile)
+    db.session.flush()
     return profile
 
 
@@ -134,14 +148,24 @@ def main():
             users[entry["email"]] = user
             print(f"{'created' if created else 'reused '}: {entry['email']} ({entry['role']})")
 
-        student1 = users["student@mentorlink.local"]
-        student2 = users["student2@mentorlink.local"]
+        # Ensure profiles for all students
+        if "23f1001623@ds.study.iitm.ac.in" in users:
+            ensure_student_profile(users["23f1001623@ds.study.iitm.ac.in"], program="BS in Data Science & Applications")
+        if "22f2000005@es.study.iitm.ac.in" in users:
+            ensure_student_profile(users["22f2000005@es.study.iitm.ac.in"], program="BS in Electronic Systems")
+        if "student@mentorlink.local" in users:
+            ensure_student_profile(users["student@mentorlink.local"])
+        if "student2@mentorlink.local" in users:
+            ensure_student_profile(users["student2@mentorlink.local"])
+
+        student1 = users.get("23f1001623@ds.study.iitm.ac.in") or users["student@mentorlink.local"]
+        student2 = users.get("22f2000005@es.study.iitm.ac.in") or users["student2@mentorlink.local"]
         mentor1 = users["mentor@mentorlink.local"]
         mentor2 = users["mentor2@mentorlink.local"]
 
-        ensure_student_profile(student1)
+        student1_profile = ensure_student_profile(student1)
         student2_profile = ensure_student_profile(student2)
-        ensure_mentor_profile(mentor1, index=1)
+        mentor1_profile = ensure_mentor_profile(mentor1, index=1)
         mentor2_profile = ensure_mentor_profile(mentor2, index=2)
         db.session.flush()
 
@@ -179,67 +203,56 @@ def main():
             mentor2_profile.active_mentee_count = 1
             student2_profile.has_active_mentor = True
 
-            past = MentorshipSession(
+            now = datetime.now(timezone.utc)
+            s1 = MentorshipSession(
                 relationship_id=active.id,
                 created_by=mentor2.id,
-                topic="Introductory call",
-                notes="Discussed goals and expectations.",
-                scheduled_at=datetime.now(timezone.utc) - timedelta(days=3),
-                duration_minutes=30,
+                topic="Course selection and internship guidance",
+                scheduled_at=now - timedelta(days=7),
+                duration_minutes=45,
                 status="completed",
                 mentor_confirmed=True,
                 student_confirmed=True,
-                mentor_confirmed_at=datetime.now(timezone.utc) - timedelta(days=3),
-                student_confirmed_at=datetime.now(timezone.utc) - timedelta(days=3),
-                completed_at=datetime.now(timezone.utc) - timedelta(days=3),
+                notes="Discussed course selection and internship applications.",
             )
-            upcoming = MentorshipSession(
+            s2 = MentorshipSession(
                 relationship_id=active.id,
-                created_by=student2.id,
-                topic="Resume review",
-                notes="Bring the latest resume draft.",
-                scheduled_at=datetime.now(timezone.utc) + timedelta(days=2),
+                created_by=mentor2.id,
+                topic="Technical Interview Prep & System Design",
+                scheduled_at=now + timedelta(days=3),
                 duration_minutes=45,
                 status="scheduled",
             )
-            db.session.add_all([past, upcoming])
+            db.session.add_all([s1, s2])
 
-            db.session.add_all(
-                [
-                    Message(
-                        relationship_id=active.id,
-                        sender_id=student2.id,
-                        body="Hi! Looking forward to our next session.",
-                    ),
-                    Message(
-                        relationship_id=active.id,
-                        sender_id=mentor2.id,
-                        body="Same here. Please share your resume before we meet.",
-                    ),
-                    ProgressUpdate(
-                        relationship_id=active.id,
-                        created_by=mentor2.id,
-                        goal_title="Prepare a data portfolio",
-                        milestone="First project published",
-                        notes="Student completed the first analysis project.",
-                        progress_percent=40,
-                        task_completed=False,
-                    ),
-                ]
+            m1 = Message(
+                relationship_id=active.id,
+                sender_id=student2.id,
+                body="Hi! Looking forward to our next session.",
             )
-            print("created: active mentorship with sessions, messages and progress")
+            m2 = Message(
+                relationship_id=active.id,
+                sender_id=mentor2.id,
+                body="Same here! Please review the assignment beforehand.",
+            )
+            db.session.add_all([m1, m2])
+
+            p1 = ProgressUpdate(
+                relationship_id=active.id,
+                created_by=mentor2.id,
+                goal_title="Python Data Structures & Projects",
+                milestone="Module 1 Completion",
+                notes="Student has completed the basic data structures module.",
+                progress_percent=40,
+                task_completed=True,
+            )
+            db.session.add(p1)
+            print("created: active mentorship with sessions, messages, and progress")
         else:
-            print("reused : active mentorship")
+            print("reused : active mentorship relationship")
 
         db.session.commit()
-
-        print("\nDemo accounts (password: %s)" % DEMO_PASSWORD)
-        for entry in ACCOUNTS:
-            print(f"  {entry['role']:8s} {entry['email']}")
-
-        print("\nPending relationship id:", pending.id)
-        print("Active relationship id :", active.id)
-        print("\nStart the API with: python run.py")
+        print("Seed completed successfully.")
 
 
 if __name__ == "__main__":

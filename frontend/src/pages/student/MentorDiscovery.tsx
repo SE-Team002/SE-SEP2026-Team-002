@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { X, Search, Bell } from 'lucide-react';
+import { X, Search, Bell, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { sharedSkillCount, useStudentProfile } from '@/mock/studentProfile';
 import { topMentorMatches } from '@/utils/mentorMatch';
+import { studentsApi } from '@/api/students';
 import {
-  discoveryMentors,
+  discoveryMentors as mockDiscoveryMentors,
   submitMentorshipRequest,
   useFlowRequests,
   useNotifyMentorIds,
@@ -14,14 +15,17 @@ import {
 } from '@/mock/mentorshipFlow';
 import { cn } from '@/utils/cn';
 
-const ALL_SKILLS = Array.from(new Set(discoveryMentors.flatMap((mentor) => mentor.skills))).sort();
-
 export default function MentorDiscovery() {
   const { user } = useAuth();
   const profile = useStudentProfile();
-  const requests = useFlowRequests();
+  const mockRequests = useFlowRequests();
   const notifyIds = useNotifyMentorIds();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const [mentorsList, setMentorsList] = useState<DiscoveryMentor[]>([]);
+  const [loadingMentors, setLoadingMentors] = useState(false);
+  const [realRequests, setRealRequests] = useState<any[]>([]);
+
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [activeMentor, setActiveMentor] = useState<DiscoveryMentor | null>(null);
@@ -31,6 +35,57 @@ export default function MentorDiscovery() {
   const [goalTouched, setGoalTouched] = useState(false);
   const [expectedOutcome, setExpectedOutcome] = useState('');
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Fetch real verified mentors from the backend
+  useEffect(() => {
+    let mounted = true;
+    setLoadingMentors(true);
+
+    studentsApi.browseMentors()
+      .then((res) => {
+        if (!mounted || !res.mentors) return;
+        const mapped: DiscoveryMentor[] = res.mentors.map((m: any) => ({
+          id: m.id,
+          name: m.name || m.display_name || 'Mentor',
+          role: m.current_role || 'Mentor',
+          company: m.company || 'Tech Partner',
+          industry: m.industry || 'Technology',
+          skills: m.skills || ['Python'],
+          yearsExperience: m.years_experience || 3,
+          graduationYear: m.graduation_year || 2021,
+          isAvailable: m.is_available ?? m.is_open ?? ((m.available_slots || 0) > 0),
+          maxMentees: m.max_mentees || 3,
+          activeMenteeCount: m.active_mentee_count || 0,
+          bio: m.bio || `${m.current_role || 'Alumni'} at ${m.company || 'Tech Partner'}. Available for BS mentorship.`,
+        }));
+        setMentorsList(mapped);
+      })
+      .catch((err) => {
+        console.warn('Could not load mentors from backend', err);
+      })
+      .finally(() => {
+        if (mounted) setLoadingMentors(false);
+      });
+
+    return () => { mounted = false; };
+  }, []);
+
+  // Fetch real mentorship requests
+  useEffect(() => {
+    studentsApi.getRequests()
+      .then((reqs) => {
+        if (Array.isArray(reqs) && reqs.length > 0) {
+          setRealRequests(reqs);
+        }
+      })
+      .catch(() => {});
+  }, [submittedId]);
+
+  const allSkills = useMemo(() => {
+    return Array.from(new Set(mentorsList.flatMap((m) => m.skills))).sort();
+  }, [mentorsList]);
 
   useEffect(() => {
     if (!goalTouched) setGoalDraft(profile.careerGoal);
@@ -44,7 +99,7 @@ export default function MentorDiscovery() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return discoveryMentors.filter((mentor) => {
+    return mentorsList.filter((mentor) => {
       const skillMatch = selectedSkills.length === 0 || selectedSkills.every((skill) => mentor.skills.includes(skill));
       const textMatch = !needle || [mentor.name, mentor.role, mentor.company, mentor.industry, ...mentor.skills]
         .join(' ')
@@ -52,18 +107,30 @@ export default function MentorDiscovery() {
         .includes(needle);
       return skillMatch && textMatch;
     });
-  }, [query, selectedSkills]);
+  }, [mentorsList, query, selectedSkills]);
 
   const ranked = useMemo(() => {
     return [...filtered].sort((a, b) => sharedSkillCount(b.skills, profile.skills) - sharedSkillCount(a.skills, profile.skills));
   }, [filtered, profile.skills]);
   const bestMatchId = ranked.length > 0 && sharedSkillCount(ranked[0].skills, profile.skills) > 0 ? ranked[0].id : null;
 
-  const myRequests = requests.filter((request) => request.studentName === (user?.name || 'Aman Sagar'));
+  const myRequests = useMemo(() => {
+    if (realRequests.length > 0) {
+      return realRequests.map((r: any) => ({
+        id: r.id,
+        mentorId: r.mentor_id,
+        mentorName: r.mentor_name || r.mentor?.name || 'Mentor',
+        careerGoal: r.career_goal || '',
+        status: r.flow_status || r.status || 'submitted',
+      }));
+    }
+    return [];
+  }, [realRequests]);
 
   function openRequest(mentor: DiscoveryMentor, goalOverride?: string) {
     setActiveMentor(mentor);
     setSubmittedId(null);
+    setSubmitError(null);
     setProblemStatement('');
     setCareerGoal((goalOverride ?? goalDraft).trim() || profile.careerGoal);
     setExpectedOutcome('');
@@ -72,36 +139,38 @@ export default function MentorDiscovery() {
   useEffect(() => {
     const requestId = searchParams.get('request');
     if (!requestId) return;
-    const mentor = discoveryMentors.find((item) => item.id === requestId);
+    const mentor = mentorsList.find((item) => item.id === requestId);
     if (mentor) openRequest(mentor);
     const next = new URLSearchParams(searchParams);
     next.delete('request');
     setSearchParams(next, { replace: true });
-    // Open once when Guide links here with ?request=
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, mentorsList]);
 
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!activeMentor) return;
-    const created = submitMentorshipRequest({
-      studentName: user?.name || 'Aman Sagar',
-      studentRoll: '23F3001369',
-      degree: `${profile.degree}, ${profile.level}`,
-      mentorId: activeMentor.id,
-      mentorName: activeMentor.name,
-      mentorRole: activeMentor.role,
-      mentorCompany: activeMentor.company,
-      problemStatement: problemStatement.trim(),
-      careerGoal: careerGoal.trim(),
-      expectedOutcome: expectedOutcome.trim(),
-      skills: activeMentor.skills,
-    });
-    setSubmittedId(created.id);
+    setSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const created = await studentsApi.sendRequest({
+        mentorId: activeMentor.id,
+        problemStatement: problemStatement.trim(),
+        careerGoal: careerGoal.trim(),
+        expectedOutcome: expectedOutcome.trim(),
+      });
+      setSubmittedId(created.id || 'submitted');
+    } catch (err: any) {
+      const msg = err.response?.data?.message || err.message || 'Failed to submit request to mentor.';
+      setSubmitError(msg);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function existingRequest(mentorId: string) {
-    return requests.find((request) => request.mentorId === mentorId && request.studentName === (user?.name || 'Aman Sagar') && request.status !== 'rejected');
+    return myRequests.find((request) => request.mentorId === mentorId && request.status !== 'rejected');
   }
 
   return (
@@ -193,7 +262,7 @@ export default function MentorDiscovery() {
           >
             All skills
           </button>
-          {ALL_SKILLS.map((skill) => {
+          {allSkills.map((skill) => {
             const active = selectedSkills.includes(skill);
             return (
               <button
@@ -320,7 +389,7 @@ export default function MentorDiscovery() {
             {submittedId ? (
               <div className="space-y-3">
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Request saved locally. It now appears in the mentor inbox.
+                  Mentorship request submitted successfully! It is now waiting for mentor review.
                 </p>
                 <button type="button" onClick={() => setActiveMentor(null)} className="btn-primary w-full py-2 text-xs">
                   Close
@@ -328,6 +397,11 @@ export default function MentorDiscovery() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+                {submitError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs">
+                    {submitError}
+                  </div>
+                )}
                 <div>
                   <label className="label">Problem statement *</label>
                   <textarea
@@ -355,7 +429,10 @@ export default function MentorDiscovery() {
                   />
                 </div>
                 <div className="flex gap-2 pt-1">
-                  <button type="submit" className="btn-primary flex-1 py-2 text-xs font-bold">Submit request</button>
+                  <button type="submit" disabled={submitting} className="btn-primary flex-1 py-2 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50">
+                    {submitting && <Loader2 size={13} className="animate-spin" />}
+                    {submitting ? 'Submitting...' : 'Submit request'}
+                  </button>
                   <button type="button" onClick={() => setActiveMentor(null)} className="btn-secondary py-2 text-xs">Cancel</button>
                 </div>
               </form>

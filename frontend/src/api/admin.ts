@@ -1,40 +1,100 @@
 import { apiClient } from './client';
-import type { MentorshipRequest, MentorProfile, PlatformStats, PaginatedResponse, User } from '@/types';
 
 export const adminApi = {
-  getStats: () =>
-    apiClient.get<PlatformStats>('/admin/stats').then((r) => r.data),
+  getStats: async () => {
+    const res = await apiClient.get('/admin/dashboard/statistics');
+    return res.data?.data || res.data;
+  },
 
-  getPendingRequests: (params?: { page?: number; pageSize?: number }) =>
-    apiClient.get<PaginatedResponse<MentorshipRequest>>('/admin/requests/pending', { params }).then((r) => r.data),
+  getMentorshipRequests: async (status: string = 'all') => {
+    const res = await apiClient.get('/admin/mentorship-requests', { params: { status } });
+    const data = res.data?.data || res.data;
+    return (data?.requests || data || []);
+  },
 
-  getAllRequests: (params?: { status?: string; page?: number }) =>
-    apiClient.get<PaginatedResponse<MentorshipRequest>>('/admin/requests', { params }).then((r) => r.data),
+  decideMentorshipRequest: async (requestId: string, decision: 'approved' | 'rejected', notes?: string) => {
+    const res = await apiClient.post(`/admin/mentorship-requests/${requestId}/decision`, {
+      decision,
+      decision_notes: notes,
+    });
+    return res.data?.data || res.data;
+  },
 
-  approveRequest: (requestId: string, notes?: string) =>
-    apiClient.post<MentorshipRequest>(`/admin/requests/${requestId}/approve`, { notes }).then((r) => r.data),
+  getConnections: async () => {
+    const res = await apiClient.get('/admin/connections');
+    const data = res.data?.data || res.data;
+    return (data?.connections || data || []);
+  },
 
-  rejectRequest: (requestId: string, reason: string) =>
-    apiClient.post<MentorshipRequest>(`/admin/requests/${requestId}/reject`, { reason }).then((r) => r.data),
+  getAllMentors: async (params?: { category?: string; verified?: boolean; page?: number }) => {
+    const res = await apiClient.get('/admin/mentors', { params });
+    const data = res.data?.data || res.data;
+    return (data?.mentors || data || []);
+  },
 
-  getAllMentors: (params?: { category?: string; source?: string; verified?: boolean; page?: number }) =>
-    apiClient.get<PaginatedResponse<MentorProfile>>('/admin/mentors', { params }).then((r) => r.data),
+  onboardMentor: async (payload: {
+    display_name: string;
+    email: string;
+    password?: string;
+    category?: string;
+    current_role: string;
+    company: string;
+    industry: string;
+    skills?: string[];
+  }) => {
+    const res = await apiClient.post('/admin/mentors', payload);
+    return res.data?.data || res.data;
+  },
 
-  addExternalMentor: (data: Partial<MentorProfile> & { name: string; email: string; password?: string }) =>
-    apiClient.post<MentorProfile>('/admin/mentors/external', data).then((r) => r.data),
+  addExternalMentor: async (payload: {
+    display_name: string;
+    email: string;
+    password?: string;
+    current_role: string;
+    company: string;
+    industry: string;
+    skills?: string[];
+  }) => {
+    const res = await apiClient.post('/admin/mentors/external', payload);
+    return res.data?.data || res.data;
+  },
 
-  onboardMentor: (data: Partial<MentorProfile> & { name: string; email: string; password?: string }) =>
-    apiClient.post<MentorProfile>('/admin/mentors', data).then((r) => r.data),
+  verifyMentor: async (mentorId: string) => {
+    const res = await apiClient.post(`/admin/mentors/${mentorId}/verify`);
+    return res.data?.data || res.data;
+  },
 
-  verifyMentor: (mentorId: string) =>
-    apiClient.post(`/admin/mentors/${mentorId}/verify`).then((r) => r.data),
+  getAllParticipants: async () => {
+    const res = await apiClient.get('/admin/participants');
+    const data = res.data?.data || res.data;
+    return (data?.participants || data || []);
+  },
 
-  getAllUsers: (params?: { role?: string; page?: number }) =>
-    apiClient.get<PaginatedResponse<User>>('/admin/users', { params }).then((r) => r.data),
+  getReportsSummary: async () => {
+    const res = await apiClient.get('/admin/reports/summary');
+    return res.data?.data || res.data;
+  },
 
-  terminateRelationship: (relationshipId: string, reason: string) =>
-    apiClient.post(`/admin/relationships/${relationshipId}/terminate`, { reason }).then((r) => r.data),
+  exportReportCsv: async () => {
+    const res = await apiClient.get('/admin/reports/export.csv', {
+      responseType: 'blob',
+    });
+    return res.data;
+  },
 
-  getReports: () =>
-    apiClient.get('/admin/reports').then((r) => r.data),
+  getReallotmentRequests: async () => {
+    const res = await apiClient.get('/admin/reallotment-requests');
+    const data = res.data?.data || res.data;
+    return (data?.requests || data || []);
+  },
+
+  approveReallotment: async (requestId: string, note?: string) => {
+    const res = await apiClient.post(`/admin/reallotment-requests/${requestId}/approve`, { note });
+    return res.data?.data || res.data;
+  },
+
+  declineReallotment: async (requestId: string, reason: string) => {
+    const res = await apiClient.post(`/admin/reallotment-requests/${requestId}/decline`, { reason });
+    return res.data?.data || res.data;
+  },
 };

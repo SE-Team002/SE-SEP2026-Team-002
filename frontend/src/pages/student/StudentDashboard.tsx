@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { studentsApi } from '@/api/students';
+import { apiClient } from '@/api/client';
 import {
   Calendar, CheckCircle2, Clock, ArrowUpRight,
   Video, Sparkles, Target, Zap, Play, Pause, Square,
@@ -8,33 +10,27 @@ import {
   MessageSquare
 } from 'lucide-react';
 
-const actionItems = [
-  { id: '1', title: 'System Design Architecture', due: 'Nov 15, 2026', icon: Cpu, done: true },
-  { id: '2', title: 'FastAPI Model Serving API', due: 'Nov 20, 2026', icon: Code2, done: true },
-  { id: '3', title: 'Redis Cache Layer Integration', due: 'Nov 26, 2026', icon: FileText, done: false },
-  { id: '4', title: 'Mock Technical Interview', due: 'Nov 30, 2026', icon: Target, done: false },
-  { id: '5', title: 'Final Portfolio & Resume Review', due: 'Dec 05, 2026', icon: ShieldCheck, done: false },
-];
+interface MentorGuidance {
+  mentorName: string;
+  mentorRole: string;
+  mentorInitial: string;
+  affiliation: string;
+  latestNote: string;
+  focusAreas: string[];
+  nextSession: string;
+}
 
-const mentorGuidance = {
-  mentorName: 'Rahul Verma',
-  mentorRole: 'Staff ML Engineer • Google',
-  mentorInitial: 'RV',
-  affiliation: 'IITM BS Alumni • Skill-Matched',
-  latestNote: 'Great progress on FastAPI serving layer! Focus next on caching latency and prepare 2 system design questions for Thursday.',
-  focusAreas: ['System Design', 'Redis Caching', 'Mock Interview'],
-  nextSession: 'Thu, Nov 12 • 03:00 PM',
-};
+interface UpcomingSession {
+  topic: string;
+  scheduledAt: string;
+}
 
-const allottedTasks = {
-  total: 8,
-  completed: 6,
-  inProgress: 1,
-  pending: 1,
-  assignedBy: 'Rahul Verma',
-};
-
-const taskCompletionRate = Math.round((allottedTasks.completed / allottedTasks.total) * 100);
+interface TaskItem {
+  id: string;
+  title: string;
+  due: string;
+  done: boolean;
+}
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -46,7 +42,116 @@ function formatTime(totalSeconds: number) {
 export default function StudentDashboard() {
   const { user } = useAuth();
   const [timerRunning, setTimerRunning] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(5048); // 01:24:08
+  const [timerSeconds, setTimerSeconds] = useState(0);
+
+  const [metrics, setMetrics] = useState({
+    totalSessions: 0,
+    conductedSessions: 0,
+    attendanceRate: 100,
+    nextSessionStr: 'No upcoming sessions',
+  });
+  const [mentorGuidance, setMentorGuidance] = useState<MentorGuidance | null>(null);
+  const [upcomingSession, setUpcomingSession] = useState<UpcomingSession | null>(null);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadDashboardData() {
+      try {
+        // Fetch session metrics
+        const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
+        const metricData = metricsRes.data?.data;
+        if (metricData?.metrics && isMounted) {
+          const m = metricData.metrics;
+          const nextSess = metricData.next_session;
+          setMetrics({
+            totalSessions: m.total_sessions ?? 0,
+            conductedSessions: m.conducted_sessions ?? 0,
+            attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate * 100) : 100,
+            nextSessionStr: nextSess?.scheduled_at
+              ? new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : 'No upcoming sessions',
+          });
+
+          if (nextSess?.scheduled_at) {
+            setUpcomingSession({
+              topic: nextSess.topic || 'Mentorship Sync',
+              scheduledAt: new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Dashboard metrics fetch error', err);
+      }
+
+      try {
+        // Fetch active mentorship
+        const mentorshipData = await studentsApi.getActiveMentorship();
+        if (mentorshipData?.mentor && isMounted) {
+          const mentor = mentorshipData.mentor;
+          const name = mentor.display_name || 'Mentor';
+          const initials = name
+            .split(' ')
+            .map((p: string) => p[0])
+            .join('')
+            .toUpperCase()
+            .slice(0, 2);
+          setMentorGuidance({
+            mentorName: name,
+            mentorRole: `${mentor.current_role || 'Mentor'}${mentor.company ? ' • ' + mentor.company : ''}`,
+            mentorInitial: initials || 'ME',
+            affiliation: `${mentor.category || 'MentorLink Mentor'} • Skill-Matched`,
+            latestNote: mentorshipData.mentorship?.career_goal || 'Focus on milestone tasks and prepare your discussion points.',
+            focusAreas: mentor.skills?.length ? mentor.skills.slice(0, 3) : ['Career Growth', 'Skill Building'],
+            nextSession: upcomingSession?.scheduledAt || 'To be scheduled',
+          });
+
+          // Fetch progress updates for tasks
+          if (mentorshipData.mentorship?.id) {
+            try {
+              const res = await apiClient.get(`/mentorships/${mentorshipData.mentorship.id}/progress`);
+              const pList = res.data?.data?.progress_updates || [];
+              if (Array.isArray(pList) && pList.length > 0 && isMounted) {
+                setTasks(
+                  pList.map((p: any) => ({
+                    id: p.id,
+                    title: p.goal_title || p.milestone || 'Mentorship Milestone',
+                    due: p.created_at ? p.created_at.split('T')[0] : 'Current Cycle',
+                    done: Boolean(p.task_completed),
+                  }))
+                );
+              }
+            } catch (pErr) {
+              console.warn('Progress updates fetch error', pErr);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Dashboard mentorship fetch error', err);
+      }
+    }
+
+    loadDashboardData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((t) => t.done).length;
+  const taskCompletionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -57,7 +162,7 @@ export default function StudentDashboard() {
   }, [timerRunning]);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
+    <div className="p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
           Dashboard
@@ -76,12 +181,12 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="mt-4">
-            <p className="text-3xl font-bold font-mono">12</p>
+            <p className="text-3xl font-bold font-mono">{String(metrics.totalSessions).padStart(2, '0')}</p>
             <div className="flex items-center gap-1.5 mt-2">
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white">
                 +4
               </span>
-              <span className="text-xs text-white/80">Increased from last month</span>
+              <span className="text-xs text-white/80">Active Program Cadence</span>
             </div>
           </div>
         </div>
@@ -94,12 +199,12 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">08</p>
+            <p className="text-3xl font-bold font-mono text-black dark:text-white">{String(metrics.conductedSessions).padStart(2, '0')}</p>
             <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
                 +2
               </span>
-              <span className="text-xs text-black/50 dark:text-white/50">Increased from last month</span>
+              <span className="text-xs text-black/50 dark:text-white/50">Verified by mutual sign-off</span>
             </div>
           </div>
         </div>
@@ -112,12 +217,12 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">100%</p>
+            <p className="text-3xl font-bold font-mono text-black dark:text-white">{metrics.attendanceRate}%</p>
             <div className="flex items-center gap-1.5 mt-2">
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
                 Verified
               </span>
-              <span className="text-xs text-black/50 dark:text-white/50">8 of 8 syncs verified</span>
+              <span className="text-xs text-black/50 dark:text-white/50">{metrics.conductedSessions} syncs verified</span>
             </div>
           </div>
         </div>
@@ -132,19 +237,19 @@ export default function StudentDashboard() {
           <div className="mt-4">
             <p className="text-3xl font-bold font-mono text-black dark:text-white">01</p>
             <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-xs text-yellow-400 font-semibold">Nov 05 • In 3 days</span>
+              <span className="text-xs text-yellow-500 dark:text-yellow-400 font-semibold">{metrics.nextSessionStr}</span>
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="flex items-center gap-2.5">
-          <Link to="/student/mentorship" className="btn-primary py-2 px-3.5">
-            <Plus size={14} /> Log Progress
-          </Link>
-          <Link to="/student/messages" className="btn-secondary py-2 px-3.5">
-            Sync Calendar
-          </Link>
-        </div>
+      <div className="flex items-center gap-2.5">
+        <Link to="/dashboard/student/mentorship" className="btn-primary py-2 px-3.5 flex items-center gap-1.5 text-xs font-bold">
+          <Plus size={14} /> Log Progress
+        </Link>
+        <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3.5 text-xs">
+          Message Mentor
+        </Link>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5">
@@ -152,32 +257,46 @@ export default function StudentDashboard() {
           <div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-black dark:text-white text-sm">Reminders</h3>
-              <span className="badge-yellow">Upcoming</span>
+              <span className={upcomingSession ? 'badge-yellow' : 'badge-black'}>
+                {upcomingSession ? 'Upcoming' : 'No Schedule'}
+              </span>
             </div>
 
             <div className="mt-2 space-y-1">
               <h4 className="text-lg font-bold text-black dark:text-white leading-tight">
-                Meeting with Rahul Verma
+                {upcomingSession ? `Meeting with ${mentorGuidance?.mentorName || 'Mentor'}` : 'No Upcoming Meetings'}
               </h4>
               <p className="text-xs text-black/50 dark:text-white/50 mt-1">
-                Time : 03.00 pm - 04.00 pm
+                {upcomingSession ? `Scheduled: ${upcomingSession.scheduledAt}` : 'Coordinate with your mentor in Messages to schedule your next 1:1.'}
               </p>
-              <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed">
-                System design scaling & live mock technical interview review.
-              </p>
+              {upcomingSession && (
+                <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed">
+                  Topic: {upcomingSession.topic}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10">
-            <a
-              href="https://meet.google.com"
-              target="_blank"
-              rel="noreferrer"
-              className="btn-primary w-full py-2.5 flex items-center justify-center gap-2"
-            >
-              <Video size={15} />
-              <span>Start Meeting</span>
-            </a>
+            {upcomingSession ? (
+              <a
+                href="https://meet.google.com"
+                target="_blank"
+                rel="noreferrer"
+                className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Video size={15} />
+                <span>Start Meeting</span>
+              </a>
+            ) : (
+              <Link
+                to="/dashboard/student/messages"
+                className="btn-secondary w-full py-2.5 flex items-center justify-center gap-2"
+              >
+                <MessageSquare size={15} />
+                <span>Open Chat</span>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -185,108 +304,129 @@ export default function StudentDashboard() {
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h3>
-              <Link to="/dashboard/student/mentorship" className="btn-secondary py-1 px-2.5 text-[11px]">
+              <Link to="/dashboard/student/mentorship" className="btn-secondary py-1 px-2.5 text-[11px] flex items-center gap-1">
                 <Plus size={12} /> New
               </Link>
             </div>
 
-            <div className="space-y-2 mt-2">
-              {actionItems.map((item) => {
-                const IconComponent = item.icon;
-                return (
+            {tasks.length > 0 ? (
+              <div className="space-y-2 mt-2">
+                {tasks.map((item) => (
                   <div
                     key={item.id}
                     className="p-2.5 rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-between bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 flex items-center justify-center text-black dark:text-white shrink-0">
-                        <IconComponent size={14} className={item.done ? 'text-emerald-400' : 'text-yellow-400'} />
+                        <Target size={14} className={item.done ? 'text-emerald-500 dark:text-emerald-400' : 'text-yellow-500 dark:text-yellow-400'} />
                       </div>
                       <div className="min-w-0">
                         <p className={`text-xs font-semibold truncate ${item.done ? 'line-through text-black/40 dark:text-white/40' : 'text-black dark:text-white'}`}>
                           {item.title}
                         </p>
                         <p className="text-[10px] text-black/40 dark:text-white/40 font-mono">
-                          Due date: {item.due}
+                          Target date: {item.due}
                         </p>
                       </div>
                     </div>
                     {item.done ? (
-                      <Check size={14} className="text-emerald-400 shrink-0 ml-2" />
+                      <Check size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0 ml-2" />
                     ) : (
                       <span className="w-2 h-2 rounded-full bg-yellow-400 shrink-0 ml-2" />
                     )}
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-xs text-black/50 dark:text-white/50 space-y-1">
+                <p className="font-medium">No tasks logged for this cycle.</p>
+                <p className="text-[11px]">Tasks assigned by your mentor will show up here.</p>
+              </div>
+            )}
           </div>
 
           <Link
             to="/dashboard/student/mentorship"
-            className="text-xs font-bold text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block"
+            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block"
           >
-            All Tasks →
+            All Tasks &rarr;
           </Link>
         </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5">
         <div className="card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Sparkles size={16} className="text-emerald-400" />
-                <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
+          {mentorGuidance ? (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={16} className="text-emerald-500 dark:text-emerald-400" />
+                  <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
+                </div>
+                <span className="badge-emerald text-[10px] font-mono">Assigned</span>
               </div>
-              <span className="badge-emerald text-[10px] font-mono">Assigned</span>
-            </div>
 
-            <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
-                  {mentorGuidance.mentorInitial}
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
+                    {mentorGuidance.mentorInitial}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-black dark:text-white truncate">{mentorGuidance.mentorName}</p>
+                    <p className="text-[10px] text-black/60 dark:text-white/50 truncate">{mentorGuidance.mentorRole}</p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-black dark:text-white truncate">{mentorGuidance.mentorName}</p>
-                  <p className="text-[10px] text-black/60 dark:text-white/50 truncate">{mentorGuidance.mentorRole}</p>
-                </div>
+                <Link
+                  to="/dashboard/student/messages"
+                  className="p-1.5 rounded-lg text-xs hover:bg-black/5 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 shrink-0 transition"
+                  title="Send Message"
+                >
+                  <MessageSquare size={14} />
+                </Link>
               </div>
-              <Link
-                to="/dashboard/student/messages"
-                className="p-1.5 rounded-lg text-xs hover:bg-black/5 dark:hover:bg-white/10 text-emerald-400 shrink-0 transition"
-                title="Send Message"
-              >
-                <MessageSquare size={14} />
+
+              <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-black/70 dark:text-white/70 uppercase tracking-wider">Goal Focus</span>
+                </div>
+                <p className="text-xs text-black/80 dark:text-white/80 leading-relaxed italic">
+                  &ldquo;{mentorGuidance.latestNote}&rdquo;
+                </p>
+              </div>
+
+              <div className="mt-3 flex items-center gap-1.5 flex-wrap">
+                {mentorGuidance.focusAreas.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={16} className="text-emerald-500 dark:text-emerald-400" />
+                  <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
+                </div>
+                <span className="badge-yellow text-[10px] font-mono">Unassigned</span>
+              </div>
+              <p className="text-xs text-black/60 dark:text-white/60 mb-3 leading-relaxed">
+                You do not have an active mentor allotted yet. Discover and connect with mentors matched to your degree track.
+              </p>
+              <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-3 text-xs flex items-center justify-center gap-1.5 font-bold">
+                Browse Mentors &rarr;
               </Link>
             </div>
-
-            <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="font-bold text-black/70 dark:text-white/70 uppercase tracking-wider">Latest Directive</span>
-                <span className="text-emerald-400 font-mono">Oct 28</span>
-              </div>
-              <p className="text-xs text-black/80 dark:text-white/80 leading-relaxed italic">
-                "{mentorGuidance.latestNote}"
-              </p>
-            </div>
-
-            <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-              {mentorGuidance.focusAreas.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          </div>
+          )}
 
           <div className="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-xs text-black/50 dark:text-white/50 mt-3">
-            <span>Next Check-in: {mentorGuidance.nextSession}</span>
-            <Link to="/dashboard/student/messages" className="text-emerald-400 font-bold hover:underline">
-              Chat →
+            <span>Next Check-in: {mentorGuidance?.nextSession || 'Not scheduled'}</span>
+            <Link to="/dashboard/student/messages" className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline">
+              Chat &rarr;
             </Link>
           </div>
         </div>
@@ -294,7 +434,7 @@ export default function StudentDashboard() {
         <div className="card p-5 flex flex-col items-center justify-between text-center">
           <div className="w-full flex items-center justify-between mb-1">
             <h3 className="font-bold text-black dark:text-white text-sm">Task Progress</h3>
-            <span className="badge-emerald text-[10px]">Mentor Allotted</span>
+            <span className="badge-emerald text-[10px]">{totalTasks > 0 ? 'Active Cycle' : 'No Tasks'}</span>
           </div>
 
           <div className="relative w-48 h-28 flex flex-col items-center justify-end my-2">
@@ -322,7 +462,7 @@ export default function StudentDashboard() {
                 {taskCompletionRate}%
               </span>
               <span className="text-[10px] text-black/50 dark:text-white/50 font-bold tracking-wider mt-1 uppercase">
-                {allottedTasks.completed} of {allottedTasks.total} Tasks Done
+                {completedTasks} of {totalTasks} Tasks Done
               </span>
             </div>
           </div>
@@ -330,15 +470,11 @@ export default function StudentDashboard() {
           <div className="w-full pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-center gap-4 text-[11px] text-black/60 dark:text-white/60">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Completed ({allottedTasks.completed})
+              Completed ({completedTasks})
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-yellow-400" />
-              In Progress ({allottedTasks.inProgress})
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-black/30 dark:bg-white/30" />
-              Pending ({allottedTasks.pending})
+              Pending ({totalTasks - completedTasks})
             </span>
           </div>
         </div>

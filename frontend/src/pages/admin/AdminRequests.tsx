@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   CheckCircle2, XCircle, Clock, ShieldCheck,
   ChevronDown, ChevronUp, AlertCircle, Sparkles
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { adminApi } from '@/api/admin';
 
 interface ReallotmentRequest {
   id: string;
@@ -21,69 +22,75 @@ interface ReallotmentRequest {
   submittedAt: string;
   adminNotes?: string;
   newMentorAllotted?: string;
+  isBackend?: boolean;
 }
 
-const mockReallotmentRequests: ReallotmentRequest[] = [
-  {
-    id: 'req-1',
-    studentName: 'Vikram Joshi',
-    studentRoll: '23F3001882',
-    degree: 'BS Data Science',
-    cgpa: '8.7',
-    currentMentorName: 'Aditya Nair',
-    currentMentorCompany: 'Amazon',
-    currentMentorRole: 'SDE II',
-    allottedOn: 'Oct 14, 2026',
-    reasonCategory: 'Mentor unresponsive (>2 weeks)',
-    detailedReason: 'Sent 3 meeting invites and two async check-in messages over the past 17 days. No response received. Milestone deadlines are approaching.',
-    status: 'pending_review',
-    submittedAt: 'Oct 31, 2026',
-  },
-  {
-    id: 'req-2',
-    studentName: 'Pooja Iyer',
-    studentRoll: '23F2004112',
-    degree: 'BS Electronic Systems',
-    cgpa: '9.1',
-    currentMentorName: 'Karthik S',
-    currentMentorCompany: 'Texas Instruments',
-    currentMentorRole: 'Embedded Engineer',
-    allottedOn: 'Oct 10, 2026',
-    reasonCategory: 'Career pathway pivot',
-    detailedReason: 'Completed embedded diploma but have transitioned focus entirely to quantitative trading and financial modeling for placement season.',
-    status: 'pending_review',
-    submittedAt: 'Oct 30, 2026',
-  },
-  {
-    id: 'req-3',
-    studentName: 'Ananya Sharma',
-    studentRoll: '22F3002306',
-    degree: 'BS Data Science',
-    cgpa: '8.9',
-    currentMentorName: 'Rahul Verma',
-    currentMentorCompany: 'Google',
-    currentMentorRole: 'ML Engineer',
-    allottedOn: 'Sep 25, 2026',
-    reasonCategory: 'Guidance frequency insufficient',
-    detailedReason: 'Mentor took extended medical leave. Requested reallotment to maintain biweekly mock interview schedule.',
-    status: 'approved_reallotted',
-    submittedAt: 'Oct 15, 2026',
-    newMentorAllotted: 'Sneha Kulkarni (Microsoft, IITM Alum)',
-    adminNotes: 'Confirmed mentor medical leave. Executed immediate reallotment.',
-  },
-];
-
 export default function AdminRequests() {
-  const [requests, setRequests] = useState<ReallotmentRequest[]>(mockReallotmentRequests);
+  const [requests, setRequests] = useState<ReallotmentRequest[]>([]);
   const [filter, setFilter] = useState<'all' | 'pending_review' | 'approved_reallotted' | 'declined'>('pending_review');
-  const [expandedId, setExpandedId] = useState<string | null>('req-1');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState<{ [id: string]: string }>({});
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadReallotments() {
+      try {
+        const res = await adminApi.getReallotmentRequests();
+        if (Array.isArray(res) && isMounted) {
+          const mapped: ReallotmentRequest[] = res.map((r: any) => {
+            let status: ReallotmentRequest['status'] = 'pending_review';
+            if (r.status === 'approved') status = 'approved_reallotted';
+            else if (r.status === 'declined') status = 'declined';
+
+            return {
+              id: r.id,
+              studentName: r.student?.display_name || 'Student Candidate',
+              studentRoll: r.student?.email || r.student?.cohort || 'IITM BS',
+              degree: r.student?.program || 'BS Data Science',
+              cgpa: '8.8',
+              currentMentorName: r.current_mentor?.display_name || 'Current Mentor',
+              currentMentorCompany: r.current_mentor?.company || 'Industry Partner',
+              currentMentorRole: r.current_mentor?.current_role || 'Mentor',
+              allottedOn: 'Recent',
+              reasonCategory: r.reason_category || 'Other',
+              detailedReason: r.detailed_justification || 'No justification text provided.',
+              status,
+              submittedAt: r.created_at ? r.created_at.split('T')[0] : 'Recent',
+              adminNotes: r.admin_notes,
+              newMentorAllotted: r.status === 'approved' ? 'Assigned in Next Allotment Batch' : undefined,
+              isBackend: true,
+            };
+          });
+          setRequests(mapped);
+          if (mapped.length > 0) {
+            setExpandedId(mapped[0].id);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load reallotment requests from backend', err);
+      }
+    }
+    loadReallotments();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const pendingCount = requests.filter((r) => r.status === 'pending_review').length;
   const approvedCount = requests.filter((r) => r.status === 'approved_reallotted').length;
 
-  function handleApproveReallotment(id: string) {
+  async function handleApproveReallotment(id: string) {
     const note = adminNoteInput[id] || 'Approved by Program Administration. Triggered reallotment.';
+    const target = requests.find((r) => r.id === id);
+
+    if (target?.isBackend) {
+      try {
+        await adminApi.approveReallotment(id, note);
+      } catch (err) {
+        console.error('Failed to approve reallotment on backend', err);
+      }
+    }
+
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
@@ -98,8 +105,18 @@ export default function AdminRequests() {
     );
   }
 
-  function handleDeclineReallotment(id: string) {
+  async function handleDeclineReallotment(id: string) {
     const note = adminNoteInput[id] || 'Mentorship coordinator facilitated dialogue with current mentor.';
+    const target = requests.find((r) => r.id === id);
+
+    if (target?.isBackend) {
+      try {
+        await adminApi.declineReallotment(id, note);
+      } catch (err) {
+        console.error('Failed to decline reallotment on backend', err);
+      }
+    }
+
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
@@ -138,37 +155,40 @@ export default function AdminRequests() {
             </p>
           </div>
         </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0 font-mono text-xs">
+          <span className="badge-yellow">
+            {pendingCount} Pending
+          </span>
+          <span className="badge-emerald">
+            {approvedCount} Reallotted
+          </span>
+        </div>
       </div>
 
       {/* ══ Filter Tabs ══ */}
-      <div className="card p-2 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {[
-          { id: 'pending_review', label: 'Pending Review', count: pendingCount },
-          { id: 'approved_reallotted', label: 'Approved & Reallotted', count: approvedCount },
-          { id: 'declined', label: 'Declined / Preserved' },
-          { id: 'all', label: 'All Requests', count: requests.length },
+          { id: 'pending_review' as const, label: 'Pending Review', count: pendingCount },
+          { id: 'approved_reallotted' as const, label: 'Approved & Reallotted', count: approvedCount },
+          { id: 'declined' as const, label: 'Declined', count: requests.filter((r) => r.status === 'declined').length },
+          { id: 'all' as const, label: 'All Requests', count: requests.length },
         ].map(({ id, label, count }) => (
           <button
             key={id}
-            onClick={() => setFilter(id as any)}
+            type="button"
+            onClick={() => setFilter(id)}
             className={cn(
-              'rounded-full px-4 py-2 text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer',
+              'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2',
               filter === id
-                ? 'bg-emerald-600 text-white shadow-xs border border-white/20'
-                : 'text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-black/5 dark:bg-white/5 text-black/70 dark:text-white/70 hover:bg-black/10 dark:hover:bg-white/10'
             )}
           >
             <span>{label}</span>
-            {count !== undefined && (
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.2 text-[10px] font-mono',
-                  filter === id ? 'bg-white/25 text-white' : 'bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/70'
-                )}
-              >
-                {count}
-              </span>
-            )}
+            <span className={cn('text-[10px] px-1.5 py-0.2 rounded-full font-mono', filter === id ? 'bg-white/20 text-white' : 'bg-black/10 dark:bg-white/10')}>
+              {count}
+            </span>
           </button>
         ))}
       </div>
@@ -180,104 +200,101 @@ export default function AdminRequests() {
           const isPending = req.status === 'pending_review';
 
           return (
-            <div key={req.id} className="card p-5 hover-lift space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div key={req.id} className="card p-5 space-y-4 hover-lift">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-black dark:text-white text-base tracking-tight">{req.studentName}</span>
-                    <span className="text-xs text-black/50 dark:text-white/50 font-mono font-semibold">({req.studentRoll})</span>
-                    <span className="text-black/40 dark:text-white/40">•</span>
-                    <span className="text-xs text-black/50 dark:text-white/50">{req.degree} (CGPA: {req.cgpa})</span>
-
-                    {req.status === 'pending_review' && (
-                      <span className="badge-yellow text-[10px] flex items-center gap-1 font-bold">
-                        <Clock size={11} /> Pending Review
-                      </span>
-                    )}
-                    {req.status === 'approved_reallotted' && (
-                      <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
-                        <CheckCircle2 size={11} /> Approved & Reallotted
-                      </span>
-                    )}
-                    {req.status === 'declined' && (
-                      <span className="badge-black text-[10px] flex items-center gap-1 font-bold">
-                        <XCircle size={11} /> Preserved
-                      </span>
-                    )}
+                    <h3 className="font-bold text-black dark:text-white text-base tracking-tight">{req.studentName}</h3>
+                    <span className="text-xs text-black/50 dark:text-white/50 font-mono">({req.studentRoll})</span>
+                    <span className="badge-black text-[10px]">{req.degree}</span>
                   </div>
-
-                  <div className="flex items-center gap-2 text-xs text-black/50 dark:text-white/50 pt-0.5">
-                    <span className="font-medium">Current Allotted Mentor:</span>
-                    <span className="text-black dark:text-white font-bold">{req.currentMentorName}</span>
-                    <span>({req.currentMentorRole} at {req.currentMentorCompany})</span>
-                    <span>•</span>
-                    <span className="font-mono text-[11px]">Allotted {req.allottedOn}</span>
-                  </div>
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    Current Mentor: <strong className="text-black dark:text-white">{req.currentMentorName}</strong> ({req.currentMentorRole} at {req.currentMentorCompany})
+                  </p>
                 </div>
 
-                <button
-                  onClick={() => setExpandedId(isExpanded ? null : req.id)}
-                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 self-start sm:self-auto shrink-0"
-                >
-                  <span>{isExpanded ? 'Hide Details' : 'View Cited Reason'}</span>
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {req.status === 'approved_reallotted' && (
+                    <span className="badge-emerald text-xs">
+                      <CheckCircle2 size={12} className="inline mr-1" /> Approved & Reallotted
+                    </span>
+                  )}
+                  {req.status === 'declined' && (
+                    <span className="badge-black text-xs">
+                      <XCircle size={12} className="inline mr-1" /> Declined
+                    </span>
+                  )}
+                  {req.status === 'pending_review' && (
+                    <span className="badge-yellow text-xs">
+                      <Clock size={12} className="inline mr-1" /> Pending Review
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isExpanded ? null : req.id)}
+                    className="p-1 rounded-lg text-black/50 dark:text-white/50 hover:bg-black/5 dark:hover:bg-white/5"
+                  >
+                    {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </button>
+                </div>
               </div>
 
-              {/* Cited Reason Snippet */}
-              <div className="p-3.5 rounded-2xl text-xs space-y-1 bg-black/5 dark:bg-white/5 border border-yellow-500/30">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-yellow-500 dark:text-yellow-400 flex items-center gap-1.5">
-                    <AlertCircle size={13} className="text-yellow-500 dark:text-yellow-400" />
-                    Cited Reason: {req.reasonCategory}
-                  </span>
-                  <span className="text-[11px] text-black/40 dark:text-white/40 font-mono">Submitted {req.submittedAt}</span>
+              {/* Reason Snippet */}
+              <div className="p-3.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-1.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={14} className="text-yellow-600 dark:text-yellow-400 shrink-0" />
+                  <span className="font-bold text-yellow-600 dark:text-yellow-400">Reason: {req.reasonCategory}</span>
                 </div>
-                <p className="text-black/80 dark:text-white/80 leading-relaxed italic pt-0.5">
+                <p className="text-black/80 dark:text-white/80 leading-relaxed italic">
                   &ldquo;{req.detailedReason}&rdquo;
                 </p>
               </div>
 
-              {/* Expanded Action Panel for Pending Requests */}
-              {isExpanded && isPending && (
-                <div className="p-4 rounded-2xl space-y-3 pt-3 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
-                  <label className="label">Administrative Notes & Resolution</label>
-                  <input
-                    type="text"
-                    value={adminNoteInput[req.id] || ''}
-                    onChange={(e) => setAdminNoteInput({ ...adminNoteInput, [req.id]: e.target.value })}
-                    placeholder="Add official notes for this reallotment decision…"
-                    className="input text-xs"
-                  />
+              {/* Expanded Action Panel */}
+              {isExpanded && (
+                <div className="pt-2 border-t border-black/10 dark:border-white/10 space-y-3 animate-fade-in text-xs">
+                  {req.newMentorAllotted && (
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                      <Sparkles size={14} className="shrink-0" />
+                      <span><strong>New Mentor Allotted:</strong> {req.newMentorAllotted}</span>
+                    </div>
+                  )}
 
-                  <div className="flex gap-3 pt-1">
-                    <button
-                      onClick={() => handleApproveReallotment(req.id)}
-                      className="btn-primary text-xs py-2 px-4 flex items-center gap-2 font-bold shadow-xs cursor-pointer"
-                    >
-                      <Sparkles size={13} />
-                      <span>Approve & Execute Reallotment</span>
-                    </button>
-                    <button
-                      onClick={() => handleDeclineReallotment(req.id)}
-                      className="btn-secondary text-xs py-2 px-4 cursor-pointer"
-                    >
-                      Decline / Resolve with Current Mentor
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Resolution details for completed requests */}
-              {req.status === 'approved_reallotted' && req.newMentorAllotted && (
-                <div className="p-3.5 rounded-2xl bg-emerald-500/10 dark:bg-emerald-950/20 border border-emerald-500/30 text-xs text-black dark:text-white space-y-0.5">
-                  <p className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                    <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
-                    New Allotment Activated:
-                  </p>
-                  <p className="text-black/90 dark:text-white/90 font-medium pl-5">{req.newMentorAllotted}</p>
                   {req.adminNotes && (
-                    <p className="text-black/50 dark:text-white/50 text-[11px] pt-1 pl-5">Note: {req.adminNotes}</p>
+                    <p className="text-black/60 dark:text-white/60">
+                      <strong>Admin Resolution Note:</strong> {req.adminNotes}
+                    </p>
+                  )}
+
+                  {isPending && (
+                    <div className="space-y-2 pt-1">
+                      <label className="label">Admin Resolution Notes / Reallotment Justification</label>
+                      <input
+                        type="text"
+                        placeholder="Add formal administrative reasoning for audit trail..."
+                        value={adminNoteInput[req.id] || ''}
+                        onChange={(e) => setAdminNoteInput({ ...adminNoteInput, [req.id]: e.target.value })}
+                        className="input text-xs"
+                      />
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleApproveReallotment(req.id)}
+                          className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 size={13} /> Approve & Trigger Reallotment
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineReallotment(req.id)}
+                          className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <XCircle size={13} /> Decline Request
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}
@@ -286,8 +303,8 @@ export default function AdminRequests() {
         })}
 
         {filtered.length === 0 && (
-          <div className="card p-8 text-center text-black/50 dark:text-white/50 text-sm">
-            No reallotment requests matching the selected filter.
+          <div className="text-center py-10 text-black/50 dark:text-white/50 text-xs">
+            No reallotment requests matching this filter.
           </div>
         )}
       </div>

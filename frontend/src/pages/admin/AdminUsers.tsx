@@ -1,29 +1,57 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Users, GraduationCap, UserCheck } from 'lucide-react';
+import { adminApi } from '@/api/admin';
 
-const mockUsers = [
-  { id: '1', name: 'Aman Sagar', email: '23f3001369@ds.study.iitm.ac.in', role: 'student', createdAt: '2026-09-01', status: 'allotted_active' },
-  { id: '2', name: 'Priya Singh', email: '23f2001200@ds.study.iitm.ac.in', role: 'student', createdAt: '2026-09-02', status: 'allotted_active' },
-  { id: '3', name: 'Rohan Das', email: '22f3000111@ds.study.iitm.ac.in', role: 'student', createdAt: '2026-09-03', status: 'allotted_active' },
-  { id: '4', name: 'Rahul Verma', email: 'rahul.verma@alumni.iitm.ac.in', role: 'mentor', createdAt: '2026-08-15', status: 'allotted_active' },
-  { id: '5', name: 'Priya Nair', email: 'priya.nair@alumni.iitm.ac.in', role: 'mentor', createdAt: '2026-08-20', status: 'allotted_active' },
-  { id: '6', name: 'Arjun Mehta', email: 'arjun.mehta@alumni.iitm.ac.in', role: 'mentor', createdAt: '2026-08-22', status: 'capacity_full' },
-];
+interface ParticipantDisplay {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  createdAt: string;
+  status: string;
+}
 
 type RoleFilter = 'all' | 'student' | 'mentor';
 
 export default function AdminUsers() {
+  const [usersList, setUsersList] = useState<ParticipantDisplay[]>([]);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
-  const filtered = mockUsers.filter(
+  useEffect(() => {
+    let isMounted = true;
+    async function loadParticipants() {
+      try {
+        const res = await adminApi.getAllParticipants();
+        if (Array.isArray(res) && isMounted) {
+          const mapped: ParticipantDisplay[] = res.map((u: any) => ({
+            id: u.id || String(Date.now()),
+            name: u.display_name || u.email.split('@')[0],
+            email: u.email,
+            role: u.role || 'student',
+            createdAt: u.created_at ? u.created_at.split('T')[0] : '2026-09-01',
+            status: u.account_status || 'allotted_active',
+          }));
+          setUsersList(mapped);
+        }
+      } catch (err) {
+        console.warn('Could not load participants from backend', err);
+      }
+    }
+    loadParticipants();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const filtered = usersList.filter(
     (u) =>
       (u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase())) &&
       (roleFilter === 'all' || u.role === roleFilter)
   );
 
-  const studentCount = mockUsers.filter((u) => u.role === 'student').length;
-  const mentorCount = mockUsers.filter((u) => u.role === 'mentor').length;
+  const studentCount = usersList.filter((u) => u.role === 'student').length;
+  const mentorCount = usersList.filter((u) => u.role === 'mentor').length;
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
@@ -59,7 +87,7 @@ export default function AdminUsers() {
           <div className="w-9 h-9 rounded-xl bg-black/5 dark:bg-white/5 text-black dark:text-white border border-black/10 dark:border-white/10 flex items-center justify-center">
             <Users size={20} />
           </div>
-          <p className="text-2xl font-bold text-black dark:text-white mt-3 font-mono tracking-tight">{mockUsers.length}</p>
+          <p className="text-2xl font-bold text-black dark:text-white mt-3 font-mono tracking-tight">{usersList.length}</p>
           <p className="text-xs font-semibold text-black dark:text-white mt-0.5">Total Community Members</p>
           <span className="text-[10px] text-black/50 dark:text-white/50 font-mono">IITM BS Degree Ecosystem</span>
         </div>
@@ -119,34 +147,42 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {filtered.map((user) => (
-                <tr key={user.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs ${
-                        user.role === 'student'
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-yellow-400 text-black'
-                      }`}>
-                        {user.name.charAt(0)}
+              {filtered.length > 0 ? (
+                filtered.map((user) => (
+                  <tr key={user.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs ${
+                          user.role === 'student'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-yellow-400 text-black'
+                        }`}>
+                          {user.name.charAt(0)}
+                        </div>
+                        <span className="font-bold text-black dark:text-white">{user.name}</span>
                       </div>
-                      <span className="font-bold text-black dark:text-white">{user.name}</span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3.5 text-black/50 dark:text-white/50 font-mono text-xs">{user.email}</td>
-                  <td className="px-5 py-3.5">
-                    <span className={user.role === 'student' ? 'badge-emerald text-xs font-bold capitalize' : 'badge-yellow text-xs font-bold capitalize'}>
-                      {user.role}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-black/50 dark:text-white/50 font-mono text-xs">{user.createdAt}</td>
-                  <td className="px-5 py-3.5">
-                    <span className="badge-emerald text-xs font-semibold">
-                      Allotted & Active
-                    </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-black/50 dark:text-white/50 font-mono text-xs">{user.email}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={user.role === 'student' ? 'badge-emerald text-xs font-bold capitalize' : 'badge-yellow text-xs font-bold capitalize'}>
+                        {user.role}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-black/50 dark:text-white/50 font-mono text-xs">{user.createdAt}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="badge-emerald text-xs font-semibold">
+                        Allotted & Active
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-black/50 dark:text-white/50">
+                    No participants found matching your criteria.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

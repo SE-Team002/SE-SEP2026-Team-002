@@ -1,18 +1,71 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Check, X } from 'lucide-react';
-import { DEMO_MENTOR_ID, mentorRespond, useFlowRequests } from '@/mock/mentorshipFlow';
+import { mentorsApi } from '@/api/mentors';
+
+interface DisplayRequest {
+  id: string;
+  studentName: string;
+  studentRoll: string;
+  careerGoal: string;
+  problemStatement: string;
+  expectedOutcome: string;
+  skills: string[];
+  isBackend?: boolean;
+}
 
 export default function IncomingRequestsPanel({ compact = false }: { compact?: boolean }) {
-  const requests = useFlowRequests();
-  const pending = requests.filter((request) => request.mentorId === DEMO_MENTOR_ID && request.status === 'pending');
+  const [realRequests, setRealRequests] = useState<DisplayRequest[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
 
-  function decide(id: string, decision: 'accept' | 'reject') {
-    mentorRespond(id, decision, notes[id]?.trim());
+  // Fetch from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchRequests() {
+      try {
+        setLoading(true);
+        const res = await mentorsApi.getIncomingRequests();
+        if (Array.isArray(res) && isMounted) {
+          const pendingFromBackend: DisplayRequest[] = res
+            .filter((r: any) => r.status === 'submitted' || r.flow_status === 'pending_mentor')
+            .map((r: any) => ({
+              id: r.id,
+              studentName: r.student?.display_name || 'Student Candidate',
+              studentRoll: r.student?.cohort || 'IITM BS',
+              careerGoal: r.career_goal || 'Career Progression',
+              problemStatement: r.problem_statement || r.request_summary || 'Mentorship Guidance',
+              expectedOutcome: r.expected_outcome || 'Skill Building & Placement Support',
+              skills: r.requested_skills?.length ? r.requested_skills : (r.student?.skills || ['Python']),
+              isBackend: true,
+            }));
+          setRealRequests(pendingFromBackend);
+        }
+      } catch (err) {
+        console.warn('Could not fetch backend incoming requests', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+    fetchRequests();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const pending = realRequests;
+
+  async function decide(id: string, decision: 'accept' | 'reject') {
+    const note = notes[id]?.trim();
+    try {
+      await mentorsApi.respondToRequest(id, decision === 'accept' ? 'accepted' : 'declined', note);
+      setRealRequests((prev) => prev.filter((r) => r.id !== id));
+    } catch (err) {
+      console.error('Failed to submit decision to backend', err);
+    }
   }
 
   return (
-    <div className="card p-5 space-y-3">
+    <div className="card p-5 space-y-3 text-black dark:text-white">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="font-bold text-black dark:text-white text-base">Incoming mentorship requests</h2>
@@ -23,7 +76,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
         <span className="badge-yellow text-[10px] font-bold shrink-0">{pending.length} pending</span>
       </div>
 
-      {pending.length === 0 && (
+      {pending.length === 0 && !loading && (
         <p className="text-xs text-black/50 dark:text-white/50 py-2">No requests are waiting for your decision.</p>
       )}
 
@@ -34,7 +87,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-bold text-black dark:text-white text-sm">{request.studentName}</p>
                 <span className="text-xs text-black/50 dark:text-white/50 font-mono">({request.studentRoll})</span>
-                <span className="badge-yellow text-[10px]">Pending</span>
+                <span className="badge-yellow text-[10px]">Pending Decision</span>
               </div>
               <p className="text-xs text-black/70 dark:text-white/70">
                 <strong className="text-black dark:text-white">Goal:</strong> {request.careerGoal}

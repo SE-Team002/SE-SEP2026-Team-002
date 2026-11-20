@@ -6,21 +6,21 @@ export const DEMO_USERS: Record<'student' | 'mentor' | 'admin', User> = {
   student: {
     id: 'student-1',
     name: 'Aman Sagar',
-    email: '23f3001369@ds.study.iitm.ac.in',
+    email: '23f1001623@ds.study.iitm.ac.in',
     role: 'student',
     createdAt: '2026-09-01',
   },
   mentor: {
     id: 'mentor-1',
     name: 'Rahul Verma',
-    email: 'rahul.verma@alumni.iitm.ac.in',
+    email: 'mentor@mentorlink.local',
     role: 'mentor',
     createdAt: '2026-08-15',
   },
   admin: {
     id: 'admin-1',
-    name: 'IITM Administrator',
-    email: 'admin@mentorlink.iitm.ac.in',
+    name: 'Platform Admin',
+    email: 'admin@mentorlink.local',
     role: 'admin',
     createdAt: '2026-08-01',
   },
@@ -28,7 +28,7 @@ export const DEMO_USERS: Record<'student' | 'mentor' | 'admin', User> = {
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>;
-  loginDemo: (role: 'student' | 'mentor' | 'admin') => void;
+  loginDemo: (role: 'student' | 'mentor' | 'admin') => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: User) => void;
 }
@@ -77,7 +77,7 @@ const initialState: AuthState = {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // On mount, if real token exists (non-demo), verify with backend
+  // On mount, if real token exists, verify with backend
   useEffect(() => {
     const token = localStorage.getItem('mentorlink_token');
     if (!token) {
@@ -86,7 +86,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (token.startsWith('demo-token-')) {
-      // Keep demo session
       const demoRole = token.replace('demo-token-', '') as 'student' | 'mentor' | 'admin';
       const user = DEMO_USERS[demoRole] || savedUser;
       if (user) {
@@ -102,7 +101,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'SET_AUTH', payload: { user, token } });
       })
       .catch(() => {
-        // Only clear if not in demo mode
         localStorage.removeItem('mentorlink_token');
         localStorage.removeItem('mentorlink_user');
         dispatch({ type: 'CLEAR_AUTH' });
@@ -117,28 +115,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('mentorlink_user', JSON.stringify(user));
       dispatch({ type: 'SET_AUTH', payload: { user, token } });
     } catch (err) {
-      // If backend is offline, check if matching a mock email
+      // Fallback for offline development
       const lower = email.toLowerCase();
       if (lower.includes('mentor') || lower.includes('alumni')) {
-        loginDemo('mentor');
+        await loginDemo('mentor');
         return;
       } else if (lower.includes('admin')) {
-        loginDemo('admin');
+        await loginDemo('admin');
         return;
-      } else if (lower.includes('student') || lower.includes('ds.study') || lower.includes('iitm')) {
-        loginDemo('student');
+      } else if (lower.includes('student') || lower.includes('ds.study') || lower.includes('es.study') || lower.includes('iitm')) {
+        await loginDemo('student');
         return;
       }
       throw err;
+    } finally {
+      dispatch({ type: 'SET_LOADING', payload: false });
     }
   }, []);
 
-  const loginDemo = useCallback((role: 'student' | 'mentor' | 'admin') => {
-    const user = DEMO_USERS[role];
-    const token = `demo-token-${role}`;
-    localStorage.setItem('mentorlink_token', token);
-    localStorage.setItem('mentorlink_user', JSON.stringify(user));
-    dispatch({ type: 'SET_AUTH', payload: { user, token } });
+  const loginDemo = useCallback(async (role: 'student' | 'mentor' | 'admin') => {
+    dispatch({ type: 'SET_LOADING', payload: true });
+    const demoUser = DEMO_USERS[role];
+
+    try {
+      // Try to log in with real credentials against the backend first
+      const { token, user } = await authApi.login({
+        email: demoUser.email,
+        password: 'DemoPass123',
+      });
+      localStorage.setItem('mentorlink_token', token);
+      localStorage.setItem('mentorlink_user', JSON.stringify(user));
+      dispatch({ type: 'SET_AUTH', payload: { user, token } });
+    } catch {
+      // If backend is offline or account not seeded yet, fallback cleanly
+      const token = `demo-token-${role}`;
+      localStorage.setItem('mentorlink_token', token);
+      localStorage.setItem('mentorlink_user', JSON.stringify(demoUser));
+      dispatch({ type: 'SET_AUTH', payload: { user: demoUser, token } });
+    } finally {
+      dispatch({ type: 'SET_LOADING', payload: false });
+    }
   }, []);
 
   const logout = useCallback(async () => {

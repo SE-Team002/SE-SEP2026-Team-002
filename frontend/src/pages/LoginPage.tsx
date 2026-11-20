@@ -30,12 +30,14 @@ export default function LoginPage() {
     setIsHovered(false);
   }
 
-  function handleGoogleLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
+  async function handleGoogleLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
     setLoading(true);
-    setTimeout(() => {
-      loginDemo(role);
+    try {
+      await loginDemo(role);
       navigate(`/${role}/dashboard`);
-    }, 350);
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
