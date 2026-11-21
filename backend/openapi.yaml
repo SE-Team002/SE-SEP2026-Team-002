@@ -717,6 +717,56 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
 
+  /sessions/{id}/log:
+    post:
+      tags: [Sessions]
+      summary: Submit session discussion log and action items
+      operationId: submitSessionLog
+      x-api-id: API-060
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topic_summary: {type: string}
+                notes: {type: string}
+                action_items:
+                  oneOf:
+                    - type: array
+                      items: {type: string}
+                    - type: string
+                duration_minutes: {type: integer, minimum: 15, maximum: 480}
+      responses:
+        "200":
+          description: Session log recorded.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    get:
+      tags: [Sessions]
+      summary: Retrieve session discussion log and action items
+      operationId: getSessionLog
+      x-api-id: API-061
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Session log details.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /mentorships/{id}/progress:
     post:
       tags: [Sessions]
@@ -825,6 +875,22 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/MessageResponse"}
         "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/messages/read:
+    post:
+      tags: [Messages]
+      summary: Mark unread messages in mentorship thread as read
+      operationId: markMessagesRead
+      x-api-id: API-063
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      responses:
+        "200":
+          description: Messages marked as read.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -1111,6 +1177,58 @@ paths:
       responses:
         "200":
           description: Mentor updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/mentors/external:
+    post:
+      tags: [Administration]
+      summary: Onboard an external industry/CSR sponsor mentor
+      operationId: onboardExternalMentor
+      x-api-id: API-068
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorOnboardInput"}
+      responses:
+        "201":
+          description: External mentor onboarded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/mentors/{id}/verify:
+    post:
+      tags: [Administration]
+      summary: Verify and activate mentor profile
+      operationId: verifyMentorProfile
+      x-api-id: API-069
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                is_verified: {type: boolean, default: true}
+      responses:
+        "200":
+          description: Mentor verified.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/MentorResponse"}

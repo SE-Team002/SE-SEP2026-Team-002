@@ -441,6 +441,60 @@ def update_mentor_by_body():
 
 
 # ----------------------------------------------------------
+# POST /api/v1/admin/mentors/external (API-068)
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/mentors/external", methods=["POST"])
+@roles_required("admin")
+def onboard_external_mentor():
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    data["category"] = "iic_csr_sponsor"
+    if not data.get("csr_partner_org") and data.get("company"):
+        data["csr_partner_org"] = data["company"]
+
+    return onboard_mentor()
+
+
+# ----------------------------------------------------------
+# POST /api/v1/admin/mentors/{id}/verify (API-069)
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/mentors/<uuid:mentor_id>/verify", methods=["POST"])
+@roles_required("admin")
+def verify_mentor(mentor_id):
+    user = db.session.get(User, mentor_id)
+    if user is None or enum_value(user.role) != "mentor":
+        return error("Mentor not found.", 404)
+
+    profile = user.mentor_profile
+    if profile is None:
+        return error("Mentor profile not found.", 404)
+
+    data = json_body() or {}
+    is_verified = data.get("is_verified", True)
+    if not isinstance(is_verified, bool):
+        return error("is_verified must be a boolean.", 400)
+
+    profile.is_verified = is_verified
+    record_audit(
+        "admin.mentor.verify",
+        actor=current_user(),
+        entity_type="user",
+        entity_id=user.id,
+        details={"is_verified": is_verified},
+    )
+    db.session.commit()
+
+    return success(
+        data={"mentor": _mentor_payload(user)},
+        message="Mentor verification status updated.",
+    )
+
+
+# ----------------------------------------------------------
 # GET /api/v1/admin/connections
 # ----------------------------------------------------------
 

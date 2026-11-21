@@ -107,3 +107,40 @@ def send_message(relationship_id):
         message="Message sent.",
         status=201,
     )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/messages/read (API-063)
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/messages/read", methods=["POST"])
+@roles_required("student", "mentor")
+def mark_messages_read(relationship_id):
+    user = current_user()
+    relationship = _relationship(relationship_id)
+
+    denied = _deny_unless_active_pair(relationship, user)
+    if denied:
+        return denied
+
+    now = datetime.now(timezone.utc)
+    unread_messages = (
+        Message.query
+        .filter_by(relationship_id=relationship.id)
+        .filter(Message.sender_id != user.id, Message.read_at.is_(None))
+        .all()
+    )
+
+    for msg in unread_messages:
+        msg.read_at = now
+
+    db.session.commit()
+
+    return success(
+        data={
+            "relationship_id": str(relationship.id),
+            "marked_read_count": len(unread_messages),
+            "read_at": now.isoformat(),
+        },
+        message=f"{len(unread_messages)} message(s) marked as read.",
+    )

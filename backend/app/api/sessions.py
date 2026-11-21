@@ -224,6 +224,117 @@ def confirm_attendance(session_id):
 
 
 # ----------------------------------------------------------
+# POST /api/v1/sessions/{id}/log (API-060)
+# ----------------------------------------------------------
+
+@api_bp.route("/sessions/<uuid:session_id>/log", methods=["POST"])
+@roles_required("student", "mentor")
+def submit_session_log(session_id):
+    user = current_user()
+    session = db.session.get(MentorshipSession, session_id)
+    if session is None:
+        return error("Session not found.", 404)
+
+    relationship = _relationship(session.relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    # Strictly disallow numerical star ratings (non-judgmental policy)
+    for forbidden in ("rating", "ratings", "score", "stars", "rating_fields"):
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
+    topic_summary = str(data.get("topic_summary") or data.get("topic") or "").strip()
+    if topic_summary:
+        if len(topic_summary) > 255:
+            return error("topic_summary cannot exceed 255 characters.", 400)
+        session.topic = topic_summary
+
+    action_items = data.get("action_items")
+    notes_text = str(data.get("notes") or "").strip()
+    if action_items:
+        if isinstance(action_items, list):
+            items_str = "\n".join(f"- {str(item).strip()}" for item in action_items if str(item).strip())
+        else:
+            items_str = str(action_items).strip()
+        combined_notes = f"{notes_text}\n\nAction Items:\n{items_str}".strip() if notes_text else f"Action Items:\n{items_str}".strip()
+    else:
+        combined_notes = notes_text
+
+    if combined_notes:
+        if len(combined_notes) > 4000:
+            return error("Session notes and action items cannot exceed 4000 characters.", 400)
+        session.notes = combined_notes
+
+    duration = data.get("duration_minutes")
+    if duration is not None:
+        if isinstance(duration, bool) or not isinstance(duration, int) or duration < 15 or duration > 480:
+            return error("duration_minutes must be an integer between 15 and 480.", 400)
+        session.duration_minutes = duration
+
+    db.session.commit()
+
+    return success(
+        data={
+            "session_id": str(session.id),
+            "topic": session.topic,
+            "notes": session.notes,
+            "duration_minutes": session.duration_minutes,
+            "status": str(session.status),
+            "mentor_confirmed": session.mentor_confirmed,
+            "student_confirmed": session.student_confirmed,
+        },
+        message="Session log recorded successfully.",
+    )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/sessions/{id}/log (API-061)
+# ----------------------------------------------------------
+
+@api_bp.route("/sessions/<uuid:session_id>/log", methods=["GET"])
+@roles_required("student", "mentor")
+def get_session_log(session_id):
+    user = current_user()
+    session = db.session.get(MentorshipSession, session_id)
+    if session is None:
+        return error("Session not found.", 404)
+
+    relationship = _relationship(session.relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+
+    return success(
+        data={
+            "session_id": str(session.id),
+            "topic": session.topic,
+            "notes": session.notes,
+            "duration_minutes": session.duration_minutes,
+            "status": str(session.status),
+            "scheduled_at": iso(session.scheduled_at),
+            "completed_at": iso(session.completed_at),
+            "mentor_confirmed": session.mentor_confirmed,
+            "student_confirmed": session.student_confirmed,
+        }
+    )
+
+
+# ----------------------------------------------------------
 # POST /api/v1/mentorships/{id}/progress (API-032)
 # ----------------------------------------------------------
 

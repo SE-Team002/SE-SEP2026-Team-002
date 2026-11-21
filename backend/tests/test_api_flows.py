@@ -808,3 +808,104 @@ def test_reallotment_decline_preserves_existing_mentorship(client, app):
         assert relationship.status == "active"
 
 
+# ---------------------------------------------------------------------------
+# Sub-endpoints: Session log, message read receipts, external/verify mentors
+# ---------------------------------------------------------------------------
+
+def test_subendpoints_session_log_read_receipts_and_admin_mentors(client, app):
+    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = create_relationship(
+        app,
+        "student@test.local",
+        "mentor@test.local",
+        status="active",
+    )
+
+    # 1. Schedule a session for testing session logs
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    session_res = client.post(
+        f"/api/v1/mentorships/{relationship_id}/sessions",
+        headers=mentor_headers,
+        json={"topic": "Code Architecture", "scheduled_at": scheduled_at, "duration_minutes": 45},
+    )
+    assert session_res.status_code == 201
+    session_id = session_res.get_json()["data"]["session"]["id"]
+
+    # API-060: Non-judgmental policy test (ratings must be rejected with 400)
+    rating_rejected = client.post(
+        f"/api/v1/sessions/{session_id}/log",
+        headers=mentor_headers,
+        json={"topic_summary": "Design patterns", "rating": 5},
+    )
+    assert rating_rejected.status_code == 400
+
+    # API-060: Submit session log
+    log_created = client.post(
+        f"/api/v1/sessions/{session_id}/log",
+        headers=mentor_headers,
+        json={
+            "topic_summary": "System Architecture & Scalability",
+            "notes": "Discussed microservices vs monolith and message brokers.",
+            "action_items": ["Refactor auth service", "Setup Docker Compose"],
+            "duration_minutes": 60,
+        },
+    )
+    assert log_created.status_code == 200
+    log_data = log_created.get_json()["data"]
+    assert log_data["topic"] == "System Architecture & Scalability"
+    assert "Refactor auth service" in log_data["notes"]
+    assert log_data["duration_minutes"] == 60
+
+    # API-061: Retrieve session log
+    log_fetched = client.get(
+        f"/api/v1/sessions/{session_id}/log",
+        headers=student_headers,
+    )
+    assert log_fetched.status_code == 200
+    assert log_fetched.get_json()["data"]["topic"] == "System Architecture & Scalability"
+
+    # API-063: Message read receipts
+    # Mentor sends a message to student
+    client.post(
+        f"/api/v1/mentorships/{relationship_id}/messages",
+        headers=mentor_headers,
+        json={"body": "Please review the architecture diagram."},
+    )
+    # Student marks thread as read
+    read_res = client.post(
+        f"/api/v1/mentorships/{relationship_id}/messages/read",
+        headers=student_headers,
+    )
+    assert read_res.status_code == 200
+    assert read_res.get_json()["data"]["marked_read_count"] >= 1
+
+    # API-068: Admin onboards external CSR sponsor mentor
+    ext_mentor_res = client.post(
+        "/api/v1/admin/mentors/external",
+        headers=admin_headers,
+        json={
+            "email": "external.csr@partner.org",
+            "password": "SecurePassword123",
+            "display_name": "Industry Sponsor Lead",
+            "current_role": "VP Engineering",
+            "company": "Tech Corp",
+            "industry": "FinTech",
+            "csr_partner_org": "Tech Foundation",
+        },
+    )
+    assert ext_mentor_res.status_code == 201
+    ext_data = ext_mentor_res.get_json()["data"]["mentor"]
+    assert ext_data["category"] == "iic_csr_sponsor"
+    ext_mentor_id = ext_data["id"]
+
+    # API-069: Admin verify mentor profile
+    verify_res = client.post(
+        f"/api/v1/admin/mentors/{ext_mentor_id}/verify",
+        headers=admin_headers,
+        json={"is_verified": True},
+    )
+    assert verify_res.status_code == 200
+    assert verify_res.get_json()["data"]["mentor"]["is_verified"] is True
+
+
+
