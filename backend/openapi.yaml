@@ -1,0 +1,2577 @@
+openapi: 3.0.3
+
+info:
+  title: MentorLink Backend API
+  version: 1.0.0
+  description: |
+    Core REST API for MentorLink (SE-SEP2026-Team-002), a student mentoring and
+    career support platform for the IITM Online BS programme.
+
+    The API implements the core participation spine: onboarding, student-led
+    mentor discovery, mentor acceptance, admin approval, 1:1 mentorship,
+    session confirmation, progress records, private messaging and
+    admin-mediated reallotment.
+
+    Conventions:
+    - Canonical base path: `/api/v1` (the `/api` base path is kept as a
+      backward-compatible alias).
+    - Authenticated endpoints use a Bearer JWT access token.
+    - New endpoints return a success envelope with `success`, `status`,
+      optional `message` and `data`.
+    - Errors return `success: false`, `status: error`, a human-readable
+      `message`, an optional machine `code` and a request correlation id.
+  contact:
+    name: Team 002 - Tech Titans
+    email: team-002@example.iitm.ac.in
+
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+    description: Canonical versioned API
+  - url: http://127.0.0.1:8000/api
+    description: Backward-compatible alias
+
+tags:
+  - name: Authentication
+    description: Registration, login, token refresh, current user and logout.
+  - name: Profiles
+    description: Student and mentor onboarding and completeness checks.
+  - name: Reference Data
+    description: Approved skills, interests, domains and guidance areas.
+  - name: Mentorship
+    description: Allotment inbox, acceptance, rejection, mentees and closure.
+  - name: Mentorship Requests
+    description: Student-led mentor discovery, request submission, mentor decision and admin approval.
+  - name: Sessions
+    description: Session scheduling, attendance confirmation and progress.
+  - name: Communication
+    description: Private mentor-student messaging.
+  - name: Reallotment
+    description: Student reallotment requests and admin decisions.
+  - name: Administration
+    description: Participant, mentor, connection and reporting endpoints.
+  - name: Documentation
+    description: OpenAPI and Swagger UI endpoints.
+
+security:
+  - bearerAuth: []
+
+x-team: SE-SEP2026-Team-002
+x-project: MentorLink
+x-api-scope: API-001 to API-055, excluding API-017 to API-020 (blind allotment engine); API-029 to API-039 handed off for teammate implementation
+
+x-foundation-apis:
+  API-001:
+    title: Initialize Flask backend repository
+    implementation: Flask app factory, environment config, structured logging and health routes.
+    files: [backend/app/__init__.py, backend/app/config.py, backend/run.py]
+  API-002:
+    title: Configure PostgreSQL and SQLAlchemy
+    implementation: SQLAlchemy engine, connection health check, SQLite development fallback and Flask-Migrate migrations.
+    files: [backend/app/extensions.py, backend/migrations]
+  API-003:
+    title: Standard API response and error framework
+    implementation: Success/error envelopes, JSON exception handlers, JWT error handlers and X-Request-ID correlation.
+    files: [backend/app/utils/responses.py, backend/app/__init__.py]
+  API-009:
+    title: Role-based authorization dependency
+    implementation: Reusable `roles_required` decorator with active-account enforcement.
+    files: [backend/app/utils/auth.py]
+  API-028:
+    title: Core pytest API suite and CI workflow
+    implementation: In-memory SQLite fixtures and critical-path API flow tests.
+    files: [backend/tests/conftest.py, backend/tests/test_api_flows.py]
+  API-046:
+    title: Audit logs for sensitive actions
+    implementation: Immutable audit entries for auth, allotment, reallotment and reporting actions.
+    files: [backend/app/utils/audit.py, backend/app/models/audit.py]
+  API-047:
+    title: Frontend API client integration support
+    implementation: CORS, canonical and alias base paths, documented request/response contracts.
+    files: [backend/openapi.yaml, backend/app/__init__.py]
+  API-048:
+    title: End-to-end API regression and UAT fixes
+    implementation: Smoke checks plus pytest critical-path regression suite.
+    files: [backend/tests/test_api_flows.py]
+
+x-excluded-apis:
+  API-017:
+    title: Find eligible mentors internally
+    reason: Blind allotment engine excluded from this implementation slice.
+  API-018:
+    title: Compute skill-first match score
+    reason: Blind allotment engine excluded from this implementation slice.
+  API-019:
+    title: Run allotment batch
+    reason: Blind allotment engine excluded from this implementation slice. Pending relationships are seeded for integration or created by the allotment engine when added.
+  API-020:
+    title: Enforce one active mentorship per student
+    reason: Database-level partial unique constraint deferred with the allotment engine.
+
+x-user-story-map:
+  Story 1.1: Student academic and skill profile creation.
+  Story 1.2: Career goal and role interest specification.
+  Story 1.3: Dynamic interest updates.
+  Story 2.1: Domain and skill-based mentor filtering.
+  Story 2.2: Automated skill and goal matching suggestions.
+  Story 2.3: View approved mentor match.
+  Story 3.1: Structured mentorship request submission.
+  Story 3.2: Real-time request status tracking.
+  Story 4.1: Fixed mentorship goal and meeting frequency setup.
+  Story 4.2: Private on-portal communication with mentor.
+  Story 4.3: Mandatory post-meeting feedback.
+  Story 5.1: Mentor login and profile setup.
+  Story 5.2: Availability specification.
+  Story 6.1: Request review and accept/reject.
+  Story 6.2: Meeting confirmation and logging.
+  Story 6.3: Student progress report to administration.
+  Story 6.4: Post-meeting feedback submission.
+  Story 7.1: Review and approve mentor-mentee matches.
+  Story 7.2: Manual match creation.
+  Story 7.3: Queue management and approval.
+  Story 8.1: Control IIC data access.
+  Story 8.2: Add external mentor to database.
+  Story 9.1: Request and review shared reports and metrics.
+
+x-error-handling:
+  request_id:
+    header: X-Request-ID
+    description: Echoed on every response; generated when the client does not supply one.
+  common_status_codes:
+    "400": Validation failure or malformed JSON body.
+    "401": Missing, invalid, expired or revoked JWT.
+    "403": Authenticated but role, ownership or account-status check failed.
+    "404": Resource or route not found.
+    "405": HTTP method not allowed.
+    "409": State transition or uniqueness conflict.
+    "415": Unsupported media type.
+    "422": Semantic validation failure where applicable.
+    "429": Rate limit exceeded where applicable.
+    "500": Unexpected server error; details are logged, not exposed.
+
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Register a student or mentor
+      description: Creates a student or mentor account. Students are active immediately; mentors are created with `pending_approval` until an admin approves them.
+      operationId: registerUser
+      security: []
+      x-api-id: API-004
+      x-user-stories: [Story 1.1, Story 5.1]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, display_name]
+              properties:
+                email: {type: string, format: email, example: student@example.com}
+                password: {type: string, minLength: 8, example: StudentPass123}
+                display_name: {type: string, maxLength: 150, example: Demo Student}
+                role: {type: string, enum: [student, mentor], default: student}
+            example:
+              email: student@example.com
+              password: StudentPass123
+              display_name: Demo Student
+              role: student
+      responses:
+        "201":
+          description: Account created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RegisterResponse"}
+              example:
+                success: true
+                message: Registration successful.
+                data:
+                  id: 5f0c7d4e-0c6a-4f21-9f5f-2f7a9a5f1b2c
+                  email: student@example.com
+                  display_name: Demo Student
+                  role: student
+                  account_status: active
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Login and issue JWTs
+      description: Returns an access token and refresh token for an active student, mentor or admin account.
+      operationId: loginUser
+      security: []
+      x-api-id: API-005
+      x-user-stories: [Story 1.1, Story 5.1]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, example: student@example.com}
+                password: {type: string, example: StudentPass123}
+      responses:
+        "200":
+          description: Login successful.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LoginResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      summary: Refresh an access token
+      description: Exchanges a valid refresh token for a new access token.
+      operationId: refreshAccessToken
+      security:
+        - bearerAuth: []
+      x-api-id: API-006
+      x-user-stories: [Story 1.1, Story 5.1]
+      responses:
+        "200":
+          description: New access token issued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RefreshResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get current user, role, permissions and onboarding state
+      operationId: getCurrentUser
+      x-api-id: API-007
+      x-user-stories: [Story 1.1, Story 5.1, Story 7.1]
+      responses:
+        "200":
+          description: Signed-in user details.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CurrentUserResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Logout and revoke tokens
+      description: Revokes the current access token and an optional refresh token. Repeated logout is safe.
+      operationId: logoutUser
+      x-api-id: API-008
+      x-user-stories: [Story 1.1, Story 5.1]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: {type: string}
+      responses:
+        "200":
+          description: Logout successful.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LogoutResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /students/me/profile:
+    put:
+      tags: [Profiles]
+      summary: Create or update the signed-in student profile
+      operationId: upsertStudentProfile
+      x-api-id: API-010
+      x-user-stories: [Story 1.1, Story 1.2, Story 1.3]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/StudentProfileInput"}
+            example:
+              cohort: Sept-2026
+              academic_level: Diploma
+              program: BS in Data Science & Applications
+              skills: [Python, SQL]
+              career_interests: [Data Science]
+              target_roles: [Data Analyst]
+              target_industries: [Technology]
+              preferred_domains: [Technology]
+              mentoring_needs: Career planning and portfolio guidance.
+      responses:
+        "201":
+          description: Profile created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudentProfileResponse"}
+        "200":
+          description: Profile updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudentProfileResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    get:
+      tags: [Profiles]
+      summary: Get the signed-in student profile and completeness state
+      operationId: getStudentProfile
+      x-api-id: API-011
+      x-user-stories: [Story 1.1, Story 1.2, Story 2.3]
+      responses:
+        "200":
+          description: Student profile, or a null profile with missing-field guidance.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudentProfileDetailResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentors/me/profile:
+    put:
+      tags: [Profiles]
+      summary: Create or update the signed-in mentor profile
+      operationId: upsertMentorProfile
+      x-api-id: API-012
+      x-user-stories: [Story 5.1, Story 5.2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorProfileInput"}
+            example:
+              category: bs_alumni
+              degree_track: Data Science
+              graduation_year: 2023
+              current_role: Data Scientist
+              company: Acme Corp
+              industry: Technology
+              years_experience: 3
+              skills: [Python, Machine Learning]
+              specializations: [Career Planning]
+              availability:
+                days: [Monday, Wednesday]
+                time_slots: ["18:00-19:00"]
+              max_mentees: 2
+      responses:
+        "201":
+          description: Profile created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorProfileResponse"}
+        "200":
+          description: Profile updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorProfileResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    get:
+      tags: [Profiles]
+      summary: Get the signed-in mentor profile, availability and capacity
+      operationId: getMentorProfile
+      x-api-id: API-013
+      x-user-stories: [Story 5.1, Story 5.2]
+      responses:
+        "200":
+          description: Mentor profile with active mentee count and remaining capacity.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorProfileDetailResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /profiles/me/completeness:
+    get:
+      tags: [Profiles]
+      summary: Get onboarding completeness for the signed-in user
+      operationId: getMyCompleteness
+      x-api-id: API-016
+      x-user-stories: [Story 1.1, Story 2.2, Story 5.1, Story 7.1]
+      responses:
+        "200":
+          description: Role-specific completeness result.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CompletenessResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /reference/skills:
+    get:
+      tags: [Reference Data]
+      summary: List approved skills
+      operationId: listSkills
+      x-api-id: API-014
+      x-user-stories: [Story 1.2, Story 2.1, Story 2.2]
+      responses:
+        "200":
+          description: Active skills in deterministic order.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReferenceListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /reference/interests:
+    get:
+      tags: [Reference Data]
+      summary: List interests, domains and guidance areas
+      operationId: listInterests
+      x-api-id: API-015
+      x-user-stories: [Story 1.2, Story 1.3, Story 2.1]
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [interest, domain, guidance_area, skill]
+      responses:
+        "200":
+          description: Reference values, optionally filtered by category.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReferenceListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /reference/domains:
+    get:
+      tags: [Reference Data]
+      summary: List approved domains
+      operationId: listDomains
+      x-api-id: API-015
+      x-user-stories: [Story 1.2, Story 2.1]
+      responses:
+        "200":
+          description: Active domains.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReferenceListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /reference/guidance-areas:
+    get:
+      tags: [Reference Data]
+      summary: List mentor guidance areas
+      operationId: listGuidanceAreas
+      x-api-id: API-015
+      x-user-stories: [Story 5.1, Story 2.2]
+      responses:
+        "200":
+          description: Active guidance areas.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReferenceListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /students/me/mentorship:
+    get:
+      tags: [Mentorship]
+      summary: Get my active mentorship or pending allotment
+      description: Returns only the signed-in student's active mentorship and assigned mentor. If none is active, returns the pending allotment when present. The mentor pool and mentor counts are never exposed.
+      operationId: getStudentMentorship
+      x-api-id: API-021
+      x-user-stories: [Story 2.3, Story 3.2, Story 4.1]
+      responses:
+        "200":
+          description: Active mentorship, pending allotment or an explicit empty state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StudentMentorshipResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentors/me/allotments:
+    get:
+      tags: [Mentorship]
+      summary: List my allotment inbox
+      operationId: listMentorAllotments
+      x-api-id: API-022
+      x-user-stories: [Story 6.1, Story 7.1, Story 7.3]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, completed, cancelled, paused, all]
+            default: pending
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Pending and active pairings for the signed-in mentor.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AllotmentListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentorships/{id}/accept:
+    post:
+      tags: [Mentorship]
+      summary: Accept a pending allotment
+      operationId: acceptMentorship
+      x-api-id: API-023
+      x-user-stories: [Story 6.1, Story 4.1, Story 2.3]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      responses:
+        "200":
+          description: Allotment accepted or already active.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipActionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/reject:
+    post:
+      tags: [Mentorship]
+      summary: Reject a pending allotment with a reason
+      operationId: rejectMentorship
+      x-api-id: API-024
+      x-user-stories: [Story 6.1, Story 7.3]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                reason_category: {type: string, example: domain_mismatch}
+            example:
+              reason: Unable to support this domain.
+              reason_category: domain_mismatch
+      responses:
+        "200":
+          description: Allotment rejected and student requeued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipActionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentors/me/mentees:
+    get:
+      tags: [Mentorship]
+      summary: List my active mentees
+      operationId: listMentorMentees
+      x-api-id: API-025
+      x-user-stories: [Story 6.2, Story 6.3, Story 2.3]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Active mentees with session summaries. Private messages are excluded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MenteeListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentorships/{id}/close:
+    post:
+      tags: [Mentorship]
+      summary: Close an active mentorship
+      operationId: closeMentorship
+      x-api-id: API-026
+      x-user-stories: [Story 6.2, Story 7.1, Story 9.1]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 255}
+            example:
+              reason: Mentorship goals completed.
+      responses:
+        "200":
+          description: Mentorship closed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipActionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/sessions:
+    post:
+      tags: [Sessions]
+      summary: Create a mentorship session
+      operationId: createSession
+      x-api-id: API-029
+      x-user-stories: [Story 4.1, Story 6.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SessionInput"}
+            example:
+              topic: Resume review
+              notes: Bring the latest resume draft.
+              scheduled_at: "2026-11-20T18:00:00+00:00"
+              duration_minutes: 30
+      responses:
+        "201":
+          description: Session scheduled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    get:
+      tags: [Sessions]
+      summary: List sessions for a mentorship
+      operationId: listSessions
+      x-api-id: API-030
+      x-user-stories: [Story 4.1, Story 6.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [scheduled, completed, cancelled, no_show]
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Sessions ordered by scheduled time.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /sessions/{id}/attendance:
+    post:
+      tags: [Sessions]
+      summary: Confirm session attendance
+      description: The student and mentor confirm independently. The session becomes completed only when both have confirmed. No ratings or evaluative scores are stored.
+      operationId: confirmAttendance
+      x-api-id: API-031
+      x-user-stories: [Story 6.2, Story 4.2, Story 4.3]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmed: {type: boolean, default: true}
+            example:
+              confirmed: true
+      responses:
+        "200":
+          description: Attendance recorded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /sessions/{id}/log:
+    post:
+      tags: [Sessions]
+      summary: Submit session discussion log and action items
+      operationId: submitSessionLog
+      x-api-id: API-060
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topic_summary: {type: string}
+                notes: {type: string}
+                action_items:
+                  oneOf:
+                    - type: array
+                      items: {type: string}
+                    - type: string
+                duration_minutes: {type: integer, minimum: 15, maximum: 480}
+      responses:
+        "200":
+          description: Session log recorded.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    get:
+      tags: [Sessions]
+      summary: Retrieve session discussion log and action items
+      operationId: getSessionLog
+      x-api-id: API-061
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Session log details.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /mentorships/{id}/progress:
+    post:
+      tags: [Sessions]
+      summary: Create a progress or milestone record
+      operationId: createProgressUpdate
+      x-api-id: API-032
+      x-user-stories: [Story 6.3, Story 4.1]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProgressInput"}
+            example:
+              goal_title: Build a data portfolio
+              milestone: Finalize capstone dashboard
+              notes: Completed the EDA milestone ahead of schedule.
+              progress_percent: 60
+              task_completed: false
+      responses:
+        "201":
+          description: Progress update recorded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProgressResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    get:
+      tags: [Sessions]
+      summary: List progress updates for a mentorship
+      operationId: listProgressUpdates
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Historical progress and milestone records.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProgressListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /dashboard/me/session-metrics:
+    get:
+      tags: [Sessions]
+      summary: Get session metrics for the signed-in participant
+      operationId: getSessionMetrics
+      x-api-id: API-033
+      x-user-stories: [Story 6.2, Story 4.3]
+      responses:
+        "200":
+          description: Aggregated session counts and attendance metrics.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SessionMetricsResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /mentorships/{id}/messages:
+    get:
+      tags: [Messages]
+      summary: List messages in a mentorship thread
+      description: Accessible only to the mentor and student in the active pair. Admins and IIC coordinators are explicitly denied access.
+      operationId: listMessages
+      x-api-id: API-034
+      x-user-stories: [Story 5.1, Story 5.2, Story 9.1]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Chronological private messages.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MessageListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    post:
+      tags: [Messages]
+      summary: Send a message in a mentorship thread
+      operationId: sendMessage
+      x-api-id: API-035
+      x-user-stories: [Story 5.1, Story 5.2]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MessageInput"}
+            example:
+              body: Thank you for the review notes.
+      responses:
+        "201":
+          description: Message sent.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MessageResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/messages/read:
+    post:
+      tags: [Messages]
+      summary: Mark unread messages in mentorship thread as read
+      operationId: markMessagesRead
+      x-api-id: API-063
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      responses:
+        "200":
+          description: Messages marked as read.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/reallotment-requests:
+    post:
+      tags: [Reallotment]
+      summary: Submit a reallotment request
+      operationId: createReallotmentRequest
+      x-api-id: API-036
+      x-user-stories: [Story 3.2, Story 7.1, Story 7.3]
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ReallotmentInput"}
+            example:
+              reason_category: domain_pivot
+              detailed_justification: My interests have shifted toward machine learning.
+      responses:
+        "201":
+          description: Request submitted for admin review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/reallotment-requests:
+    get:
+      tags: [Reallotment]
+      summary: List the reallotment queue
+      operationId: listReallotmentRequests
+      x-api-id: API-037
+      x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending_review, approved_reallotted, declined, all]
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Reallotment requests with connection metadata. Private messages are never included.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/reallotment-requests/{id}/approve:
+    post:
+      tags: [Reallotment]
+      summary: Approve a reallotment request
+      description: Atomically closes the old connection, decrements the old mentor's capacity and creates a fresh pending allotment with an eligible mentor.
+      operationId: approveReallotment
+      x-api-id: API-038
+      x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                admin_notes: {type: string, maxLength: 2000}
+            example:
+              admin_notes: Approved after review.
+      responses:
+        "200":
+          description: Reallotment approved and a fresh allotment created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentDecisionResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/reallotment-requests/{id}/decline:
+    post:
+      tags: [Reallotment]
+      summary: Decline a reallotment request
+      operationId: declineReallotment
+      x-api-id: API-039
+      x-user-stories: [Story 7.1, Story 7.3]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [admin_notes]
+              properties:
+                admin_notes: {type: string, maxLength: 2000}
+            example:
+              admin_notes: Please try resolving the schedule directly with the mentor.
+      responses:
+        "200":
+          description: Request declined; the existing mentorship remains active.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReallotmentResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/dashboard/statistics:
+    get:
+      tags: [Administration]
+      summary: Get ecosystem dashboard statistics
+      operationId: getAdminStatistics
+      x-api-id: API-040
+      x-user-stories: [Story 7.1, Story 9.1]
+      responses:
+        "200":
+          description: User, account, connection and session aggregates.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminStatisticsResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/participants:
+    get:
+      tags: [Administration]
+      summary: List the participant directory
+      operationId: listParticipants
+      x-api-id: API-041
+      x-user-stories: [Story 7.1, Story 7.2, Story 8.1]
+      parameters:
+        - name: role
+          in: query
+          schema: {type: string, enum: [student, mentor, admin]}
+        - name: account_status
+          in: query
+          schema: {type: string, enum: [active, pending_approval, suspended, deactivated]}
+        - name: search
+          in: query
+          schema: {type: string}
+        - name: onboarding_status
+          in: query
+          schema: {type: string, enum: [complete, incomplete]}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated participants with approved profile fields and onboarding state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ParticipantListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/mentors:
+    get:
+      tags: [Administration]
+      summary: List mentors
+      operationId: listMentors
+      x-api-id: API-042
+      x-user-stories: [Story 7.2, Story 7.3, Story 8.2]
+      parameters:
+        - name: is_available
+          in: query
+          schema: {type: string, enum: ["true", "false"]}
+        - name: category
+          in: query
+          schema: {type: string, enum: [bs_alumni, btech_alumni, ms_alumni, iic_csr_sponsor]}
+        - name: search
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Paginated mentor directory.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      tags: [Administration]
+      summary: Onboard an external or internal mentor
+      operationId: onboardMentor
+      x-api-id: API-042
+      x-user-stories: [Story 8.2, Story 5.1, Story 5.2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorOnboardInput"}
+            example:
+              email: external.mentor@example.com
+              password: MentorPass123
+              display_name: External Mentor
+              current_role: Engineering Manager
+              company: Beta Labs
+              industry: Technology
+              skills: [Python, Leadership]
+              max_mentees: 1
+      responses:
+        "201":
+          description: Mentor onboarded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    patch:
+      tags: [Administration]
+      summary: Update a mentor by user id in the request body
+      operationId: updateMentorByBody
+      x-api-id: API-042
+      x-user-stories: [Story 7.2, Story 5.2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MentorUpdateInput"
+                - type: object
+                  required: [user_id]
+                  properties:
+                    user_id: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Mentor updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/mentors/{id}:
+    patch:
+      tags: [Administration]
+      summary: Update a mentor by path id
+      operationId: updateMentor
+      x-api-id: API-042
+      x-user-stories: [Story 7.2, Story 5.2]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorUpdateInput"}
+            example:
+              account_status: active
+              is_available: true
+              max_mentees: 2
+      responses:
+        "200":
+          description: Mentor updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/mentors/external:
+    post:
+      tags: [Administration]
+      summary: Onboard an external industry/CSR sponsor mentor
+      operationId: onboardExternalMentor
+      x-api-id: API-068
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorOnboardInput"}
+      responses:
+        "201":
+          description: External mentor onboarded.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/mentors/{id}/verify:
+    post:
+      tags: [Administration]
+      summary: Verify and activate mentor profile
+      operationId: verifyMentorProfile
+      x-api-id: API-069
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                is_verified: {type: boolean, default: true}
+      responses:
+        "200":
+          description: Mentor verified.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /admin/connections:
+    get:
+      tags: [Administration]
+      summary: List connections and allotment tracker
+      operationId: listConnections
+      x-api-id: API-043
+      x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, paused, completed, cancelled, all]
+        - name: search
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Connection status, session health and privacy-safe pair summaries.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/reports/summary:
+    get:
+      tags: [Administration]
+      summary: Generate a program report
+      operationId: getReportsSummary
+      x-api-id: API-044
+      x-user-stories: [Story 9.1, Story 8.1]
+      parameters:
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+      responses:
+        "200":
+          description: Participation, connection health and domain breakdowns.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReportSummaryResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/reports/export.csv:
+    get:
+      tags: [Administration]
+      summary: Export the program report as CSV
+      operationId: exportReportCsv
+      x-api-id: API-045
+      x-user-stories: [Story 9.1, Story 8.1]
+      parameters:
+        - name: role
+          in: query
+          schema: {type: string, enum: [student, mentor, admin]}
+        - name: account_status
+          in: query
+          schema: {type: string, enum: [active, pending_approval, suspended, deactivated]}
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+      responses:
+        "200":
+          description: CSV attachment with participant, onboarding and session columns. Private message content is excluded.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentors:
+    get:
+      tags: [Mentorship Requests]
+      summary: Browse verified mentors for a student request
+      operationId: browseMentors
+      x-api-id: API-049
+      x-user-stories: [Story 2.1, Story 2.2, Story 3.1]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: search
+          in: query
+          schema: {type: string}
+        - name: skill
+          in: query
+          schema: {type: string}
+        - name: industry
+          in: query
+          schema: {type: string}
+        - name: available
+          in: query
+          schema: {type: boolean}
+      responses:
+        "200":
+          description: Verified active mentors ordered by shared-skill overlap.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorCandidateListResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /students/me/mentorship-requests:
+    get:
+      tags: [Mentorship Requests]
+      summary: List the signed-in student's mentorship requests
+      operationId: listStudentMentorshipRequests
+      x-api-id: API-051
+      x-user-stories: [Story 3.2]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: status
+          in: query
+          schema: {type: string, enum: [all, pending_mentor, pending_admin, approved, rejected], default: all}
+      responses:
+        "200":
+          description: Student request history with two-stage workflow status.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipRequestListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    post:
+      tags: [Mentorship Requests]
+      summary: Submit a mentorship request to a selected mentor
+      operationId: submitMentorshipRequest
+      x-api-id: API-050
+      x-user-stories: [Story 3.1]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorshipRequestInput"}
+      responses:
+        "201":
+          description: Request created in pending_mentor state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipRequestResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentors/me/mentorship-requests:
+    get:
+      tags: [Mentorship Requests]
+      summary: List requests addressed to the signed-in mentor
+      operationId: listMentorMentorshipRequests
+      x-api-id: API-052
+      x-user-stories: [Story 3.2, Story 5.1]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: status
+          in: query
+          schema: {type: string, enum: [all, pending_mentor, pending_admin, approved, rejected], default: all}
+      responses:
+        "200":
+          description: Incoming and decided requests for the signed-in mentor.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipRequestListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentorship-requests/{id}/mentor-decision:
+    post:
+      tags: [Mentorship Requests]
+      summary: Mentor accepts or declines a student request
+      operationId: decideMentorshipRequestAsMentor
+      x-api-id: API-053
+      x-user-stories: [Story 3.2, Story 5.1]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MentorDecisionInput"}
+      responses:
+        "200":
+          description: Decision recorded; acceptance creates a pending relationship for admin review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipRequestDecisionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /admin/mentorship-requests:
+    get:
+      tags: [Mentorship Requests, Administration]
+      summary: List the admin mentorship approval queue
+      operationId: listAdminMentorshipRequests
+      x-api-id: API-054
+      x-user-stories: [Story 2.3, Story 7.1]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: status
+          in: query
+          schema: {type: string, enum: [all, pending_mentor, pending_admin, approved, rejected], default: pending_admin}
+      responses:
+        "200":
+          description: Admin review queue with status counts and participant summaries.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminMentorshipRequestListResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/mentorship-requests/{id}/decision:
+    post:
+      tags: [Mentorship Requests, Administration]
+      summary: Admin approves or rejects a mentor-accepted match
+      operationId: decideMentorshipRequestAsAdmin
+      x-api-id: API-055
+      x-user-stories: [Story 2.3, Story 7.1]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AdminMentorshipDecisionInput"}
+      responses:
+        "200":
+          description: Match approved and activated, or rejected and cancelled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MentorshipRequestDecisionResponse"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /openapi.yaml:
+    get:
+      tags: [Documentation]
+      summary: Download this OpenAPI YAML document
+      operationId: getOpenApiYaml
+      security: []
+      x-api-id: API-027
+      responses:
+        "200":
+          description: Raw OpenAPI YAML.
+          content:
+            application/yaml:
+              schema: {type: string}
+
+  /openapi.json:
+    get:
+      tags: [Documentation]
+      summary: Get this OpenAPI document as JSON
+      operationId: getOpenApiJson
+      security: []
+      x-api-id: API-027
+      responses:
+        "200":
+          description: OpenAPI document as JSON.
+          content:
+            application/json:
+              schema: {type: object}
+
+  /docs:
+    get:
+      tags: [Documentation]
+      summary: Swagger UI
+      operationId: getSwaggerUi
+      security: []
+      x-api-id: API-027
+      responses:
+        "200":
+          description: Swagger UI HTML page.
+          content:
+            text/html:
+              schema: {type: string}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token returned by POST /auth/login or POST /auth/refresh.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, default: 1}
+    PerPage:
+      name: per_page
+      in: query
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    RelationshipId:
+      name: id
+      in: path
+      required: true
+      description: Mentorship relationship UUID.
+      schema: {type: string, format: uuid}
+
+  responses:
+    BadRequest:
+      description: Validation failure or malformed request body.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: A valid JSON request body is required.
+            code: bad_request
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+    Unauthorized:
+      description: Missing, invalid, expired or revoked JWT.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: Authentication required.
+            code: missing_token
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+    Forbidden:
+      description: Role, ownership or account-status check failed.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: You do not have permission to perform this action.
+            code: forbidden
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+    NotFound:
+      description: Resource or route not found.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: Resource not found.
+            code: not_found
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+    Conflict:
+      description: State transition or uniqueness conflict.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: Messages are only available for an active mentorship.
+            code: conflict
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+    ServerError:
+      description: Unexpected server error. Sensitive details are logged, not exposed.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+          example:
+            success: false
+            status: error
+            message: An unexpected error occurred.
+            code: internal_server_error
+            request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [success, status, message]
+      properties:
+        success: {type: boolean, example: false}
+        status: {type: string, example: error}
+        error: {type: string, description: Alias for message on global errors.}
+        message: {type: string}
+        code: {type: string, description: Stable machine-readable error code.}
+        request_id: {type: string, format: uuid}
+        missing_fields: {type: array, items: {type: string}}
+        allowed_categories: {type: array, items: {type: string}}
+        account_status: {type: string}
+        actual_role: {type: string}
+        required_roles: {type: array, items: {type: string}}
+        current_status: {type: string}
+        reason: {type: string}
+
+    SuccessEnvelope:
+      type: object
+      required: [success, status]
+      properties:
+        success: {type: boolean, example: true}
+        status: {type: string, example: success}
+        message: {type: string, nullable: true}
+        data: {type: object, additionalProperties: true}
+
+    Pagination:
+      type: object
+      properties:
+        page: {type: integer, example: 1}
+        per_page: {type: integer, example: 20}
+        total: {type: integer, example: 42}
+        pages: {type: integer, example: 3}
+        has_next: {type: boolean, example: true}
+        has_prev: {type: boolean, example: false}
+
+    UserBrief:
+      type: object
+      required: [id, display_name, email, role, account_status]
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string}
+        email: {type: string, format: email}
+        role: {type: string, enum: [student, mentor, admin]}
+        account_status: {type: string, enum: [active, pending_approval, suspended, deactivated]}
+
+    StudentBrief:
+      allOf:
+        - $ref: "#/components/schemas/UserBrief"
+        - type: object
+          properties:
+            cohort: {type: string, nullable: true}
+            program: {type: string, nullable: true}
+            academic_level: {type: string, nullable: true}
+            skills: {type: array, items: {type: string}}
+            career_interests: {type: array, items: {type: string}}
+            target_roles: {type: array, items: {type: string}}
+            target_industries: {type: array, items: {type: string}}
+            preferred_domains: {type: array, items: {type: string}}
+            has_active_mentor: {type: boolean}
+
+    MentorBrief:
+      allOf:
+        - $ref: "#/components/schemas/UserBrief"
+        - type: object
+          properties:
+            category: {type: string, nullable: true, enum: [bs_alumni, btech_alumni, ms_alumni, iic_csr_sponsor, null]}
+            degree_track: {type: string, nullable: true}
+            graduation_year: {type: integer, nullable: true}
+            csr_partner_org: {type: string, nullable: true}
+            current_role: {type: string, nullable: true}
+            company: {type: string, nullable: true}
+            industry: {type: string, nullable: true}
+            years_experience: {type: integer, nullable: true}
+            skills: {type: array, items: {type: string}}
+            specializations: {type: array, items: {type: string}}
+            bio: {type: string, nullable: true}
+            linkedin_url: {type: string, nullable: true}
+            is_available: {type: boolean}
+            max_mentees: {type: integer}
+            active_mentee_count: {type: integer}
+            preferred_communication: {type: string, nullable: true}
+            is_verified: {type: boolean}
+            availability: {type: object, additionalProperties: true}
+
+    Completeness:
+      type: object
+      required: [role, profile_exists, is_complete, missing_fields, completion_percentage, eligible_for_allotment]
+      properties:
+        role: {type: string, enum: [student, mentor, admin, unknown]}
+        profile_exists: {type: boolean}
+        is_complete: {type: boolean}
+        missing_fields: {type: array, items: {type: string}}
+        completion_percentage: {type: integer, minimum: 0, maximum: 100}
+        eligible_for_allotment: {type: boolean}
+
+    StudentProfileInput:
+      type: object
+      properties:
+        cohort: {type: string, example: Sept-2026}
+        academic_level: {type: string, example: Diploma}
+        program: {type: string, example: BS in Data Science & Applications}
+        skills: {type: array, items: {type: string}}
+        career_interests: {type: array, items: {type: string}}
+        target_roles: {type: array, items: {type: string}}
+        target_industries: {type: array, items: {type: string}}
+        preferred_domains: {type: array, items: {type: string}}
+        mentoring_needs: {type: string}
+        has_active_mentor: {type: boolean}
+
+    StudentProfile:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        cohort: {type: string, nullable: true}
+        academic_level: {type: string, nullable: true}
+        program: {type: string, nullable: true}
+        skills: {type: array, items: {type: string}}
+        career_interests: {type: array, items: {type: string}}
+        target_roles: {type: array, items: {type: string}}
+        target_industries: {type: array, items: {type: string}}
+        preferred_domains: {type: array, items: {type: string}}
+        mentoring_needs: {type: string, nullable: true}
+        has_active_mentor: {type: boolean}
+        profile_updated_at: {type: string, format: date-time, nullable: true}
+
+    MentorProfileInput:
+      type: object
+      required: [current_role, company, industry]
+      properties:
+        category: {type: string, enum: [bs_alumni, btech_alumni, ms_alumni, iic_csr_sponsor], default: bs_alumni}
+        degree_track: {type: string}
+        graduation_year: {type: integer, minimum: 0}
+        csr_partner_org: {type: string}
+        current_role: {type: string}
+        company: {type: string}
+        industry: {type: string}
+        years_experience: {type: integer, minimum: 0}
+        skills: {type: array, items: {type: string}}
+        specializations: {type: array, items: {type: string}}
+        availability: {type: object, additionalProperties: true}
+        bio: {type: string}
+        linkedin_url: {type: string}
+        is_available: {type: boolean, default: true}
+        max_mentees: {type: integer, minimum: 1, default: 1}
+        preferred_communication: {type: string}
+
+    MentorProfile:
+      allOf:
+        - $ref: "#/components/schemas/MentorProfileInput"
+        - type: object
+          properties:
+            id: {type: string, format: uuid}
+            user_id: {type: string, format: uuid}
+            active_mentee_count: {type: integer}
+            is_verified: {type: boolean}
+            created_at: {type: string, format: date-time, nullable: true}
+
+    ReferenceValue:
+      type: object
+      properties:
+        id: {type: integer}
+        category: {type: string, enum: [skill, interest, domain, guidance_area]}
+        name: {type: string}
+        is_active: {type: boolean}
+        sort_order: {type: integer}
+
+    Relationship:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid, nullable: true}
+        status: {type: string, enum: [pending, active, paused, completed, cancelled]}
+        started_at: {type: string, format: date-time, nullable: true}
+        ended_at: {type: string, format: date-time, nullable: true}
+        end_reason: {type: string, nullable: true}
+        rejection_reason: {type: string, nullable: true}
+
+    Session:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        relationship_id: {type: string, format: uuid}
+        topic: {type: string}
+        notes: {type: string, nullable: true}
+        scheduled_at: {type: string, format: date-time}
+        duration_minutes: {type: integer}
+        status: {type: string, enum: [scheduled, completed, cancelled, no_show]}
+        mentor_confirmed: {type: boolean}
+        student_confirmed: {type: boolean}
+        mentor_confirmed_at: {type: string, format: date-time, nullable: true}
+        student_confirmed_at: {type: string, format: date-time, nullable: true}
+        completed_at: {type: string, format: date-time, nullable: true}
+        created_by: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+
+    SessionInput:
+      type: object
+      required: [topic, scheduled_at]
+      properties:
+        topic: {type: string, maxLength: 255}
+        notes: {type: string, maxLength: 2000}
+        scheduled_at: {type: string, format: date-time, description: Must be in the future.}
+        duration_minutes: {type: integer, minimum: 15, maximum: 480, default: 30}
+
+    Progress:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        relationship_id: {type: string, format: uuid}
+        goal_title: {type: string}
+        milestone: {type: string, nullable: true}
+        notes: {type: string, nullable: true}
+        progress_percent: {type: integer, minimum: 0, maximum: 100}
+        task_completed: {type: boolean}
+        created_by: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+
+    ProgressInput:
+      type: object
+      required: [goal_title]
+      properties:
+        goal_title: {type: string, maxLength: 255}
+        milestone: {type: string, maxLength: 255}
+        notes: {type: string, maxLength: 2000}
+        progress_percent: {type: integer, minimum: 0, maximum: 100, default: 0}
+        task_completed: {type: boolean, default: false}
+
+    Message:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        relationship_id: {type: string, format: uuid}
+        sender_id: {type: string, format: uuid}
+        sender: {$ref: "#/components/schemas/UserBrief"}
+        body: {type: string}
+        sent_at: {type: string, format: date-time}
+        read_at: {type: string, format: date-time, nullable: true}
+
+    MessageInput:
+      type: object
+      required: [body]
+      properties:
+        body: {type: string, minLength: 1, maxLength: 2000}
+
+    SessionMetrics:
+      type: object
+      properties:
+        relationship_count: {type: integer}
+        total_sessions: {type: integer}
+        conducted_sessions: {type: integer}
+        scheduled_sessions: {type: integer}
+        attendance_rate: {type: number, format: float, example: 100.0}
+
+    ReallotmentInput:
+      type: object
+      required: [reason_category, detailed_justification]
+      properties:
+        reason_category: {type: string, enum: [mentor_unresponsive, domain_pivot, scheduling_conflict, lost_contact, other]}
+        detailed_justification: {type: string, minLength: 10, maxLength: 2000}
+
+    Reallotment:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        student_id: {type: string, format: uuid}
+        current_mentor_id: {type: string, format: uuid}
+        reason_category: {type: string}
+        detailed_justification: {type: string}
+        status: {type: string, enum: [pending_review, approved_reallotted, declined]}
+        admin_notes: {type: string, nullable: true}
+        created_at: {type: string, format: date-time}
+        resolved_at: {type: string, format: date-time, nullable: true}
+
+    MentorOnboardInput:
+      type: object
+      required: [email, password, display_name, current_role, company, industry]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, minLength: 8}
+        display_name: {type: string, maxLength: 150}
+        category: {type: string, enum: [bs_alumni, btech_alumni, ms_alumni, iic_csr_sponsor], default: bs_alumni}
+        degree_track: {type: string}
+        graduation_year: {type: integer, minimum: 0}
+        csr_partner_org: {type: string}
+        current_role: {type: string}
+        company: {type: string}
+        industry: {type: string}
+        years_experience: {type: integer, minimum: 0}
+        skills: {type: array, items: {type: string}}
+        specializations: {type: array, items: {type: string}}
+        availability: {type: object, additionalProperties: true}
+        bio: {type: string}
+        linkedin_url: {type: string}
+        is_available: {type: boolean, default: true}
+        max_mentees: {type: integer, minimum: 1, default: 1}
+        preferred_communication: {type: string}
+        is_verified: {type: boolean, default: true}
+
+    MentorUpdateInput:
+      type: object
+      properties:
+        display_name: {type: string, maxLength: 150}
+        account_status: {type: string, enum: [active, pending_approval, suspended, deactivated]}
+        category: {type: string, enum: [bs_alumni, btech_alumni, ms_alumni, iic_csr_sponsor]}
+        current_role: {type: string}
+        company: {type: string}
+        industry: {type: string}
+        degree_track: {type: string}
+        csr_partner_org: {type: string}
+        bio: {type: string}
+        linkedin_url: {type: string}
+        preferred_communication: {type: string}
+        years_experience: {type: integer, minimum: 0}
+        graduation_year: {type: integer, minimum: 0}
+        skills: {type: array, items: {type: string}}
+        specializations: {type: array, items: {type: string}}
+        availability: {type: object, additionalProperties: true}
+        is_available: {type: boolean}
+        is_verified: {type: boolean}
+        max_mentees: {type: integer, minimum: 1}
+
+    RegisterResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data: {$ref: "#/components/schemas/UserBrief"}
+
+    LoginResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            access_token: {type: string}
+            refresh_token: {type: string}
+            token_type: {type: string, example: Bearer}
+            user: {$ref: "#/components/schemas/UserBrief"}
+
+    RefreshResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            access_token: {type: string}
+            token_type: {type: string, example: Bearer}
+
+    CurrentUserResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            user: {$ref: "#/components/schemas/UserBrief"}
+            role: {type: string, enum: [student, mentor, admin]}
+            permissions: {type: array, items: {type: string}}
+            onboarding: {$ref: "#/components/schemas/Completeness"}
+
+    LogoutResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            revoked_tokens: {type: integer}
+
+    StudentProfileResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            action: {type: string, enum: [created, updated]}
+            profile: {$ref: "#/components/schemas/StudentProfile"}
+
+    StudentProfileDetailResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                profile:
+                  allOf:
+                    - $ref: "#/components/schemas/StudentProfile"
+                  nullable: true
+                completeness: {$ref: "#/components/schemas/Completeness"}
+
+    MentorProfileResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            action: {type: string, enum: [created, updated]}
+            profile: {$ref: "#/components/schemas/MentorProfile"}
+
+    MentorProfileDetailResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                profile:
+                  allOf:
+                    - $ref: "#/components/schemas/MentorProfile"
+                  nullable: true
+                completeness: {$ref: "#/components/schemas/Completeness"}
+                active_mentee_count: {type: integer}
+                remaining_capacity: {type: integer}
+
+    CompletenessResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                user_id: {type: string, format: uuid}
+                role: {type: string}
+                completeness: {$ref: "#/components/schemas/Completeness"}
+
+    ReferenceListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            count: {type: integer}
+            data:
+              type: object
+              properties:
+                skills: {type: array, items: {$ref: "#/components/schemas/ReferenceValue"}}
+                interests: {type: array, items: {$ref: "#/components/schemas/ReferenceValue"}}
+                domains: {type: array, items: {$ref: "#/components/schemas/ReferenceValue"}}
+                guidance_areas: {type: array, items: {$ref: "#/components/schemas/ReferenceValue"}}
+                category: {type: string}
+                values: {type: array, items: {$ref: "#/components/schemas/ReferenceValue"}}
+
+    StudentMentorshipResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                mentorship:
+                  allOf:
+                    - $ref: "#/components/schemas/Relationship"
+                  nullable: true
+                mentor:
+                  allOf:
+                    - $ref: "#/components/schemas/MentorBrief"
+                  nullable: true
+                pending_allotment:
+                  allOf:
+                    - $ref: "#/components/schemas/Relationship"
+                  nullable: true
+
+    AllotmentListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                allotments:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      relationship: {$ref: "#/components/schemas/Relationship"}
+                      student: {$ref: "#/components/schemas/StudentBrief"}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    MentorshipActionResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                relationship: {$ref: "#/components/schemas/Relationship"}
+                student: {$ref: "#/components/schemas/StudentBrief"}
+                requeue: {type: boolean}
+
+    MenteeListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                mentees:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      relationship: {$ref: "#/components/schemas/Relationship"}
+                      student: {$ref: "#/components/schemas/StudentBrief"}
+                      connection_status: {type: string}
+                      session_summary:
+                        type: object
+                        properties:
+                          total: {type: integer}
+                          completed: {type: integer}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    SessionResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                session: {$ref: "#/components/schemas/Session"}
+
+    SessionListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                sessions: {type: array, items: {$ref: "#/components/schemas/Session"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    ProgressResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                progress: {$ref: "#/components/schemas/Progress"}
+
+    ProgressListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                progress: {type: array, items: {$ref: "#/components/schemas/Progress"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    SessionMetricsResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                metrics: {$ref: "#/components/schemas/SessionMetrics"}
+                next_session:
+                  allOf:
+                    - $ref: "#/components/schemas/Session"
+                  nullable: true
+                generated_at: {type: string, format: date-time}
+
+    MessageResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                message: {$ref: "#/components/schemas/Message"}
+
+    MessageListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                messages: {type: array, items: {$ref: "#/components/schemas/Message"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    ReallotmentResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                reallotment_request: {$ref: "#/components/schemas/Reallotment"}
+
+    ReallotmentListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                reallotment_requests:
+                  type: array
+                  items:
+                    allOf:
+                      - $ref: "#/components/schemas/Reallotment"
+                      - type: object
+                        properties:
+                          student: {$ref: "#/components/schemas/StudentBrief"}
+                          current_mentor: {$ref: "#/components/schemas/MentorBrief"}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    ReallotmentDecisionResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                reallotment_request: {$ref: "#/components/schemas/Reallotment"}
+                closed_relationship: {$ref: "#/components/schemas/Relationship"}
+                new_relationship: {$ref: "#/components/schemas/Relationship"}
+                new_mentor: {$ref: "#/components/schemas/MentorBrief"}
+
+    MentorResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                mentor: {$ref: "#/components/schemas/MentorBrief"}
+
+    MentorListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                mentors: {type: array, items: {$ref: "#/components/schemas/MentorBrief"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    Participant:
+      allOf:
+        - $ref: "#/components/schemas/UserBrief"
+        - type: object
+          properties:
+            created_at: {type: string, format: date-time}
+            onboarding: {$ref: "#/components/schemas/Completeness"}
+            student_profile:
+              allOf:
+                - $ref: "#/components/schemas/StudentProfile"
+              nullable: true
+            mentor_profile:
+              allOf:
+                - $ref: "#/components/schemas/MentorProfile"
+              nullable: true
+
+    ParticipantListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                participants: {type: array, items: {$ref: "#/components/schemas/Participant"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    AdminStatisticsResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                total_users: {type: integer}
+                role_counts:
+                  type: object
+                  properties:
+                    student: {type: integer}
+                    mentor: {type: integer}
+                    admin: {type: integer}
+                account_status_counts:
+                  type: object
+                  additionalProperties: {type: integer}
+                connection_health:
+                  type: object
+                  additionalProperties: {type: integer}
+                sessions:
+                  type: object
+                  properties:
+                    total: {type: integer}
+                    completed: {type: integer}
+                    attendance_confirmed: {type: integer}
+                    attendance_rate: {type: number, format: float}
+                pending_reallotment_requests: {type: integer}
+                message_count: {type: integer}
+                generated_at: {type: string, format: date-time}
+
+    ConnectionListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                connections:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      relationship: {$ref: "#/components/schemas/Relationship"}
+                      student: {$ref: "#/components/schemas/StudentBrief"}
+                      mentor: {$ref: "#/components/schemas/MentorBrief"}
+                      session_summary:
+                        type: object
+                        properties:
+                          total: {type: integer}
+                          completed: {type: integer}
+                          scheduled: {type: integer}
+                      last_session_at: {type: string, format: date-time, nullable: true}
+                connection_health:
+                  type: object
+                  additionalProperties: {type: integer}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    ReportSummaryResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                range:
+                  type: object
+                  properties:
+                    from: {type: string, format: date-time, nullable: true}
+                    to: {type: string, format: date-time, nullable: true}
+                participation:
+                  type: object
+                  properties:
+                    total_students: {type: integer}
+                    total_mentors: {type: integer}
+                    students_with_active_mentor: {type: integer}
+                    mentors_available: {type: integer}
+                    mentors_at_capacity: {type: integer}
+                new_users:
+                  type: object
+                  properties:
+                    total: {type: integer}
+                    students: {type: integer}
+                    mentors: {type: integer}
+                connection_health:
+                  type: object
+                  additionalProperties: {type: integer}
+                sessions:
+                  type: object
+                  properties:
+                    total: {type: integer}
+                    completed: {type: integer}
+                    attendance_confirmed: {type: integer}
+                    attendance_rate: {type: number, format: float}
+                domain_breakdown:
+                  type: object
+                  properties:
+                    mentor_industries:
+                      type: object
+                      additionalProperties: {type: integer}
+                    student_domains:
+                      type: object
+                      additionalProperties: {type: integer}
+                generated_at: {type: string, format: date-time}
+
+    MentorCandidate:
+      allOf:
+        - $ref: "#/components/schemas/MentorBrief"
+        - type: object
+          properties:
+            available_slots: {type: integer, minimum: 0}
+            is_open: {type: boolean}
+            shared_skills: {type: array, items: {type: string}}
+            shared_skill_count: {type: integer, minimum: 0}
+            has_open_request: {type: boolean}
+            open_request_id: {type: string, format: uuid, nullable: true}
+            open_request_status:
+              type: string
+              nullable: true
+              enum: [pending_mentor, pending_admin, approved, rejected]
+
+    MentorshipRequest:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        student_id: {type: string, format: uuid}
+        mentor_id: {type: string, format: uuid}
+        request_summary: {type: string}
+        problem_statement: {type: string}
+        requested_topics: {type: array, items: {type: string}}
+        requested_skills: {type: array, items: {type: string}}
+        career_goal: {type: string, nullable: true}
+        expected_outcome: {type: string, nullable: true}
+        mentor_response: {type: string, nullable: true}
+        admin_notes: {type: string, nullable: true}
+        status:
+          type: string
+          enum: [draft, submitted, accepted, declined, cancelled]
+        flow_status:
+          type: string
+          enum: [pending_mentor, pending_admin, approved, rejected]
+        relationship_id: {type: string, format: uuid, nullable: true}
+        relationship_status:
+          type: string
+          nullable: true
+          enum: [pending, active, paused, completed, cancelled]
+        submitted_at: {type: string, format: date-time, nullable: true}
+        mentor_decided_at: {type: string, format: date-time, nullable: true}
+        admin_decided_at: {type: string, format: date-time, nullable: true}
+        student:
+          allOf:
+            - $ref: "#/components/schemas/StudentBrief"
+          nullable: true
+        mentor:
+          allOf:
+            - $ref: "#/components/schemas/MentorBrief"
+          nullable: true
+
+    MentorshipRequestInput:
+      type: object
+      required: [mentor_id, problem_statement, career_goal, expected_outcome]
+      properties:
+        mentor_id: {type: string, format: uuid}
+        problem_statement: {type: string, maxLength: 4000}
+        requested_skills: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
+        requested_topics: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
+        career_goal: {type: string, maxLength: 1000}
+        expected_outcome: {type: string, maxLength: 2000}
+
+    MentorDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [accept, decline]}
+        message: {type: string, maxLength: 2000}
+
+    AdminMentorshipDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approve, reject]}
+        notes: {type: string, maxLength: 2000}
+
+    MentorCandidateListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                mentors: {type: array, items: {$ref: "#/components/schemas/MentorCandidate"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+                filters:
+                  type: object
+                  properties:
+                    search: {type: string, nullable: true}
+                    skill: {type: string, nullable: true}
+                    industry: {type: string, nullable: true}
+                    available: {type: boolean}
+
+    MentorshipRequestResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                request: {$ref: "#/components/schemas/MentorshipRequest"}
+
+    MentorshipRequestListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                requests: {type: array, items: {$ref: "#/components/schemas/MentorshipRequest"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+
+    AdminMentorshipRequestListResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                requests: {type: array, items: {$ref: "#/components/schemas/MentorshipRequest"}}
+                pagination: {$ref: "#/components/schemas/Pagination"}
+                status_counts:
+                  type: object
+                  properties:
+                    pending_mentor: {type: integer}
+                    pending_admin: {type: integer}
+                    approved: {type: integer}
+                    rejected: {type: integer}
+
+    MentorshipRequestDecisionResponse:
+      allOf:
+        - $ref: "#/components/schemas/SuccessEnvelope"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                request: {$ref: "#/components/schemas/MentorshipRequest"}
+                relationship: {$ref: "#/components/schemas/Relationship"}
+                student:
+                  allOf:
+                    - $ref: "#/components/schemas/StudentBrief"
+                  nullable: true
