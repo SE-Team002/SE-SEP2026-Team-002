@@ -320,7 +320,7 @@ export default function StudentMentorship() {
 
     const scheduledDate = new Date(bookDate);
     if (isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
-      setBookError('Please select a valid future date and time for your 1:1 session.');
+      setBookError('Please select a valid future date and time for your mentor session.');
       setBookSubmitting(false);
       return;
     }
@@ -607,7 +607,7 @@ export default function StudentMentorship() {
                 className="btn-primary py-1.5 px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <CalendarDays size={13} />
-                <span>Book 1:1 Session</span>
+                <span>Book Session</span>
               </button>
             </div>
           </div>
@@ -665,7 +665,7 @@ export default function StudentMentorship() {
           ) : (
             <div className="card p-6 text-center text-xs text-black/50 dark:text-white/50 space-y-1">
               <p className="font-semibold text-black dark:text-white">No sessions recorded yet.</p>
-              <p>Your mentor can schedule and conduct 1:1 sessions with you. Verified sessions will appear here.</p>
+              <p>Your mentor can schedule and conduct sessions with you. Verified sessions will appear here.</p>
             </div>
           )}
         </div>
@@ -881,7 +881,7 @@ export default function StudentMentorship() {
         </div>
       )}
 
-      {/* Book 1:1 Session Modal */}
+      {/* Book Session Modal */}
       {showBookSessionModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
           <div className="card p-6 max-w-lg w-full relative space-y-4 shadow-2xl">

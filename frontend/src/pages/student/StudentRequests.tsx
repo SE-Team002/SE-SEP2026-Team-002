@@ -53,7 +53,7 @@ export default function StudentRequests() {
               allotmentType: r.requested_skills?.length ? `Skills (${r.requested_skills.join(', ')})` : 'Skill Match Priority',
               matchScore: 95,
               allottedDate: r.submitted_at ? new Date(r.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
-              interactionSummary: isApproved ? 'Connection Active • Ready for 1:1 Sessions' : 'Review in Progress',
+              interactionSummary: isApproved ? 'Connection Active • Ready for Mentor Sessions' : 'Review in Progress',
             };
           });
           setAllotments(mapped);

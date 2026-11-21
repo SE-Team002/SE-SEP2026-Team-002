@@ -54,12 +54,12 @@ export default function LoginPage() {
         </div>
 
         {/* Brand */}
-        <div className="relative z-10 flex items-center gap-3">
+        <Link to="/" className="relative z-10 flex items-center gap-3 w-fit hover:opacity-90 transition-opacity">
           <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-lg shadow-emerald-900/30">
             <GraduationCap size={22} />
           </div>
           <span className="font-bold text-white text-xl tracking-tight">MentorLink</span>
-        </div>
+        </Link>
 
         {/* Minimal Tagline */}
         <div className="relative z-10 max-w-xl">

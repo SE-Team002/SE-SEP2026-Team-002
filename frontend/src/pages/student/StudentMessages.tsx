@@ -226,7 +226,7 @@ export default function StudentMessages() {
           </div>
           <h2 className="text-base font-bold text-black dark:text-white">No Active Mentorship Chat</h2>
           <p className="text-xs text-black/60 dark:text-white/60 max-w-sm leading-relaxed">
-            Direct 1:1 messaging is enabled once your mentorship request is accepted by a mentor.
+            Direct messaging is enabled once your mentorship request is accepted by a mentor.
           </p>
           <div className="flex items-center gap-3">
             <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-4 text-xs font-bold">

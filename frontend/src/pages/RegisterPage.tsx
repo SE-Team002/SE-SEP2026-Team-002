@@ -38,12 +38,12 @@ export default function RegisterPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#142417]/90 via-[#142417]/30 to-[#142417]/50 dark:from-[#08090c]/90 dark:via-[#08090c]/30 dark:to-[#08090c]/50" />
         </div>
 
-        <div className="relative z-10 flex items-center gap-3">
+        <Link to="/" className="relative z-10 flex items-center gap-3 w-fit hover:opacity-90 transition-opacity">
           <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-lg shadow-emerald-900/30">
             <GraduationCap size={22} />
           </div>
           <span className="font-bold text-white text-xl tracking-tight">MentorLink</span>
-        </div>
+        </Link>
 
         <div className="relative z-10 max-w-xl">
           <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">

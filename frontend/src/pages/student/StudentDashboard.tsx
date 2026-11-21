@@ -267,7 +267,7 @@ export default function StudentDashboard() {
                 {upcomingSession ? `Meeting with ${mentorGuidance?.mentorName || 'Mentor'}` : 'No Upcoming Meetings'}
               </h4>
               <p className="text-xs text-black/50 dark:text-white/50 mt-1">
-                {upcomingSession ? `Scheduled: ${upcomingSession.scheduledAt}` : 'Coordinate with your mentor in Messages to schedule your next 1:1.'}
+                {upcomingSession ? `Scheduled: ${upcomingSession.scheduledAt}` : 'Coordinate with your mentor in Messages to schedule your next session.'}
               </p>
               {upcomingSession && (
                 <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed">

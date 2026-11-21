@@ -278,7 +278,7 @@ html.light #root {
   color: #09090b !important;
 }
 
-/* All Headings in Light Mode: Guaranteed Deep Rich Black */
+/* All Headings in Light Mode: Guaranteed Deep Rich Black (unless explicitly over dark imagery) */
 html:not(.dark) h1, html.light h1,
 html:not(.dark) h2, html.light h2,
 html:not(.dark) h3, html.light h3,
@@ -286,6 +286,11 @@ html:not(.dark) h4, html.light h4,
 html:not(.dark) h5, html.light h5,
 html:not(.dark) h6, html.light h6 {
   color: #09090b !important;
+}
+
+html:not(.dark) .preserve-white-heading,
+html.light .preserve-white-heading {
+  color: #ffffff !important;
 }
 
 /* Labels */
@@ -1138,3 +1143,266 @@ html.light .hover-lift:hover {
 }
 
 textarea.input { resize: none; }
+
+/* ── Accessibility Utilities ── */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+html {
+  scroll-padding-top: 84px;
+}
+
+.landing-shell :where(a:any-link, button, [role="tab"]):focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .landing-shell .stage-panel {
+    border: 1px solid CanvasText !important;
+  }
+  .landing-shell [role="tab"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* ── Larger-Than-Life Motion System ── */
+@keyframes hero-mask-rise {
+  from {
+    opacity: 0;
+    clip-path: inset(100% 0 0 0);
+    transform: translate3d(0, 48px, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes kinetic-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes marquee-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes marquee-right {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes levitate-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0);
+  }
+}
+
+@keyframes panel-curtain-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Scroll Progress Beam */
+.scroll-progress-beam {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 60;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #059669, #10b981, #eab308, #facc15);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-mask-rise {
+    animation: hero-mask-rise 0.95s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .hero-mask-rise-delay-1 {
+    animation: hero-mask-rise 0.95s 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .hero-mask-rise-delay-2 {
+    animation: hero-mask-rise 0.95s 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .kinetic-gradient-text {
+    background-size: 220% 220%;
+    animation: kinetic-gradient-flow 7s ease infinite;
+  }
+
+  .landing-shell[data-paused="false"] .marquee-track-left {
+    animation: marquee-left 28s linear infinite;
+  }
+
+  .landing-shell[data-paused="false"] .marquee-track-right {
+    animation: marquee-right 32s linear infinite;
+  }
+
+  .landing-shell[data-paused="false"] .levitate-slow {
+    animation: levitate-slow 6s ease-in-out infinite;
+  }
+
+  .landing-shell[data-paused="false"] .levitate-slow-delay {
+    animation: levitate-slow 7.5s 1.2s ease-in-out infinite;
+  }
+
+  .curtain-panel-enter {
+    animation: panel-curtain-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Native CSS Scroll-Driven Animations */
+  @supports (animation-timeline: scroll()) {
+    @keyframes beam-grow {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    .scroll-progress-beam {
+      animation: beam-grow auto linear;
+      animation-timeline: scroll(block root);
+    }
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes monument-zoom {
+      0% {
+        opacity: 0.35;
+        transform: scale(0.76) translate3d(0, 48px, 0);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.06) translate3d(0, 0, 0);
+      }
+      100% {
+        opacity: 0.45;
+        transform: scale(0.92) translate3d(0, -32px, 0);
+      }
+    }
+
+    @keyframes parallax-drift-up {
+      from {
+        transform: translate3d(0, 56px, 0);
+      }
+      to {
+        transform: translate3d(0, -48px, 0);
+      }
+    }
+
+    @keyframes parallax-drift-down {
+      from {
+        transform: translate3d(0, -36px, 0);
+      }
+      to {
+        transform: translate3d(0, 42px, 0);
+      }
+    }
+
+    .monument-scale {
+      animation: monument-zoom auto linear both;
+      animation-timeline: view(block);
+      animation-range: entry 0% exit 100%;
+    }
+
+    .parallax-stage {
+      overflow: clip;
+      view-timeline: --parallax-stage block;
+    }
+
+    .parallax-up {
+      animation: parallax-drift-up auto linear both;
+      animation-timeline: --parallax-stage;
+      animation-range: entry 0% exit 100%;
+    }
+
+    .parallax-down {
+      animation: parallax-drift-down auto linear both;
+      animation-timeline: --parallax-stage;
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-progress-beam {
+    display: none;
+  }
+  .marquee-track-left,
+  .marquee-track-right {
+    flex-wrap: wrap;
+    width: 100% !important;
+    justify-content: center;
+  }
+  .marquee-dup {
+    display: none;
+  }
+  .hero-mask-rise,
+  .hero-mask-rise-delay-1,
+  .hero-mask-rise-delay-2,
+  .kinetic-gradient-text,
+  .levitate-slow,
+  .levitate-slow-delay,
+  .curtain-panel-enter,
+  .monument-scale,
+  .parallax-up,
+  .parallax-down {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
+  }
+}
+
+/* Selected Tab Indicator (WCAG 1.4.1 non-color shape indicator) */
+.rb-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 12% 0 12%;
+  border-block-end: 2.5px solid #10b981;
+  border-radius: 999px;
+}
+
+html:not(.dark) .rb-tab-btn[aria-selected="true"]::after,
+html.light .rb-tab-btn[aria-selected="true"]::after {
+  border-block-end-color: #059669;
+}
