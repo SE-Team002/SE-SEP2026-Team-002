@@ -57,6 +57,11 @@ class MentorProfile(db.Model):
             'skills': self.skills or [],
             'specializations': self.specializations or [],
             'availability': self.availability or {},
+            'available_slots': (
+                self.availability.get('slots', [])
+                if isinstance(self.availability, dict) and isinstance(self.availability.get('slots'), list)
+                else (self.availability if isinstance(self.availability, list) else [])
+            ),
             'bio': self.bio,
             'linkedin_url': self.linkedin_url,
             'is_available': bool(self.is_available),

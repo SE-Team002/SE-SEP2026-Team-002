@@ -19,6 +19,26 @@ def user_brief(user):
     }
 
 
+def extract_available_slots(availability):
+    """Normalize mentor availability into a clean list of slot labels."""
+    if isinstance(availability, list):
+        return [str(slot).strip() for slot in availability if str(slot).strip()]
+    if isinstance(availability, dict):
+        if isinstance(availability.get("slots"), list):
+            return [str(slot).strip() for slot in availability["slots"] if str(slot).strip()]
+        slots = []
+        for day, times in availability.items():
+            if isinstance(times, list):
+                for t in times:
+                    val = f"{day} {t}".strip()
+                    if val:
+                        slots.append(val)
+            elif times:
+                slots.append(str(day).strip())
+        return slots
+    return []
+
+
 def student_brief(user):
     data = user_brief(user)
     if data is None:
@@ -36,6 +56,8 @@ def student_brief(user):
                 "target_roles": profile.target_roles or [],
                 "target_industries": profile.target_industries or [],
                 "preferred_domains": profile.preferred_domains or [],
+                "preferred_slots": profile.preferred_slots or [],
+                "resume_url": profile.resume_url,
                 "has_active_mentor": bool(profile.has_active_mentor),
             }
         )
@@ -49,6 +71,7 @@ def mentor_brief(user):
 
     profile = getattr(user, "mentor_profile", None)
     if profile is not None:
+        availability = profile.availability or {}
         data.update(
             {
                 "category": enum_value(profile.category) if profile.category else None,
@@ -68,7 +91,8 @@ def mentor_brief(user):
                 "active_mentee_count": profile.active_mentee_count,
                 "preferred_communication": profile.preferred_communication,
                 "is_verified": bool(profile.is_verified),
-                "availability": profile.availability or {},
+                "availability": availability,
+                "available_slots": extract_available_slots(availability),
             }
         )
     return data
@@ -152,6 +176,7 @@ def session_brief(session):
         "status": enum_value(session.status),
         "mentor_confirmed": bool(session.mentor_confirmed),
         "student_confirmed": bool(session.student_confirmed),
+        "mentor_feedback": session.mentor_feedback,
         "mentor_confirmed_at": iso(session.mentor_confirmed_at),
         "student_confirmed_at": iso(session.student_confirmed_at),
         "completed_at": iso(session.completed_at),
@@ -166,6 +191,10 @@ def message_brief(message):
         "relationship_id": str(message.relationship_id),
         "sender_id": str(message.sender_id),
         "body": message.body,
+        "attachment_url": message.attachment_url,
+        "attachment_name": message.attachment_name,
+        "file_type": message.file_type,
+        "file_size": message.file_size,
         "sent_at": iso(message.sent_at),
         "read_at": iso(message.read_at),
     }
@@ -180,6 +209,9 @@ def progress_brief(update):
         "notes": update.notes,
         "progress_percent": update.progress_percent,
         "task_completed": bool(update.task_completed),
+        "overall_progress": update.overall_progress,
+        "goals_achieved": update.goals_achieved,
+        "recommendation": update.recommendation,
         "created_by": str(update.created_by) if update.created_by else None,
         "created_at": iso(update.created_at),
     }

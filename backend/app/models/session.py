@@ -44,6 +44,7 @@ class MentorshipSession(db.Model):
 
     mentor_confirmed = db.Column(db.Boolean, nullable=False, default=False)
     student_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+    mentor_feedback = db.Column(db.Text)
     mentor_confirmed_at = db.Column(db.DateTime(timezone=True))
     student_confirmed_at = db.Column(db.DateTime(timezone=True))
     completed_at = db.Column(db.DateTime(timezone=True))
@@ -69,6 +70,7 @@ class MentorshipSession(db.Model):
             "status": self.status.value if hasattr(self.status, "value") else self.status,
             "mentor_confirmed": bool(self.mentor_confirmed),
             "student_confirmed": bool(self.student_confirmed),
+            "mentor_feedback": self.mentor_feedback,
             "completed_at": self.completed_at.isoformat() if self.completed_at else None,
             "created_by": str(self.created_by) if self.created_by else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,

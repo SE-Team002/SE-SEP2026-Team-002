@@ -23,7 +23,9 @@ class StudentProfile(db.Model):
     target_roles = db.Column(db.JSON, default=list)
     target_industries = db.Column(db.JSON, default=list)
     preferred_domains = db.Column(db.JSON, default=list)
+    preferred_slots = db.Column(db.JSON, default=list)
     mentoring_needs = db.Column(db.Text)
+    resume_url = db.Column(db.String(500))
     
     has_active_mentor = db.Column(db.Boolean, default=False)
     profile_updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -40,7 +42,9 @@ class StudentProfile(db.Model):
             'target_roles': self.target_roles or [],
             'target_industries': self.target_industries or [],
             'preferred_domains': self.preferred_domains or [],
+            'preferred_slots': self.preferred_slots or [],
             'mentoring_needs': self.mentoring_needs,
+            'resume_url': self.resume_url,
             'has_active_mentor': self.has_active_mentor,
             'profile_updated_at': (
                 self.profile_updated_at.isoformat()
