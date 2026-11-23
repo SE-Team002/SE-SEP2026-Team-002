@@ -1,5 +1,7 @@
 """Student-led mentor discovery and admin-approved mentorship requests."""
 
+import re
+
 from datetime import datetime, timezone
 
 from flask import request
@@ -25,6 +27,7 @@ from app.utils.validation import (
 )
 
 FLOW_STATUSES = {"pending_mentor", "pending_admin", "approved", "rejected"}
+_WORD_RE = re.compile(r"[a-z0-9+.#-]{2,}")
 
 
 def _now():
@@ -78,10 +81,64 @@ def _student_relationship(student_id, status):
     )
 
 
-def _mentor_candidate(user, student_skills, open_requests):
+def _tokenize_terms(values):
+    terms = set()
+    for val in values or []:
+        if isinstance(val, str):
+            for tok in _WORD_RE.findall(val.lower()):
+                terms.add(tok)
+    return terms
+
+
+def _slot_matches(mentor_slot: str, preferred_slots: list) -> bool:
+    """Match exact time-slot labels or coarse bucket names (weekends, weekdays_evening, etc.)."""
+    ms = mentor_slot.lower().strip()
+    is_weekend = any(d in ms for d in ("sat", "sun", "weekend"))
+    is_weekday = any(d in ms for d in ("mon", "tue", "wed", "thu", "fri", "weekday"))
+    is_evening = any(t in ms for t in ("17:", "18:", "19:", "20:", "21:", "evening"))
+    is_morning = any(t in ms for t in ("08:", "09:", "10:", "11:", "morning"))
+
+    for pref in preferred_slots:
+        p = str(pref).lower().strip()
+        if not p:
+            continue
+        if p == ms or p in ms or ms in p:
+            return True
+        if p == "weekends" and is_weekend:
+            return True
+        if p == "weekdays" and is_weekday:
+            return True
+        if p == "weekdays_evening" and is_weekday and is_evening:
+            return True
+        if p == "weekdays_morning" and is_weekday and is_morning:
+            return True
+    return False
+
+
+def _score_mentor_candidate(user, student_profile, open_requests):
     profile = getattr(user, "mentor_profile", None)
     if profile is None:
         return None
+
+    student_skills = {
+        value.lower()
+        for value in ((student_profile.skills or []) if student_profile else [])
+        if isinstance(value, str)
+    }
+    student_slots = [
+        value for value in ((student_profile.preferred_slots or []) if student_profile else [])
+        if isinstance(value, str) and value.strip()
+    ]
+    student_goal_terms = _tokenize_terms(
+        (
+            list(student_profile.career_interests or [])
+            + list(student_profile.target_roles or [])
+            + list(student_profile.preferred_domains or [])
+            + ([student_profile.mentoring_needs] if student_profile.mentoring_needs else [])
+        )
+        if student_profile
+        else []
+    )
 
     data = mentor_brief(user)
     slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
@@ -89,14 +146,40 @@ def _mentor_candidate(user, student_skills, open_requests):
         skill for skill in (profile.skills or [])
         if isinstance(skill, str) and skill.lower() in student_skills
     ]
+    available_slots = data.get("available_slots") or []
+    matched_slots = [
+        slot for slot in available_slots if _slot_matches(slot, student_slots)
+    ] if student_slots else []
+
+    mentor_goal_terms = _tokenize_terms(
+        list(profile.specializations or [])
+        + [profile.current_role, profile.industry, profile.degree_track, profile.bio]
+    )
+    goal_overlap = len(student_goal_terms & mentor_goal_terms)
+
+    skill_overlap = len(shared)
+    slot_overlap = len(matched_slots)
+    match_score = (skill_overlap * 3) + (slot_overlap * 2) + (goal_overlap * 2)
+    match_percent = min(99, 50 + match_score * 4) if match_score > 0 else 50
+
     open_request = open_requests.get(str(user.id))
 
     data.update(
         {
-            "available_slots": slots,
+            "available_slots_count": slots,
             "is_open": bool(profile.is_available and slots > 0),
             "shared_skills": shared,
-            "shared_skill_count": len(shared),
+            "shared_skill_count": skill_overlap,
+            "matched_slots": matched_slots,
+            "slot_match_count": slot_overlap,
+            "goal_match_count": goal_overlap,
+            "match_score": match_score,
+            "match_percent": match_percent,
+            "match_breakdown": {
+                "skills_overlap": skill_overlap,
+                "slot_overlap": slot_overlap,
+                "goal_overlap": goal_overlap,
+            },
             "has_open_request": open_request is not None,
             "open_request_id": str(open_request.id) if open_request else None,
             "open_request_status": (
@@ -122,9 +205,6 @@ def browse_mentors():
     }
 
     profile = getattr(user, "student_profile", None)
-    student_skills = {
-        value.lower() for value in (profile.skills or []) if isinstance(value, str)
-    }
     open_requests = {
         str(item.mentor_id): item
         for item in (
@@ -175,12 +255,13 @@ def browse_mentors():
         if search and search not in haystack:
             continue
 
-        candidate = _mentor_candidate(mentor, student_skills, open_requests)
+        candidate = _score_mentor_candidate(mentor, profile, open_requests)
         if candidate is not None:
             results.append(candidate)
 
     results.sort(
         key=lambda item: (
+            -int(item.get("match_score") or 0),
             -int(item.get("shared_skill_count") or 0),
             (item.get("display_name") or "").lower(),
         )
@@ -196,6 +277,73 @@ def browse_mentors():
                 "skill": skill or None,
                 "industry": industry or None,
                 "available": available_only,
+            },
+        }
+    )
+
+
+@api_bp.route("/students/me/suggested-mentors", methods=["GET"])
+@roles_required("student")
+def suggested_mentors():
+    """Recommend verified, open mentors ranked by skills, time slots, and career goal match."""
+    user = current_user()
+    page, per_page = get_pagination()
+    profile = getattr(user, "student_profile", None)
+
+    open_requests = {
+        str(item.mentor_id): item
+        for item in (
+            MentorshipRequest.query
+            .filter_by(student_id=user.id)
+            .filter(MentorshipRequest.status.in_(["submitted", "accepted"]))
+            .all()
+        )
+    }
+
+    mentors = (
+        User.query
+        .filter_by(role="mentor", account_status="active")
+        .order_by(User.display_name.asc())
+        .all()
+    )
+
+    ranked = []
+    for mentor in mentors:
+        m_profile = getattr(mentor, "mentor_profile", None)
+        if m_profile is None or not m_profile.is_verified or not m_profile.is_available:
+            continue
+        if (m_profile.active_mentee_count or 0) >= (m_profile.max_mentees or 0):
+            continue
+        candidate = _score_mentor_candidate(mentor, profile, open_requests)
+        if candidate is not None:
+            ranked.append(candidate)
+
+    ranked.sort(
+        key=lambda item: (
+            -int(item.get("match_score") or 0),
+            -int(item.get("shared_skill_count") or 0),
+            -int(item.get("slot_match_count") or 0),
+            (item.get("display_name") or "").lower(),
+        )
+    )
+
+    limit_param = request.args.get("limit")
+    if limit_param:
+        try:
+            limit = max(1, min(int(limit_param), 50))
+            ranked = ranked[:limit]
+        except ValueError:
+            pass
+
+    page_items, meta = _paginate(ranked, page, per_page)
+    return success(
+        data={
+            "mentors": page_items,
+            "pagination": meta,
+            "scoring_weights": {
+                "skills_overlap": 3,
+                "slot_overlap": 2,
+                "goal_overlap": 2,
             },
         }
     )
@@ -432,7 +580,7 @@ def mentor_decide_request(request_id):
 
     now = _now()
     item.mentor_response = note or (
-        "Accepted. Waiting for program approval."
+        "Accepted. Mentorship activated."
         if decision == "accept"
         else "Unable to take this request right now."
     )
@@ -474,19 +622,33 @@ def mentor_decide_request(request_id):
 
     if _student_relationship(item.student_id, "active") is not None:
         return error("The student already has an active mentorship.", 409)
-    if _student_relationship(item.student_id, "pending") is not None:
-        return error("The student already has a match awaiting admin approval.", 409)
 
+    # Phase 1: Activate mentorship immediately upon mentor acceptance (no admin bottleneck)
     relationship = MentorshipRelationship(
         request_id=item.id,
         student_id=item.student_id,
         mentor_id=item.mentor_id,
-        status="pending",
+        status="active",
         started_at=now,
     )
     db.session.add(relationship)
     db.session.flush()
     item.status = "accepted"
+    profile.active_mentee_count = (profile.active_mentee_count or 0) + 1
+
+    student = db.session.get(User, item.student_id)
+    if student is not None and student.student_profile is not None:
+        student.student_profile.has_active_mentor = True
+
+    stale_requests = (
+        MentorshipRequest.query
+        .filter_by(student_id=item.student_id, status="submitted")
+        .filter(MentorshipRequest.id != item.id)
+        .all()
+    )
+    for stale in stale_requests:
+        stale.status = "cancelled"
+        stale.admin_notes = "Cancelled because another mentorship was activated."
 
     record_audit(
         "mentorship_request.mentor_accept",
@@ -497,6 +659,7 @@ def mentor_decide_request(request_id):
             "student_id": str(item.student_id),
             "mentor_id": str(item.mentor_id),
             "relationship_id": str(relationship.id),
+            "direct_activation": True,
         },
     )
 
@@ -506,8 +669,9 @@ def mentor_decide_request(request_id):
         data={
             "request": mentorship_request_brief(item, include_student=True),
             "relationship": relationship_brief(relationship),
+            "student": student_brief(student),
         },
-        message="Mentor accepted. Awaiting admin approval.",
+        message="Mentor accepted and mentorship activated.",
     )
 
 
@@ -582,18 +746,26 @@ def admin_decide_mentorship_request(request_id):
         .first()
     )
     if relationship is None:
-        return error("Pending match not found for this request.", 409)
-    if enum_value(relationship.status) != "pending":
-        return error(
-            "This match has already been decided.",
-            409,
-            relationship_status=enum_value(relationship.status),
-        )
+        return error("Match not found for this request.", 409)
 
     data = json_body() or {}
     decision = str(data.get("decision") or "").strip().lower()
     if decision not in {"approve", "reject"}:
         return error("decision must be 'approve' or 'reject'.", 400)
+
+    rel_status = enum_value(relationship.status)
+    if decision == "approve" and rel_status != "pending":
+        return error(
+            "This match has already been activated.",
+            409,
+            relationship_status=rel_status,
+        )
+    if decision == "reject" and rel_status not in {"pending", "active"}:
+        return error(
+            "This match is already closed.",
+            409,
+            relationship_status=rel_status,
+        )
 
     notes = str(data.get("notes") or data.get("admin_notes") or "").strip()
     if len(notes) > 2000:
@@ -609,11 +781,29 @@ def admin_decide_mentorship_request(request_id):
     item.admin_decided_at = now
 
     if decision == "reject":
+        was_active = rel_status == "active"
         item.status = "declined"
         relationship.status = "cancelled"
         relationship.ended_at = now
         relationship.end_reason = "admin_declined"
         relationship.rejection_reason = item.admin_notes
+
+        if was_active:
+            mentor = db.session.get(User, item.mentor_id)
+            mentor_profile = getattr(mentor, "mentor_profile", None) if mentor else None
+            if mentor_profile is not None:
+                mentor_profile.active_mentee_count = max(
+                    (mentor_profile.active_mentee_count or 0) - 1, 0
+                )
+            student = db.session.get(User, item.student_id)
+            if student is not None and student.student_profile is not None:
+                other_active = (
+                    MentorshipRelationship.query
+                    .filter_by(student_id=item.student_id, status="active")
+                    .filter(MentorshipRelationship.id != relationship.id)
+                    .first()
+                )
+                student.student_profile.has_active_mentor = other_active is not None
         record_audit(
             "mentorship_request.admin_decline",
             actor=user,
