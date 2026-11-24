@@ -1,12 +1,13 @@
 """Canonical profile and onboarding-completeness endpoints."""
 
-from flask import jsonify
+from flask import jsonify, request
 
 from app.api import api_bp
 from app.api.routes import (
     create_or_update_mentor_profile,
     create_or_update_student_profile,
 )
+from app.extensions import db
 from app.models.mentor import MentorProfile
 from app.models.student import StudentProfile
 from app.services.profiles import (
@@ -16,6 +17,7 @@ from app.services.profiles import (
 )
 from app.utils.auth import current_user, roles_required
 from app.utils.responses import error, success
+from app.utils.uploads import RESUME_ALLOWED_EXTENSIONS, save_uploaded_file
 from app.utils.validation import json_body
 
 
@@ -131,4 +133,41 @@ def my_profile_completeness():
             "role": user_completeness(user)["role"],
             "completeness": user_completeness(user),
         }
+    )
+
+
+# ----------------------------------------------------------
+# Student CV Upload: POST /api/v1/students/me/resume
+# ----------------------------------------------------------
+
+@api_bp.route("/students/me/resume", methods=["POST"])
+@roles_required("student")
+def upload_student_resume():
+    user = current_user()
+    file_storage = request.files.get("file")
+
+    meta, upload_err = save_uploaded_file(
+        file_storage,
+        scope="resumes",
+        owner_id=str(user.id),
+        allowed_extensions=RESUME_ALLOWED_EXTENSIONS,
+    )
+    if upload_err:
+        return error(upload_err, 400)
+
+    profile = StudentProfile.query.filter_by(user_id=user.id).first()
+    if profile is None:
+        profile = StudentProfile(user_id=user.id)
+        db.session.add(profile)
+
+    profile.resume_url = meta["url"]
+    db.session.commit()
+
+    return success(
+        data={
+            "resume_url": meta["url"],
+            "attachment": meta,
+            "profile": profile.to_dict(),
+        },
+        message="Resume uploaded successfully.",
     )

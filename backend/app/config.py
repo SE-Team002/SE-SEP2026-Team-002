@@ -29,6 +29,8 @@ class Config:
     PORT = int(os.getenv("PORT", 8000))
     DEBUG = False
     TESTING = False
+    UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "uploads"))
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB max upload size
 
     # Database settings
     USE_SQLITE_FALLBACK = (

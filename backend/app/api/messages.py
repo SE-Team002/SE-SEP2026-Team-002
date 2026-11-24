@@ -2,15 +2,18 @@
 
 from datetime import datetime, timezone
 
+from flask import request, send_from_directory
+
 from app.api import api_bp
 from app.extensions import db
 from app.models.message import Message
-from app.models.relationship import MentorshipRelationship
+from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.user import User
 from app.services.mentorship import message_brief, pair_role, user_brief
-from app.utils.auth import current_user, roles_required
+from app.utils.auth import current_role, current_user, roles_required
 from app.utils.responses import error, success
-from app.utils.validation import get_pagination, json_body, paginate_query
+from app.utils.uploads import CHAT_ALLOWED_EXTENSIONS, save_uploaded_file, upload_root
+from app.utils.validation import get_pagination, json_body, paginate_query, parse_uuid
 
 
 def _relationship(relationship_id):
@@ -144,3 +147,100 @@ def mark_messages_read(relationship_id):
         },
         message=f"{len(unread_messages)} message(s) marked as read.",
     )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/attachments
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/attachments", methods=["POST"])
+@roles_required("student", "mentor")
+def upload_chat_attachment(relationship_id):
+    user = current_user()
+    relationship = _relationship(relationship_id)
+
+    denied = _deny_unless_active_pair(relationship, user)
+    if denied:
+        return denied
+
+    file_storage = request.files.get("file")
+    meta, upload_err = save_uploaded_file(
+        file_storage,
+        scope="mentorships",
+        owner_id=str(relationship.id),
+        allowed_extensions=CHAT_ALLOWED_EXTENSIONS,
+    )
+    if upload_err:
+        return error(upload_err, 400)
+
+    caption = str(request.form.get("body") or request.form.get("message") or "").strip()
+    if len(caption) > 2000:
+        return error("Message body cannot exceed 2000 characters.", 400)
+
+    message = Message(
+        relationship_id=relationship.id,
+        sender_id=user.id,
+        body=caption or f"Shared file: {meta['original_name']}",
+        attachment_url=meta["url"],
+        attachment_name=meta["original_name"],
+        file_type=meta["file_type"],
+        file_size=meta["file_size"],
+        sent_at=datetime.now(timezone.utc),
+    )
+    db.session.add(message)
+    db.session.commit()
+
+    return success(
+        data={
+            "message": _serialize(message),
+            "attachment": meta,
+        },
+        message="Attachment uploaded and sent.",
+        status=201,
+    )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/uploads/{scope}/{owner_id}/{filename}
+# ----------------------------------------------------------
+
+@api_bp.route("/uploads/<scope>/<owner_id>/<filename>", methods=["GET"])
+@roles_required("student", "mentor", "admin")
+def download_uploaded_file(scope, owner_id, filename):
+    user = current_user()
+    role = current_role()
+    owner_uuid = parse_uuid(owner_id)
+    if owner_uuid is None or "/" in filename or "\\" in filename or ".." in filename:
+        return error("Invalid upload path.", 400)
+
+    if scope == "mentorships":
+        relationship = _relationship(owner_uuid)
+        if relationship is None:
+            return error("Mentorship not found.", 404)
+        if pair_role(relationship, user.id) is None:
+            return error("Only pair members can access chat attachments.", 403)
+    elif scope == "resumes":
+        allowed = str(user.id) == str(owner_uuid) or role == "admin"
+        if not allowed and role == "mentor":
+            has_request = (
+                MentorshipRequest.query
+                .filter_by(student_id=owner_uuid, mentor_id=user.id)
+                .first()
+            ) is not None
+            has_rel = (
+                MentorshipRelationship.query
+                .filter_by(student_id=owner_uuid, mentor_id=user.id)
+                .first()
+            ) is not None
+            allowed = has_request or has_rel
+        if not allowed:
+            return error("You do not have permission to view this resume.", 403)
+    else:
+        return error("File not found.", 404)
+
+    target_dir = upload_root() / scope / str(owner_uuid)
+    if not (target_dir / filename).is_file():
+        return error("File not found.", 404)
+
+    download = str(request.args.get("download", "")).lower() in {"1", "true", "yes"}
+    return send_from_directory(str(target_dir), filename, as_attachment=download)

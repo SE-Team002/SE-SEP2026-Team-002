@@ -23,6 +23,7 @@ venv/
 .env.*.local
 *.db
 backend/logs/
+backend/uploads/
 
 # IDE & OS files
 .DS_Store
