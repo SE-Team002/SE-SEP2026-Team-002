@@ -12,10 +12,10 @@ export const adminApi = {
     return (data?.requests || data || []);
   },
 
-  decideMentorshipRequest: async (requestId: string, decision: 'approved' | 'rejected', notes?: string) => {
+  decideMentorshipRequest: async (requestId: string, decision: 'approve' | 'reject', notes?: string) => {
     const res = await apiClient.post(`/admin/mentorship-requests/${requestId}/decision`, {
       decision,
-      decision_notes: notes,
+      notes,
     });
     return res.data?.data || res.data;
   },
@@ -72,6 +72,11 @@ export const adminApi = {
 
   getReportsSummary: async () => {
     const res = await apiClient.get('/admin/reports/summary');
+    return res.data?.data || res.data;
+  },
+
+  getProgressReports: async (params?: { overall_progress?: string; relationship_id?: string }) => {
+    const res = await apiClient.get('/admin/progress-reports', { params });
     return res.data?.data || res.data;
   },
 

@@ -82,14 +82,14 @@ export default function AdminMatchApprovals() {
     const note = notes[id]?.trim();
 
     try {
-      await adminApi.decideMentorshipRequest(id, decision === 'approve' ? 'approved' : 'rejected', note);
+      await adminApi.decideMentorshipRequest(id, decision, note);
       setBackendRequests((prev) =>
         prev.map((r) =>
           r.id === id
             ? {
                 ...r,
                 status: decision === 'approve' ? 'approved' : 'rejected',
-                adminNotes: note || (decision === 'approve' ? 'Approved by Admin' : 'Declined by Admin'),
+                adminNotes: note || (decision === 'approve' ? 'Approved by Admin' : 'Terminated by Admin'),
               }
             : r
         )
@@ -105,9 +105,9 @@ export default function AdminMatchApprovals() {
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Match Review</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Match Oversight</h1>
         <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-          Program administration reviews mentor-accepted pairs before a mentorship becomes active.
+          Mentor-accepted matches activate immediately. Administration monitors active pairs and can intervene if required.
         </p>
       </div>
 

@@ -13,10 +13,14 @@ export interface MentorProfileData {
   specializations?: string[];
   bio?: string;
   is_available?: boolean;
+  available_slots?: string[];
+  availability?: Record<string, any>;
   max_mentees?: number;
   active_mentee_count?: number;
   preferred_communication?: string;
 }
+
+export type QualitativeProgressStatus = 'on_track' | 'needs_attention' | 'excellent';
 
 export const mentorsApi = {
   getProfile: async () => {
@@ -35,10 +39,10 @@ export const mentorsApi = {
     return (data?.requests || data || []);
   },
 
-  respondToRequest: async (requestId: string, decision: 'accepted' | 'declined', reason?: string) => {
+  respondToRequest: async (requestId: string, decision: 'accept' | 'decline', message?: string) => {
     const res = await apiClient.post(`/mentorship-requests/${requestId}/mentor-decision`, {
       decision,
-      rejection_reason: reason,
+      message,
     });
     return res.data?.data || res.data;
   },
@@ -71,9 +75,31 @@ export const mentorsApi = {
     return res.data?.data || res.data;
   },
 
-  confirmAttendance: async (sessionId: string) => {
-    const res = await apiClient.post(`/sessions/${sessionId}/attendance`);
+  confirmAttendance: async (
+    sessionId: string,
+    payload: { confirmed?: boolean; feedback_notes?: string } = { confirmed: true }
+  ) => {
+    const res = await apiClient.post(`/sessions/${sessionId}/attendance`, payload);
     return res.data?.data || res.data;
+  },
+
+  createProgressReport: async (
+    relationshipId: string,
+    payload: {
+      overall_progress: QualitativeProgressStatus;
+      goals_achieved: string;
+      recommendation: string;
+      goal_title?: string;
+    }
+  ) => {
+    const res = await apiClient.post(`/mentorships/${relationshipId}/progress-reports`, payload);
+    return res.data?.data || res.data;
+  },
+
+  getProgressReports: async (relationshipId: string) => {
+    const res = await apiClient.get(`/mentorships/${relationshipId}/progress-reports`);
+    const data = res.data?.data || res.data;
+    return data?.reports || [];
   },
 
   createProgressUpdate: async (relationshipId: string, payload: {

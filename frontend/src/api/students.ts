@@ -11,24 +11,43 @@ export interface StudentProfileData {
   target_roles?: string[];
   target_industries?: string[];
   preferred_domains?: string[];
+  preferred_slots?: string[];
   mentoring_needs?: string;
+  resume_url?: string;
   has_active_mentor?: boolean;
 }
 
 export interface MentorCandidate {
   id: string;
-  name: string;
+  name?: string;
+  display_name?: string;
   email: string;
   current_role?: string;
   company?: string;
   industry?: string;
   skills?: string[];
+  specializations?: string[];
+  bio?: string;
   degree_track?: string;
   graduation_year?: number;
-  available_slots?: number;
+  max_mentees?: number;
+  active_mentee_count?: number;
+  is_available?: boolean;
+  available_slots?: string[];
+  available_slots_count?: number;
   is_open?: boolean;
   shared_skills?: string[];
   shared_skill_count?: number;
+  matched_slots?: string[];
+  slot_match_count?: number;
+  goal_match_count?: number;
+  match_score?: number;
+  match_percent?: number;
+  match_breakdown?: {
+    skills_overlap: number;
+    slot_overlap: number;
+    goal_overlap: number;
+  };
   has_open_request?: boolean;
   open_request_id?: string;
   open_request_status?: string;
@@ -59,6 +78,29 @@ export const studentsApi = {
       mentors: (data?.mentors || data || []) as MentorCandidate[],
       pagination: data?.pagination || { page: 1, total_items: 0, total_pages: 1 },
     };
+  },
+
+  getSuggestedMentors: async (limit?: number) => {
+    const res = await apiClient.get('/students/me/suggested-mentors', {
+      params: limit ? { limit } : undefined,
+    });
+    const data = res.data?.data || res.data;
+    return (data?.mentors || []) as MentorCandidate[];
+  },
+
+  uploadResume: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post('/students/me/resume', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data?.data || res.data;
+  },
+
+  getProgressReports: async (relationshipId: string) => {
+    const res = await apiClient.get(`/mentorships/${relationshipId}/progress-reports`);
+    const data = res.data?.data || res.data;
+    return data?.reports || [];
   },
 
   getRequests: async (status: string = 'all') => {
