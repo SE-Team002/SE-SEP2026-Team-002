@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, FileText, X } from 'lucide-react';
 import { mentorsApi } from '@/api/mentors';
+import { openAuthenticatedUpload } from '@/api/uploads';
 
 interface DisplayRequest {
   id: string;
@@ -10,6 +11,7 @@ interface DisplayRequest {
   problemStatement: string;
   expectedOutcome: string;
   skills: string[];
+  resumeUrl?: string | null;
   isBackend?: boolean;
 }
 
@@ -36,6 +38,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
               problemStatement: r.problem_statement || r.request_summary || 'Mentorship Guidance',
               expectedOutcome: r.expected_outcome || 'Skill Building & Placement Support',
               skills: r.requested_skills?.length ? r.requested_skills : (r.student?.skills || ['Python']),
+              resumeUrl: r.student?.resume_url || null,
               isBackend: true,
             }));
           setRealRequests(pendingFromBackend);
@@ -57,7 +60,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
   async function decide(id: string, decision: 'accept' | 'reject') {
     const note = notes[id]?.trim();
     try {
-      await mentorsApi.respondToRequest(id, decision === 'accept' ? 'accepted' : 'declined', note);
+      await mentorsApi.respondToRequest(id, decision === 'accept' ? 'accept' : 'decline', note);
       setRealRequests((prev) => prev.filter((r) => r.id !== id));
     } catch (err) {
       console.error('Failed to submit decision to backend', err);
@@ -70,7 +73,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
         <div>
           <h2 className="font-bold text-black dark:text-white text-base">Incoming mentorship requests</h2>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Accept sends the match to program administration. Decline closes it.
+            Accepting a request activates the mentorship immediately. Declining closes it.
           </p>
         </div>
         <span className="badge-yellow text-[10px] font-bold shrink-0">{pending.length} pending</span>
@@ -129,6 +132,16 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
                   <X size={13} /> Decline
                 </button>
               </div>
+              {request.resumeUrl && (
+                <button
+                  type="button"
+                  onClick={() => openAuthenticatedUpload(request.resumeUrl!)}
+                  className="btn-secondary text-xs py-1.5 px-3 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileText size={13} className="text-emerald-500" />
+                  <span>View Student CV</span>
+                </button>
+              )}
             </div>
           </div>
           {!compact && (

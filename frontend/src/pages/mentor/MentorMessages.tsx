@@ -1,24 +1,62 @@
 import { useState, useRef, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Send, Search, Target, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Send, Search, Target, Paperclip, FileText, Download, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import {
-  getAssignedMentees,
-  AssignedMentee,
-  sendMenteeMessage,
-} from '@/mock/mentorData';
+import type { AssignedMentee } from '@/mock/mentorData';
 import { mentorsApi } from '@/api/mentors';
 import { messagesApi } from '@/api/messages';
+import { openAuthenticatedUpload } from '@/api/uploads';
+
+interface MentorChatMsg {
+  id: string;
+  senderName: string;
+  content: string;
+  attachmentUrl?: string | null;
+  attachmentName?: string | null;
+  fileSize?: number | null;
+  sentAt: string;
+  isOwn: boolean;
+}
+
+interface LiveMentee extends Omit<AssignedMentee, 'messages'> {
+  resumeUrl?: string | null;
+  messages: MentorChatMsg[];
+}
+
+function formatFileSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function MentorMessages() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [mentees, setMentees] = useState<AssignedMentee[]>([]);
-  const [selectedMenteeId, setSelectedMenteeId] = useState<string>('m-1');
+  const [mentees, setMentees] = useState<LiveMentee[]>([]);
+  const [selectedMenteeId, setSelectedMenteeId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function mapBackendMessages(msgs: any[], studentName: string): MentorChatMsg[] {
+    return msgs.map((apiMsg: any) => ({
+      id: apiMsg.id,
+      senderName: apiMsg.sender?.display_name || (apiMsg.sender_id === user?.id ? 'Me' : studentName),
+      content: apiMsg.body,
+      attachmentUrl: apiMsg.attachment_url || null,
+      attachmentName: apiMsg.attachment_name || null,
+      fileSize: apiMsg.file_size || null,
+      sentAt: apiMsg.sent_at
+        ? new Date(apiMsg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '',
+      isOwn: apiMsg.sender_id === user?.id || apiMsg.sender?.email === user?.email,
+    }));
+  }
 
   // Initialize and load mentees
   useEffect(() => {
@@ -28,7 +66,7 @@ export default function MentorMessages() {
       try {
         const apiMentees = await mentorsApi.getMentees();
         if (Array.isArray(apiMentees) && isMounted) {
-          const mapped: AssignedMentee[] = apiMentees.map((m: any, idx: number) => {
+          const mapped: LiveMentee[] = apiMentees.map((m: any, idx: number) => {
             const st = m.student || {};
             const rel = m.relationship || {};
             const name = st.display_name || 'Student Mentee';
@@ -51,6 +89,7 @@ export default function MentorMessages() {
               status: 'On Track',
               unreadCount: 0,
               tasks: [],
+              resumeUrl: st.resume_url || null,
               messages: [],
             };
           });
@@ -97,15 +136,7 @@ export default function MentorMessages() {
               m.id === activeMentee.id
                 ? {
                     ...m,
-                    messages: msgs.map((apiMsg: any) => ({
-                      id: apiMsg.id,
-                      senderName: apiMsg.sender?.display_name || (apiMsg.sender_id === user?.id ? 'Me' : activeMentee.studentName),
-                      content: apiMsg.body,
-                      sentAt: apiMsg.sent_at
-                        ? new Date(apiMsg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                        : '',
-                      isOwn: apiMsg.sender_id === user?.id || apiMsg.sender?.email === user?.email,
-                    })),
+                    messages: mapBackendMessages(msgs, activeMentee.studentName),
                   }
                 : m
             )
@@ -152,15 +183,7 @@ export default function MentorMessages() {
               m.id === activeMentee.id
                 ? {
                     ...m,
-                    messages: msgs.map((apiMsg: any) => ({
-                      id: apiMsg.id,
-                      senderName: apiMsg.sender?.display_name || 'Me',
-                      content: apiMsg.body,
-                      sentAt: apiMsg.sent_at
-                        ? new Date(apiMsg.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                        : '',
-                      isOwn: true,
-                    })),
+                    messages: mapBackendMessages(msgs, activeMentee.studentName),
                   }
                 : m
             )
@@ -192,6 +215,33 @@ export default function MentorMessages() {
         )
       );
       setSending(false);
+    }
+  }
+
+  async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !activeMentee || !isBackendPair) return;
+    setUploading(true);
+    setUploadError(null);
+    const caption = input.trim();
+    try {
+      await messagesApi.uploadAttachment(activeMentee.id, file, caption);
+      if (caption) setInput('');
+      const msgs = await messagesApi.getMessages(activeMentee.id);
+      if (Array.isArray(msgs)) {
+        setMentees((prev) =>
+          prev.map((m) =>
+            m.id === activeMentee.id
+              ? { ...m, messages: mapBackendMessages(msgs, activeMentee.studentName) }
+              : m
+          )
+        );
+      }
+    } catch (err: any) {
+      setUploadError(err.response?.data?.message || 'Could not upload attachment.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
     }
   }
 
@@ -307,6 +357,16 @@ export default function MentorMessages() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {activeMentee?.resumeUrl && (
+              <button
+                type="button"
+                onClick={() => openAuthenticatedUpload(activeMentee.resumeUrl!)}
+                className="btn-secondary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText size={13} className="text-emerald-500" />
+                <span>View CV</span>
+              </button>
+            )}
             <Link
               to="/dashboard/mentor/dashboard"
               className="btn-secondary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5"
@@ -334,11 +394,28 @@ export default function MentorMessages() {
               )}
               <div className={`max-w-[75%] sm:max-w-[70%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
                 <div
-                  className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
+                  className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium space-y-2 ${
                     msg.isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
                   }`}
                 >
-                  {msg.content}
+                  <p>{msg.content}</p>
+                  {msg.attachmentUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openAuthenticatedUpload(msg.attachmentUrl!, {
+                          download: true,
+                          filename: msg.attachmentName || 'attachment',
+                        })
+                      }
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-black/15 dark:bg-white/10 hover:bg-black/25 dark:hover:bg-white/20 text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <FileText size={13} />
+                      <span className="truncate max-w-[180px]">{msg.attachmentName || 'Attachment'}</span>
+                      {msg.fileSize ? <span className="opacity-70 font-mono">({formatFileSize(msg.fileSize)})</span> : null}
+                      <Download size={12} />
+                    </button>
+                  )}
                 </div>
                 <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
                   {msg.sentAt}
@@ -350,19 +427,40 @@ export default function MentorMessages() {
         </div>
 
         {/* Input Bar */}
+        {uploadError && (
+          <div className="px-4 py-1.5 bg-rose-500/10 border-t border-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px]">
+            {uploadError}
+          </div>
+        )}
         <form onSubmit={handleSendMessage} className="p-3 sm:p-4 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
           <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.png,.jpg,.jpeg"
+              onChange={handleFileSelected}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={!isBackendPair || uploading}
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach PDF, DOCX, PNG, or JPG"
+              className="btn-secondary py-2 px-3 flex items-center justify-center cursor-pointer disabled:opacity-40"
+            >
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Message ${activeMentee?.studentName.split(' ')[0]}...`}
+              placeholder={`Message ${activeMentee?.studentName?.split(' ')[0] || 'mentee'}...`}
               className="input flex-1 py-2 text-xs"
-              disabled={sending}
+              disabled={sending || uploading}
             />
             <button
               type="submit"
-              disabled={!input.trim() || sending}
+              disabled={!input.trim() || sending || uploading}
               className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <span>{sending ? 'Sending...' : 'Send'}</span>

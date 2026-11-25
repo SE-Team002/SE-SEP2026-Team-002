@@ -1,15 +1,29 @@
-import { useState, useEffect } from 'react';
-import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Save, Plus, X, Sparkles, Check, Clock, Upload, FileText, Loader2 } from 'lucide-react';
 import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
 import { studentsApi } from '@/api/students';
+import { openAuthenticatedUpload } from '@/api/uploads';
 
-const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
+const degreeOptions = ['BS in Data Science and Applications', 'BS in Electronic Systems', 'BS in Aeronautics and Space Technology', 'BS in Management and Data Science'];
 const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Consumer Tech', 'Healthcare'];
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
+const slotOptions = [
+  { id: 'weekdays_morning', label: 'Weekdays Morning' },
+  { id: 'weekdays_evening', label: 'Weekdays Evening' },
+  { id: 'weekends', label: 'Weekends' },
+  { id: 'Tue 18:30', label: 'Tue 18:30' },
+  { id: 'Thu 18:30', label: 'Thu 18:30' },
+  { id: 'Sat 09:00', label: 'Sat 09:00' },
+];
 
 export default function StudentProfile() {
   const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
+  const [preferredSlots, setPreferredSlots] = useState<string[]>(['weekdays_evening', 'weekends']);
+  const [resumeUrl, setResumeUrl] = useState<string | null>(null);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const resumeInputRef = useRef<HTMLInputElement>(null);
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
   const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
@@ -32,6 +46,12 @@ export default function StudentProfile() {
             mentoringNeeds: prof.mentoring_needs || prev.mentoringNeeds,
             careerGoal: prof.career_interests?.join(', ') || prev.careerGoal,
           }));
+          if (Array.isArray(prof.preferred_slots) && prof.preferred_slots.length > 0) {
+            setPreferredSlots(prof.preferred_slots);
+          }
+          if (prof.resume_url) {
+            setResumeUrl(prof.resume_url);
+          }
         }
       } catch (err) {
         console.warn('Could not fetch backend student profile, keeping local form', err);
@@ -85,6 +105,30 @@ export default function StudentProfile() {
     setAiSuggestions(null);
   }
 
+  function toggleSlot(slotId: string) {
+    setPreferredSlots((prev) =>
+      prev.includes(slotId) ? prev.filter((item) => item !== slotId) : [...prev, slotId]
+    );
+  }
+
+  async function handleResumeSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingResume(true);
+    setResumeError(null);
+    try {
+      const res = await studentsApi.uploadResume(file);
+      if (res?.resume_url) {
+        setResumeUrl(res.resume_url);
+      }
+    } catch (err: any) {
+      setResumeError(err.response?.data?.message || 'Failed to upload resume.');
+    } finally {
+      setUploadingResume(false);
+      e.target.value = '';
+    }
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     saveStudentProfile(form);
@@ -99,6 +143,7 @@ export default function StudentProfile() {
         target_roles: form.targetRoles,
         target_industries: form.targetIndustries,
         preferred_domains: form.targetRoles,
+        preferred_slots: preferredSlots,
         mentoring_needs: form.mentoringNeeds,
       });
     } catch (err) {
@@ -326,6 +371,82 @@ export default function StudentProfile() {
               <input name="githubUrl" value={form.githubUrl} onChange={handleChange} className="input font-mono text-xs" placeholder="https://github.com/…" />
             </div>
           </div>
+        </div>
+
+        {/* ══ Preferred Meeting Slots (Phase 2) ══ */}
+        <div className="card p-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <Clock size={16} className="text-emerald-500" />
+            <h2 className="font-bold text-black dark:text-white text-base">Preferred Meeting Slots</h2>
+          </div>
+          <p className="text-xs text-black/50 dark:text-white/50">
+            Used to rank mentors with matching open weekly schedules.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {slotOptions.map((slot) => {
+              const selected = preferredSlots.includes(slot.id);
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  onClick={() => toggleSlot(slot.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer border transition ${
+                    selected
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
+                  }`}
+                >
+                  {slot.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ══ Resume / CV Upload (Phase 3) ══ */}
+        <div className="card p-6 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-black dark:text-white text-base flex items-center gap-2">
+                <FileText size={16} className="text-emerald-500" />
+                <span>Resume / CV</span>
+              </h2>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                Upload your CV (PDF, DOCX, PNG, JPG up to 10 MB) so mentors can review your background.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                ref={resumeInputRef}
+                type="file"
+                accept=".pdf,.docx,.png,.jpg,.jpeg"
+                onChange={handleResumeSelected}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={uploadingResume}
+                onClick={() => resumeInputRef.current?.click()}
+                className="btn-secondary text-xs py-2 px-3.5 flex items-center gap-1.5 cursor-pointer"
+              >
+                {uploadingResume ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                <span>{uploadingResume ? 'Uploading...' : resumeUrl ? 'Replace CV' : 'Upload CV'}</span>
+              </button>
+              {resumeUrl && (
+                <button
+                  type="button"
+                  onClick={() => openAuthenticatedUpload(resumeUrl)}
+                  className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileText size={13} />
+                  <span>View Current CV</span>
+                </button>
+              )}
+            </div>
+          </div>
+          {resumeError && (
+            <p className="text-xs text-rose-500 font-medium">{resumeError}</p>
+          )}
         </div>
 
         <div className="flex justify-end">
