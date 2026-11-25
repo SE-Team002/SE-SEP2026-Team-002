@@ -1,34 +1,62 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { X, Search, Bell, Loader2 } from 'lucide-react';
+import { X, Search, Bell, Loader2, Clock, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { sharedSkillCount, useStudentProfile } from '@/mock/studentProfile';
 import { topMentorMatches } from '@/utils/mentorMatch';
-import { studentsApi } from '@/api/students';
+import { studentsApi, type MentorCandidate } from '@/api/students';
 import {
-  discoveryMentors as mockDiscoveryMentors,
-  submitMentorshipRequest,
-  useFlowRequests,
   useNotifyMentorIds,
   toggleMentorNotify,
   type DiscoveryMentor,
 } from '@/mock/mentorshipFlow';
 import { cn } from '@/utils/cn';
 
+interface EnrichedMentor extends DiscoveryMentor {
+  matchScore?: number;
+  matchPercent?: number;
+  matchedSlots?: string[];
+  availableSlots?: string[];
+  sharedSkills?: string[];
+}
+
+function toEnrichedMentor(m: MentorCandidate): EnrichedMentor {
+  return {
+    id: m.id,
+    name: m.name || m.display_name || 'Mentor',
+    role: m.current_role || 'Mentor',
+    company: m.company || 'Tech Partner',
+    industry: m.industry || 'Technology',
+    skills: m.skills?.length ? m.skills : ['Python'],
+    yearsExperience: (m as any).years_experience || 3,
+    graduationYear: m.graduation_year || 2021,
+    isAvailable: m.is_available ?? m.is_open ?? ((m.available_slots_count || 0) > 0),
+    maxMentees: m.max_mentees || 3,
+    activeMenteeCount: m.active_mentee_count || 0,
+    bio: m.bio || `${m.current_role || 'Alumni'} at ${m.company || 'Tech Partner'}. Available for BS mentorship.`,
+    matchScore: m.match_score ?? 0,
+    matchPercent: m.match_percent ?? 50,
+    matchedSlots: m.matched_slots || [],
+    availableSlots: Array.isArray(m.available_slots) ? m.available_slots : [],
+    sharedSkills: m.shared_skills || [],
+  };
+}
+
 export default function MentorDiscovery() {
   const { user } = useAuth();
   const profile = useStudentProfile();
-  const mockRequests = useFlowRequests();
   const notifyIds = useNotifyMentorIds();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [mentorsList, setMentorsList] = useState<DiscoveryMentor[]>([]);
+  const [mentorsList, setMentorsList] = useState<EnrichedMentor[]>([]);
+  const [backendSuggested, setBackendSuggested] = useState<EnrichedMentor[]>([]);
+  const [studentSkills, setStudentSkills] = useState<string[]>(profile.skills);
   const [loadingMentors, setLoadingMentors] = useState(false);
   const [realRequests, setRealRequests] = useState<any[]>([]);
 
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [query, setQuery] = useState('');
-  const [activeMentor, setActiveMentor] = useState<DiscoveryMentor | null>(null);
+  const [activeMentor, setActiveMentor] = useState<EnrichedMentor | null>(null);
   const [problemStatement, setProblemStatement] = useState('');
   const [careerGoal, setCareerGoal] = useState(profile.careerGoal);
   const [goalDraft, setGoalDraft] = useState(profile.careerGoal);
@@ -38,32 +66,33 @@ export default function MentorDiscovery() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Fetch real verified mentors from the backend
+  // Fetch live mentors, multi-factor recommendations, and student profile
   useEffect(() => {
     let mounted = true;
     setLoadingMentors(true);
 
-    studentsApi.browseMentors()
-      .then((res) => {
-        if (!mounted || !res.mentors) return;
-        const mapped: DiscoveryMentor[] = res.mentors.map((m: any) => ({
-          id: m.id,
-          name: m.name || m.display_name || 'Mentor',
-          role: m.current_role || 'Mentor',
-          company: m.company || 'Tech Partner',
-          industry: m.industry || 'Technology',
-          skills: m.skills || ['Python'],
-          yearsExperience: m.years_experience || 3,
-          graduationYear: m.graduation_year || 2021,
-          isAvailable: m.is_available ?? m.is_open ?? ((m.available_slots || 0) > 0),
-          maxMentees: m.max_mentees || 3,
-          activeMenteeCount: m.active_mentee_count || 0,
-          bio: m.bio || `${m.current_role || 'Alumni'} at ${m.company || 'Tech Partner'}. Available for BS mentorship.`,
-        }));
-        setMentorsList(mapped);
-      })
-      .catch((err) => {
-        console.warn('Could not load mentors from backend', err);
+    Promise.all([
+      studentsApi.browseMentors().catch(() => null),
+      studentsApi.getSuggestedMentors(6).catch(() => null),
+      studentsApi.getProfile().catch(() => null),
+    ])
+      .then(([browseRes, suggestedRes, profileRes]) => {
+        if (!mounted) return;
+        if (browseRes?.mentors) {
+          setMentorsList(browseRes.mentors.map(toEnrichedMentor));
+        }
+        if (Array.isArray(suggestedRes)) {
+          setBackendSuggested(suggestedRes.map(toEnrichedMentor));
+        }
+        const prof = profileRes?.profile || profileRes;
+        if (prof) {
+          if (Array.isArray(prof.skills) && prof.skills.length > 0) {
+            setStudentSkills(prof.skills);
+          }
+          if (Array.isArray(prof.career_interests) && prof.career_interests.length > 0 && !goalTouched) {
+            setGoalDraft(prof.career_interests.join(', '));
+          }
+        }
       })
       .finally(() => {
         if (mounted) setLoadingMentors(false);
@@ -91,10 +120,26 @@ export default function MentorDiscovery() {
     if (!goalTouched) setGoalDraft(profile.careerGoal);
   }, [profile.careerGoal, goalTouched]);
 
-  const suggestions = useMemo(
-    () => topMentorMatches(goalDraft, profile.skills, 3),
-    [goalDraft, profile.skills],
-  );
+  const suggestions = useMemo(() => {
+    if (!goalTouched && backendSuggested.length > 0) {
+      return backendSuggested.slice(0, 3).map((m) => ({
+        mentor: m,
+        fit: (m.matchPercent || 0) >= 65 ? ('Strong' as const) : (m.matchScore || 0) > 0 ? ('Partial' as const) : ('Stretch' as const),
+        sharedSkills: m.sharedSkills?.length ? m.sharedSkills : m.skills.filter((s) => studentSkills.some((sk) => sk.toLowerCase() === s.toLowerCase())),
+        reason: m.matchedSlots?.length
+          ? `${m.role} at ${m.company}. Matches ${m.matchedSlots.slice(0, 2).join(', ')}.`
+          : `${m.role} at ${m.company}. ${m.bio}`,
+        open: m.isAvailable && m.activeMenteeCount < m.maxMentees,
+        matchPercent: m.matchPercent,
+        matchedSlots: m.matchedSlots || [],
+      }));
+    }
+    return topMentorMatches(goalDraft, studentSkills, 3, mentorsList).map((match) => ({
+      ...match,
+      matchPercent: (match.mentor as EnrichedMentor).matchPercent,
+      matchedSlots: (match.mentor as EnrichedMentor).matchedSlots || [],
+    }));
+  }, [goalTouched, backendSuggested, goalDraft, studentSkills, mentorsList]);
   const noStrongFit = suggestions.length > 0 && suggestions.every((match) => match.fit !== 'Strong');
 
   const filtered = useMemo(() => {
@@ -110,9 +155,13 @@ export default function MentorDiscovery() {
   }, [mentorsList, query, selectedSkills]);
 
   const ranked = useMemo(() => {
-    return [...filtered].sort((a, b) => sharedSkillCount(b.skills, profile.skills) - sharedSkillCount(a.skills, profile.skills));
-  }, [filtered, profile.skills]);
-  const bestMatchId = ranked.length > 0 && sharedSkillCount(ranked[0].skills, profile.skills) > 0 ? ranked[0].id : null;
+    return [...filtered].sort((a, b) => {
+      const scoreDiff = (b.matchScore || 0) - (a.matchScore || 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      return sharedSkillCount(b.skills, studentSkills) - sharedSkillCount(a.skills, studentSkills);
+    });
+  }, [filtered, studentSkills]);
+  const bestMatchId = ranked.length > 0 && ((ranked[0].matchScore || 0) > 0 || sharedSkillCount(ranked[0].skills, studentSkills) > 0) ? ranked[0].id : null;
 
   const myRequests = useMemo(() => {
     if (realRequests.length > 0) {
@@ -184,8 +233,8 @@ export default function MentorDiscovery() {
 
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-3">
-          <h2 className="font-bold text-base tracking-tight">Suggested for your goal</h2>
-          <p className="text-[11px] text-black/40 dark:text-white/40">On this device</p>
+          <h2 className="font-bold text-base tracking-tight">Top Recommended Mentors</h2>
+          <p className="text-[11px] text-black/40 dark:text-white/40">Ranked by Skills, Time Slots &amp; Goals</p>
         </div>
         <label className="block">
           <span className="label">What do you want help with?</span>
@@ -200,6 +249,11 @@ export default function MentorDiscovery() {
             placeholder="Example: I want to become an ML engineer at a product company"
           />
         </label>
+        {loadingMentors && suggestions.length === 0 && (
+          <p className="text-xs text-black/50 dark:text-white/50 flex items-center gap-2">
+            <Loader2 size={14} className="animate-spin text-emerald-500" /> Loading mentor recommendations...
+          </p>
+        )}
         {noStrongFit && (
           <p className="text-xs text-black/60 dark:text-white/60">
             No strong fit in this pool. Edit the goal, or request a partial match.
@@ -215,15 +269,28 @@ export default function MentorDiscovery() {
                     <h3 className="font-bold text-sm">{match.mentor.name}</h3>
                     <p className="text-[11px] text-black/50 dark:text-white/50">{match.mentor.role} · {match.mentor.company}</p>
                   </div>
-                  <span className={match.fit === 'Strong' ? 'badge-emerald text-[10px]' : match.fit === 'Partial' ? 'badge-yellow text-[10px]' : 'badge-black text-[10px]'}>
-                    {match.fit}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {typeof match.matchPercent === 'number' && match.matchPercent > 0 && (
+                      <span className="badge-emerald text-[10px] font-bold flex items-center gap-1">
+                        <Sparkles size={10} /> {match.matchPercent}%
+                      </span>
+                    )}
+                    <span className={match.fit === 'Strong' ? 'badge-emerald text-[10px]' : match.fit === 'Partial' ? 'badge-yellow text-[10px]' : 'badge-black text-[10px]'}>
+                      {match.fit}
+                    </span>
+                  </div>
                 </div>
                 {match.sharedSkills.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {match.sharedSkills.slice(0, 3).map((skill) => (
                       <span key={skill} className="badge-emerald px-2 py-0.5 text-[10px]">{skill}</span>
                     ))}
+                  </div>
+                )}
+                {match.matchedSlots && match.matchedSlots.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-yellow-600 dark:text-yellow-300 font-semibold">
+                    <Clock size={11} />
+                    <span>Matches: {match.matchedSlots.slice(0, 2).join(', ')}</span>
                   </div>
                 )}
                 <p className="text-sm leading-relaxed text-black/75 dark:text-white/75">{match.reason}</p>
@@ -282,7 +349,7 @@ export default function MentorDiscovery() {
           })}
         </div>
         <p className="text-[11px] text-black/40 dark:text-white/40">
-          {ranked.length} mentor{ranked.length === 1 ? '' : 's'} · ranked by overlap with {profile.skills.slice(0, 3).join(', ')}
+          {ranked.length} mentor{ranked.length === 1 ? '' : 's'} · ranked by live skills, slots &amp; goal fit ({studentSkills.slice(0, 3).join(', ')})
         </p>
       </div>
 
@@ -290,7 +357,7 @@ export default function MentorDiscovery() {
         {ranked.map((mentor) => {
           const sent = existingRequest(mentor.id);
           const atCapacity = !mentor.isAvailable || mentor.activeMenteeCount >= mentor.maxMentees;
-          const overlap = sharedSkillCount(mentor.skills, profile.skills);
+          const overlap = sharedSkillCount(mentor.skills, studentSkills);
           const isBest = mentor.id === bestMatchId;
           const watching = notifyIds.includes(mentor.id);
           return (
@@ -303,7 +370,12 @@ export default function MentorDiscovery() {
                   <div>
                     <h2 className="font-bold text-sm">{mentor.name}</h2>
                     <p className="text-[11px] text-black/50 dark:text-white/50">{mentor.role} · {mentor.company}</p>
-                    {isBest && <span className="badge-yellow text-[10px] mt-1 inline-flex">Best match</span>}
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {isBest && <span className="badge-yellow text-[10px] inline-flex">Best match</span>}
+                      {typeof mentor.matchPercent === 'number' && mentor.matchPercent > 0 && (
+                        <span className="badge-emerald text-[10px] inline-flex">{mentor.matchPercent}% Match</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <span className={mentor.isAvailable && !atCapacity ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
@@ -313,12 +385,18 @@ export default function MentorDiscovery() {
               <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
               <div className="flex flex-wrap gap-1.5">
                 {mentor.skills.map((skill) => {
-                  const shared = profile.skills.some((item) => item.toLowerCase() === skill.toLowerCase());
+                  const shared = studentSkills.some((item) => item.toLowerCase() === skill.toLowerCase());
                   return (
                     <span key={skill} className={`${shared ? 'badge-yellow' : 'badge-emerald'} px-2 py-0.5 text-[10px]`}>{skill}</span>
                   );
                 })}
               </div>
+              {mentor.availableSlots && mentor.availableSlots.length > 0 && (
+                <p className="text-[11px] text-black/55 dark:text-white/55 flex items-center gap-1.5 flex-wrap">
+                  <Clock size={11} className="text-emerald-500" />
+                  <span>Slots: {mentor.availableSlots.slice(0, 3).join(', ')}</span>
+                </p>
+              )}
               <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
                 {overlap} shared skill{overlap === 1 ? '' : 's'} · Class of {mentor.graduationYear} · {mentor.activeMenteeCount}/{mentor.maxMentees} mentees
               </p>
@@ -382,7 +460,7 @@ export default function MentorDiscovery() {
             <div>
               <h2 className="text-lg font-bold tracking-tight pr-6">Request {activeMentor.name}</h2>
               <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                {activeMentor.role} at {activeMentor.company}. The mentor reviews this before administration approves the match.
+                {activeMentor.role} at {activeMentor.company}. Acceptance activates your mentorship workspace immediately.
               </p>
             </div>
 

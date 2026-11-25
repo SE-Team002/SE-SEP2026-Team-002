@@ -40,6 +40,11 @@ export default function MentorProfilePage() {
             specializations: prof.specializations?.length ? prof.specializations : prev.specializations,
             bio: prof.bio || prev.bio,
             isAvailable: prof.is_available ?? prev.isAvailable,
+            availableSlots: Array.isArray(prof.available_slots) && prof.available_slots.length
+              ? prof.available_slots
+              : Array.isArray(prof.availability?.slots) && prof.availability.slots.length
+                ? prof.availability.slots
+                : prev.availableSlots,
           }));
         }
       } catch (err) {
@@ -99,6 +104,7 @@ export default function MentorProfilePage() {
         specializations: form.specializations,
         bio: form.bio,
         is_available: form.isAvailable,
+        available_slots: form.availableSlots,
         max_mentees: form.maxMentees,
         preferred_communication: form.preferredCommunication,
       });
@@ -116,7 +122,7 @@ export default function MentorProfilePage() {
         <div>
           <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Profile & Preferences</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Alumni verification, guidance topics, and availability (Class Diagram: MentorProfile Entity)
+            Alumni affiliation, mentoring areas, and open weekly schedule
           </p>
         </div>
         {saved && (

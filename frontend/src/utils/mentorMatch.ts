@@ -1,4 +1,4 @@
-import { discoveryMentors, type DiscoveryMentor } from '@/mock/mentorshipFlow';
+import { type DiscoveryMentor } from '@/mock/mentorshipFlow';
 
 export type FitLabel = 'Strong' | 'Partial' | 'Stretch';
 
@@ -120,13 +120,18 @@ function scoreMentor(mentor: DiscoveryMentor, goal: string, skills: string[]): S
   };
 }
 
-export function rankMentors(goal: string, skills: string[], pool: DiscoveryMentor[] = discoveryMentors): MentorMatch[] {
+export function rankMentors(goal: string, skills: string[], pool: DiscoveryMentor[] = []): MentorMatch[] {
   return pool
     .map((mentor) => scoreMentor(mentor, goal.trim(), skills))
     .sort((a, b) => b.score - a.score || a.mentor.name.localeCompare(b.mentor.name))
     .map(({ score: _score, ...match }) => match);
 }
 
-export function topMentorMatches(goal: string, skills: string[], limit = 3): MentorMatch[] {
-  return rankMentors(goal, skills).slice(0, limit);
+export function topMentorMatches(
+  goal: string,
+  skills: string[],
+  limit = 3,
+  pool: DiscoveryMentor[] = []
+): MentorMatch[] {
+  return rankMentors(goal, skills, pool).slice(0, limit);
 }

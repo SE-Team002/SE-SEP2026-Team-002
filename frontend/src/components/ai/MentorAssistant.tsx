@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUp, Sparkles, X } from 'lucide-react';
 import { useStudentProfile } from '@/mock/studentProfile';
+import type { DiscoveryMentor } from '@/mock/mentorshipFlow';
+import { studentsApi } from '@/api/students';
 import { replyToStudent } from '@/utils/mentorAssistant';
 import type { MentorMatch } from '@/utils/mentorMatch';
 
@@ -32,9 +34,36 @@ export default function MentorAssistant() {
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([OPENING]);
+  const [liveMentors, setLiveMentors] = useState<DiscoveryMentor[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open || liveMentors.length > 0) return;
+    studentsApi
+      .browseMentors()
+      .then((res) => {
+        if (!Array.isArray(res.mentors)) return;
+        setLiveMentors(
+          res.mentors.map((m: any) => ({
+            id: m.id,
+            name: m.name || m.display_name || 'Mentor',
+            role: m.current_role || 'Mentor',
+            company: m.company || 'Partner',
+            industry: m.industry || 'Technology',
+            skills: m.skills || [],
+            yearsExperience: m.years_experience || 0,
+            graduationYear: m.graduation_year || 2021,
+            isAvailable: m.is_available ?? m.is_open ?? true,
+            maxMentees: m.max_mentees || 1,
+            activeMenteeCount: m.active_mentee_count || 0,
+            bio: m.bio || '',
+          }))
+        );
+      })
+      .catch(() => {});
+  }, [open, liveMentors.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,7 +95,7 @@ export default function MentorAssistant() {
     setPending(true);
     const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
     timer.current = window.setTimeout(() => {
-      const reply = replyToStudent(text, profile);
+      const reply = replyToStudent(text, profile, liveMentors);
       setMessages((prev) => [
         ...prev,
         { id: `assistant-${Date.now()}`, role: 'assistant', text: reply.text, matches: reply.matches },
