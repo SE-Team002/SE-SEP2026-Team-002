@@ -457,17 +457,18 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
     )
     assert accepted.status_code == 200, accepted.get_json()
     accepted_data = accepted.get_json()["data"]
-    assert accepted_data["request"]["flow_status"] == "pending_admin"
-    assert accepted_data["relationship"]["status"] == "pending"
+    assert accepted_data["request"]["flow_status"] == "approved"
+    assert accepted_data["relationship"]["status"] == "active"
+    assert accepted_data["student"]["has_active_mentor"] is True
 
     admin_queue = client.get(
-        "/api/v1/admin/mentorship-requests",
+        "/api/v1/admin/mentorship-requests?status=approved",
         headers=admin_headers,
     )
     assert admin_queue.status_code == 200
     queue_data = admin_queue.get_json()["data"]
     assert len(queue_data["requests"]) == 1
-    assert queue_data["status_counts"]["pending_admin"] == 1
+    assert queue_data["status_counts"]["approved"] == 1
 
     wrong_admin_actor = client.post(
         f"/api/v1/admin/mentorship-requests/{request_id}/decision",
@@ -476,16 +477,13 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
     )
     assert wrong_admin_actor.status_code == 403
 
-    approved = client.post(
+    # Approving an already mentor-activated match returns 409
+    already_active = client.post(
         f"/api/v1/admin/mentorship-requests/{request_id}/decision",
         headers=admin_headers,
-        json={"decision": "approve", "notes": "Match confirmed."},
+        json={"decision": "approve", "notes": "Already active."},
     )
-    assert approved.status_code == 200, approved.get_json()
-    approved_data = approved.get_json()["data"]
-    assert approved_data["relationship"]["status"] == "active"
-    assert approved_data["request"]["flow_status"] == "approved"
-    assert approved_data["student"]["has_active_mentor"] is True
+    assert already_active.status_code == 409
 
     approved_list = client.get(
         "/api/v1/students/me/mentorship-requests?status=approved",
@@ -499,7 +497,6 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
         assert {
             "mentorship_request.submit",
             "mentorship_request.mentor_accept",
-            "mentorship_request.admin_approve",
         } <= actions
 
 
@@ -611,19 +608,29 @@ def test_sessions_progress_and_message_history(client, app):
     assert listed.status_code == 200
     assert len(listed.get_json()["data"]["sessions"]) == 1
 
-    # API-031: Attendance confirmations
+    # API-031: Attendance confirmations (mentor provides required feedback_notes)
     assert client.post(
         f"/api/v1/sessions/{session_id}/attendance",
         headers=student_headers,
         json={"confirmed": True},
     ).status_code == 200
-    completed = client.post(
+    missing_feedback = client.post(
         f"/api/v1/sessions/{session_id}/attendance",
         headers=mentor_headers,
         json={"confirmed": True},
     )
+    assert missing_feedback.status_code == 400
+    completed = client.post(
+        f"/api/v1/sessions/{session_id}/attendance",
+        headers=mentor_headers,
+        json={
+            "confirmed": True,
+            "feedback_notes": "Strong architecture outline; continue with project prototype.",
+        },
+    )
     assert completed.status_code == 200
     assert completed.get_json()["data"]["session"]["status"] == "completed"
+    assert "Strong architecture" in completed.get_json()["data"]["session"]["mentor_feedback"]
 
     # API-033: Dashboard session metrics
     metrics = client.get(

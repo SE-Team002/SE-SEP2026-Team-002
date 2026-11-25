@@ -13,6 +13,7 @@ from app.api import api_bp
 from app.extensions import db
 from app.models.mentor import MentorProfile
 from app.models.message import Message
+from app.models.progress import ProgressUpdate
 from app.models.relationship import (
     MentorshipRelationship,
     ReallotmentRequest,
@@ -21,7 +22,9 @@ from app.models.session import MentorshipSession
 from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
+    progress_brief,
     relationship_brief,
+    session_brief,
     student_brief,
 )
 from app.services.profiles import user_completeness
@@ -627,6 +630,11 @@ def reports_summary():
     ]
 
     connection_health = Counter(enum_value(item.status) for item in connections)
+    progress_rows = ProgressUpdate.query.filter(
+        ProgressUpdate.overall_progress.isnot(None)
+    ).all()
+    progress_counts = Counter(row.overall_progress for row in progress_rows)
+    feedback_sessions_count = sum(1 for s in sessions if s.mentor_feedback)
 
     return success(
         data={
@@ -668,16 +676,82 @@ def reports_summary():
                 "total": len(sessions),
                 "completed": len(completed_sessions),
                 "attendance_confirmed": len(confirmed),
+                "feedback_logged": feedback_sessions_count,
                 "attendance_rate": (
                     round(len(confirmed) * 100 / len(completed_sessions), 2)
                     if completed_sessions else 0.0
                 ),
+            },
+            "progress_reports": {
+                "total": len(progress_rows),
+                "on_track": progress_counts.get("on_track", 0),
+                "needs_attention": progress_counts.get("needs_attention", 0),
+                "excellent": progress_counts.get("excellent", 0),
             },
             "domain_breakdown": {
                 "mentor_industries": dict(mentor_industries.most_common()),
                 "student_domains": dict(student_domains.most_common()),
             },
             "generated_at": iso(datetime.now(timezone.utc)),
+        }
+    )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/admin/progress-reports
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/progress-reports", methods=["GET"])
+@roles_required("admin")
+def admin_list_progress_reports():
+    page, per_page = get_pagination()
+    status_filter = (request.args.get("overall_progress") or "").strip().lower()
+    if status_filter and status_filter not in {"on_track", "needs_attention", "excellent"}:
+        return error("Invalid overall_progress filter.", 400)
+
+    rel_id_filter = request.args.get("relationship_id")
+    query = ProgressUpdate.query.filter(ProgressUpdate.overall_progress.isnot(None))
+    if status_filter:
+        query = query.filter_by(overall_progress=status_filter)
+    if rel_id_filter:
+        parsed = parse_uuid(rel_id_filter)
+        if parsed is None:
+            return error("Invalid relationship_id.", 400)
+        query = query.filter_by(relationship_id=parsed)
+
+    rows = query.order_by(ProgressUpdate.created_at.desc()).all()
+    reports = []
+    for row in rows:
+        rel = db.session.get(MentorshipRelationship, row.relationship_id)
+        item = progress_brief(row)
+        if rel is not None:
+            item["student"] = student_brief(db.session.get(User, rel.student_id))
+            item["mentor"] = mentor_brief(db.session.get(User, rel.mentor_id))
+        reports.append(item)
+
+    page_items, meta = _paginate_list(reports, page, per_page)
+
+    feedback_sessions = (
+        MentorshipSession.query
+        .filter(MentorshipSession.mentor_feedback.isnot(None))
+        .order_by(MentorshipSession.mentor_confirmed_at.desc())
+        .limit(20)
+        .all()
+    )
+    session_feedback = []
+    for sess in feedback_sessions:
+        rel = db.session.get(MentorshipRelationship, sess.relationship_id)
+        entry = session_brief(sess)
+        if rel is not None:
+            entry["student"] = student_brief(db.session.get(User, rel.student_id))
+            entry["mentor"] = mentor_brief(db.session.get(User, rel.mentor_id))
+        session_feedback.append(entry)
+
+    return success(
+        data={
+            "reports": page_items,
+            "session_feedback": session_feedback,
+            "pagination": meta,
         }
     )
 

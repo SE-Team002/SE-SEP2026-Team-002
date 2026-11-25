@@ -1,0 +1,345 @@
+"""Regression tests for Backend Action Plan Phases 1-5."""
+
+import io
+from datetime import datetime, timedelta, timezone
+
+from werkzeug.security import generate_password_hash
+
+from app.extensions import db
+from app.models.relationship import MentorshipRelationship
+from app.models.user import User
+
+PASSWORD = "TestPass123"
+ADMIN_PASSWORD = "AdminPass123"
+
+
+def _register(client, email, role="student", display_name="Test User"):
+    res = client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "password": PASSWORD,
+            "display_name": display_name,
+            "role": role,
+        },
+    )
+    assert res.status_code == 201, res.get_json()
+    return res.get_json()
+
+
+def _bearer(client, email, password=PASSWORD):
+    res = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200, res.get_json()
+    return {"Authorization": f"Bearer {res.get_json()['access_token']}"}
+
+
+def _uid(app, email):
+    with app.app_context():
+        return str(User.query.filter_by(email=email).one().id)
+
+
+def _setup_admin_student_mentor(client, app):
+    with app.app_context():
+        admin = User(
+            email="admin@test.local",
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            display_name="Test Admin",
+            role="admin",
+            account_status="active",
+        )
+        db.session.add(admin)
+        db.session.commit()
+
+    admin_h = _bearer(client, "admin@test.local", ADMIN_PASSWORD)
+    _register(client, "student@test.local", role="student", display_name="Student")
+    _register(client, "mentor@test.local", role="mentor", display_name="Mentor")
+    mentor_id = _uid(app, "mentor@test.local")
+    assert client.patch(
+        f"/api/v1/admin/mentors/{mentor_id}",
+        headers=admin_h,
+        json={"account_status": "active"},
+    ).status_code == 200
+
+    student_h = _bearer(client, "student@test.local")
+    mentor_h = _bearer(client, "mentor@test.local")
+
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=student_h,
+        json={
+            "cohort": "Sept-2026",
+            "academic_level": "Diploma",
+            "program": "BS in Data Science & Applications",
+            "skills": ["Python", "SQL"],
+            "career_interests": ["Data Science"],
+            "target_roles": ["Data Analyst"],
+            "target_industries": ["Technology"],
+            "preferred_domains": ["Technology"],
+        },
+    ).status_code == 201
+
+    assert client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_h,
+        json={
+            "category": "bs_alumni",
+            "degree_track": "Data Science",
+            "graduation_year": 2023,
+            "current_role": "Data Scientist",
+            "company": "Acme Corp",
+            "industry": "Technology",
+            "years_experience": 3,
+            "skills": ["Python", "Machine Learning"],
+            "specializations": ["Career Planning"],
+            "availability": {"days": ["Monday"], "time_slots": ["18:00-19:00"]},
+            "max_mentees": 2,
+        },
+    ).status_code == 201
+
+    return admin_h, student_h, mentor_h
+
+
+def _make_active_rel(app, student_email="student@test.local", mentor_email="mentor@test.local"):
+    with app.app_context():
+        s = User.query.filter_by(email=student_email).one()
+        m = User.query.filter_by(email=mentor_email).one()
+        rel = MentorshipRelationship(student_id=s.id, mentor_id=m.id, status="active")
+        db.session.add(rel)
+        db.session.commit()
+        return str(rel.id)
+
+
+def test_phase1_direct_activation_cancels_stale_and_increments_capacity(client, app):
+    admin_headers, student_headers, mentor_headers = _setup_admin_student_mentor(client, app)
+    _register(client, "mentor2@test.local", role="mentor", display_name="Mentor Two")
+    m1_id = _uid(app, "mentor@test.local")
+    m2_id = _uid(app, "mentor2@test.local")
+    assert client.patch(
+        f"/api/v1/admin/mentors/{m2_id}",
+        headers=admin_headers,
+        json={"account_status": "active"},
+    ).status_code == 200
+    mentor2_headers = _bearer(client, "mentor2@test.local")
+    assert client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor2_headers,
+        json={
+            "category": "bs_alumni",
+            "current_role": "Systems Lead",
+            "company": "Acme",
+            "industry": "Technology",
+            "skills": ["Systems", "Rust"],
+            "max_mentees": 2,
+        },
+    ).status_code == 201
+
+    req1 = client.post(
+        "/api/v1/students/me/mentorship-requests",
+        headers=student_headers,
+        json={
+            "mentor_id": m1_id,
+            "problem_statement": "Need guidance on BS Diploma projects.",
+            "career_goal": "Data Science",
+            "expected_outcome": "Shipped capstone project",
+        },
+    )
+    assert req1.status_code == 201
+    req1_id = req1.get_json()["data"]["request"]["id"]
+
+    req2 = client.post(
+        "/api/v1/students/me/mentorship-requests",
+        headers=student_headers,
+        json={
+            "mentor_id": m2_id,
+            "problem_statement": "Need systems architecture mentoring.",
+            "career_goal": "Backend Engineering",
+            "expected_outcome": "Clean service boundaries",
+        },
+    )
+    assert req2.status_code == 201
+    req2_id = req2.get_json()["data"]["request"]["id"]
+
+    accepted = client.post(
+        f"/api/v1/mentorship-requests/{req1_id}/mentor-decision",
+        headers=mentor_headers,
+        json={"decision": "accept"},
+    )
+    assert accepted.status_code == 200
+    data = accepted.get_json()["data"]
+    assert data["relationship"]["status"] == "active"
+    assert data["request"]["flow_status"] == "approved"
+
+    # Second mentor's stale request was automatically cancelled
+    stale_attempt = client.post(
+        f"/api/v1/mentorship-requests/{req2_id}/mentor-decision",
+        headers=mentor2_headers,
+        json={"decision": "accept"},
+    )
+    assert stale_attempt.status_code == 409
+
+    # Mentor 1 capacity count incremented immediately
+    m_profile = client.get("/api/v1/mentors/me/profile", headers=mentor_headers)
+    assert m_profile.get_json()["data"]["active_mentee_count"] == 1
+
+
+def test_phase2_suggested_mentors_ranking_with_skills_slots_and_goals(client, app):
+    admin_headers, student_headers, mentor1_headers = _setup_admin_student_mentor(client, app)
+    _register(client, "mentor_exact@test.local", role="mentor", display_name="Mentor Exact Fit")
+    m_exact_id = _uid(app, "mentor_exact@test.local")
+    assert client.patch(
+        f"/api/v1/admin/mentors/{m_exact_id}",
+        headers=admin_headers,
+        json={"account_status": "active"},
+    ).status_code == 200
+    mentor2_headers = _bearer(client, "mentor_exact@test.local")
+    assert client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor2_headers,
+        json={
+            "category": "bs_alumni",
+            "current_role": "Applied AI Engineer",
+            "company": "DeepTech",
+            "industry": "Technology",
+            "skills": ["Python", "FastAPI", "SQL"],
+            "specializations": ["AI Research", "Portfolio Review"],
+            "available_slots": ["Sat 09:00", "Tue 18:30"],
+            "max_mentees": 2,
+        },
+    ).status_code == 201
+
+    up_m1 = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor1_headers,
+        json={"available_slots": ["Wed 10:00"]},
+    )
+    assert up_m1.status_code == 200
+    assert up_m1.get_json()["profile"]["available_slots"] == ["Wed 10:00"]
+
+    up_s = client.put(
+        "/api/v1/students/me/profile",
+        headers=student_headers,
+        json={
+            "skills": ["Python", "SQL"],
+            "career_interests": ["AI Research"],
+            "preferred_slots": ["Sat 09:00", "weekdays_evening"],
+        },
+    )
+    assert up_s.status_code == 200
+    assert up_s.get_json()["profile"]["preferred_slots"] == ["Sat 09:00", "weekdays_evening"]
+
+    suggested = client.get("/api/v1/students/me/suggested-mentors", headers=student_headers)
+    assert suggested.status_code == 200
+    mentors = suggested.get_json()["data"]["mentors"]
+    assert len(mentors) >= 2
+    top = mentors[0]
+    assert top["email"] == "mentor_exact@test.local"
+    assert top["match_breakdown"]["skills_overlap"] == 2
+    assert top["match_breakdown"]["slot_overlap"] == 2
+    assert top["match_score"] > mentors[1]["match_score"]
+
+
+def test_phase3_resume_and_chat_file_uploads_with_access_control(client, app, tmp_path):
+    app.config["UPLOAD_FOLDER"] = str(tmp_path)
+    admin_headers, student_headers, mentor_headers = _setup_admin_student_mentor(client, app)
+    rel_id = _make_active_rel(app)
+
+    bad_resume = client.post(
+        "/api/v1/students/me/resume",
+        headers=student_headers,
+        data={"file": (io.BytesIO(b"malware"), "script.exe")},
+        content_type="multipart/form-data",
+    )
+    assert bad_resume.status_code == 400
+
+    good_resume = client.post(
+        "/api/v1/students/me/resume",
+        headers=student_headers,
+        data={"file": (io.BytesIO(b"%PDF-1.4 student cv"), "cv.pdf")},
+        content_type="multipart/form-data",
+    )
+    assert good_resume.status_code == 200, good_resume.get_json()
+    resume_url = good_resume.get_json()["data"]["resume_url"]
+    assert resume_url.startswith("/api/v1/uploads/resumes/")
+
+    _register(client, "other_s@test.local", role="student", display_name="Other Student")
+    other_student_headers = _bearer(client, "other_s@test.local")
+    assert client.get(resume_url, headers=mentor_headers).status_code == 200
+    assert client.get(resume_url, headers=other_student_headers).status_code == 403
+
+    chat_upload = client.post(
+        f"/api/v1/mentorships/{rel_id}/attachments",
+        headers=student_headers,
+        data={
+            "body": "Here is my project architecture diagram.",
+            "file": (io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "diagram.png"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert chat_upload.status_code == 201, chat_upload.get_json()
+    msg_data = chat_upload.get_json()["data"]["message"]
+    assert msg_data["attachment_name"] == "diagram.png"
+    att_url = msg_data["attachment_url"]
+
+    assert client.get(att_url, headers=mentor_headers).status_code == 200
+    assert client.get(att_url, headers=admin_headers).status_code == 403
+
+
+def test_phase4_progress_reports_and_admin_visibility(client, app):
+    admin_headers, student_headers, mentor_headers = _setup_admin_student_mentor(client, app)
+    rel_id = _make_active_rel(app)
+
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    sess = client.post(
+        f"/api/v1/mentorships/{rel_id}/sessions",
+        headers=mentor_headers,
+        json={"topic": "Foundation Review", "scheduled_at": future, "duration_minutes": 45},
+    )
+    assert sess.status_code == 201
+    sess_id = sess.get_json()["data"]["session"]["id"]
+
+    assert client.post(
+        f"/api/v1/sessions/{sess_id}/attendance",
+        headers=mentor_headers,
+        json={"confirmed": True, "feedback_notes": "Solid statistical reasoning; work on SQL joins next."},
+    ).status_code == 200
+
+    bad_rating = client.post(
+        f"/api/v1/mentorships/{rel_id}/progress-reports",
+        headers=mentor_headers,
+        json={
+            "overall_progress": "excellent",
+            "goals_achieved": "Finished milestone 1",
+            "recommendation": "Move to modeling",
+            "rating": 5,
+        },
+    )
+    assert bad_rating.status_code == 400
+
+    report = client.post(
+        f"/api/v1/mentorships/{rel_id}/progress-reports",
+        headers=mentor_headers,
+        json={
+            "overall_progress": "on_track",
+            "goals_achieved": "Completed EDA notebook and problem framing.",
+            "recommendation": "Build baseline regression benchmark before next session.",
+        },
+    )
+    assert report.status_code == 201, report.get_json()
+    assert report.get_json()["data"]["report"]["overall_progress"] == "on_track"
+
+    listed_reports = client.get(
+        f"/api/v1/mentorships/{rel_id}/progress-reports",
+        headers=student_headers,
+    )
+    assert listed_reports.status_code == 200
+    assert len(listed_reports.get_json()["data"]["reports"]) == 1
+
+    admin_reports = client.get("/api/v1/admin/progress-reports", headers=admin_headers)
+    assert admin_reports.status_code == 200
+    admin_data = admin_reports.get_json()["data"]
+    assert len(admin_data["reports"]) == 1
+    assert len(admin_data["session_feedback"]) == 1
+
+    summary = client.get("/api/v1/admin/reports/summary", headers=admin_headers)
+    assert summary.status_code == 200
+    assert summary.get_json()["data"]["progress_reports"]["on_track"] == 1
