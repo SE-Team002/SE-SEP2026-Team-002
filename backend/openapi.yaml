@@ -31,6 +31,8 @@ servers:
     description: Backward-compatible alias
 
 tags:
+  - name: Health
+    description: Service liveness and PostgreSQL/database readiness probes.
   - name: Authentication
     description: Registration, login, token refresh, current user and logout.
   - name: Profiles
@@ -57,7 +59,7 @@ security:
 
 x-team: SE-SEP2026-Team-002
 x-project: MentorLink
-x-api-scope: API-001 to API-055, excluding API-017 to API-020 (blind allotment engine); API-029 to API-039 handed off for teammate implementation
+x-api-scope: API-001 to API-069 plus extended progress, activity, and skill-bridge endpoints, excluding API-017 to API-020 (blind allotment engine); API-029 to API-039 handoff endpoints now implemented and documented.
 
 x-foundation-apis:
   API-001:
@@ -108,6 +110,7 @@ x-excluded-apis:
     reason: Database-level partial unique constraint deferred with the allotment engine.
 
 x-user-story-map:
+  Foundation: Core platform initialization, health probes, error contracts, and interactive API docs.
   Story 1.1: Student academic and skill profile creation.
   Story 1.2: Career goal and role interest specification.
   Story 1.3: Dynamic interest updates.
@@ -147,8 +150,59 @@ x-error-handling:
     "422": Semantic validation failure where applicable.
     "429": Rate limit exceeded where applicable.
     "500": Unexpected server error; details are logged, not exposed.
+    "503": Service or database dependency unavailable during readiness check.
 
 paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service liveness health check
+      description: Returns Flask process liveness metadata (`status`, `service`, `version`, `environment`, `timestamp`, `uptime_seconds`). Also accessible via `/health/live`.
+      operationId: getHealthLiveness
+      security: []
+      x-api-id: API-001
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Service process is healthy.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: healthy}
+                  service: {type: string, example: mentorlink-core-backend}
+                  version: {type: string, example: 1.0.0}
+                  environment: {type: string, example: development}
+                  timestamp: {type: string, format: date-time}
+                  uptime_seconds: {type: integer, example: 42}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /health/db:
+    get:
+      tags: [Health]
+      summary: Database connectivity readiness check
+      description: Executes a lightweight `SELECT 1` database query and reports SQL dialect, query latency in milliseconds, and connection pool metrics. Returns `503` if database connectivity fails. Also accessible via `/health/ready`.
+      operationId: getDatabaseReadiness
+      security: []
+      x-api-id: API-002
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Database connection is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string, example: ready}
+                  database: {type: string, example: connected}
+                  dialect: {type: string, example: postgresql}
+                  latency_ms: {type: number, example: 1.24}
+                  pool_status: {type: object}
+                  timestamp: {type: string, format: date-time}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
   /auth/register:
     post:
       tags: [Authentication]
@@ -245,6 +299,7 @@ paths:
     get:
       tags: [Authentication]
       summary: Get current user, role, permissions and onboarding state
+      description: "Returns the signed-in user's account details, role permissions, profile summary, and onboarding completeness state."
       operationId: getCurrentUser
       x-api-id: API-007
       x-user-stories: [Story 1.1, Story 5.1, Story 7.1]
@@ -286,6 +341,7 @@ paths:
     put:
       tags: [Profiles]
       summary: Create or update the signed-in student profile
+      description: "Creates or updates the signed-in student's profile including academic stream, career goals, preferred roles, skills, interests, and timetable slots."
       operationId: upsertStudentProfile
       x-api-id: API-010
       x-user-stories: [Story 1.1, Story 1.2, Story 1.3]
@@ -321,6 +377,7 @@ paths:
     get:
       tags: [Profiles]
       summary: Get the signed-in student profile and completeness state
+      description: "Retrieves the signed-in student's full profile along with computed profile completeness status."
       operationId: getStudentProfile
       x-api-id: API-011
       x-user-stories: [Story 1.1, Story 1.2, Story 2.3]
@@ -337,6 +394,7 @@ paths:
     put:
       tags: [Profiles]
       summary: Create or update the signed-in mentor profile
+      description: "Creates or updates the signed-in mentor's profile including specialization, domains, guidance areas, capacity (`max_mentees`), and availability slots."
       operationId: upsertMentorProfile
       x-api-id: API-012
       x-user-stories: [Story 5.1, Story 5.2]
@@ -376,6 +434,7 @@ paths:
     get:
       tags: [Profiles]
       summary: Get the signed-in mentor profile, availability and capacity
+      description: "Retrieves the signed-in mentor's profile, capacity metrics, verification state, and availability slots."
       operationId: getMentorProfile
       x-api-id: API-013
       x-user-stories: [Story 5.1, Story 5.2]
@@ -392,6 +451,7 @@ paths:
     get:
       tags: [Profiles]
       summary: Get onboarding completeness for the signed-in user
+      description: "Returns a checklist of missing and completed onboarding fields for the signed-in student or mentor."
       operationId: getMyCompleteness
       x-api-id: API-016
       x-user-stories: [Story 1.1, Story 2.2, Story 5.1, Story 7.1]
@@ -407,6 +467,7 @@ paths:
     get:
       tags: [Reference Data]
       summary: List approved skills
+      description: "Lists curated skill tags grouped by category for student and mentor profiles and discovery filters."
       operationId: listSkills
       x-api-id: API-014
       x-user-stories: [Story 1.2, Story 2.1, Story 2.2]
@@ -422,6 +483,7 @@ paths:
     get:
       tags: [Reference Data]
       summary: List interests, domains and guidance areas
+      description: "Lists approved student and mentor interest taxonomy items."
       operationId: listInterests
       x-api-id: API-015
       x-user-stories: [Story 1.2, Story 1.3, Story 2.1]
@@ -445,6 +507,7 @@ paths:
     get:
       tags: [Reference Data]
       summary: List approved domains
+      description: "Lists approved academic and industry domain categories."
       operationId: listDomains
       x-api-id: API-015
       x-user-stories: [Story 1.2, Story 2.1]
@@ -460,6 +523,7 @@ paths:
     get:
       tags: [Reference Data]
       summary: List mentor guidance areas
+      description: "Lists supported mentorship guidance focus areas such as capstone, placements, research, or technical interviews."
       operationId: listGuidanceAreas
       x-api-id: API-015
       x-user-stories: [Story 5.1, Story 2.2]
@@ -492,6 +556,7 @@ paths:
     get:
       tags: [Mentorship]
       summary: List my allotment inbox
+      description: "Lists mentorship allotments assigned to the signed-in mentor filterable by lifecycle status."
       operationId: listMentorAllotments
       x-api-id: API-022
       x-user-stories: [Story 6.1, Story 7.1, Story 7.3]
@@ -518,6 +583,7 @@ paths:
     post:
       tags: [Mentorship]
       summary: Accept a pending allotment
+      description: "Allows the allotted mentor to accept a pending mentorship assignment and transition it toward active status."
       operationId: acceptMentorship
       x-api-id: API-023
       x-user-stories: [Story 6.1, Story 4.1, Story 2.3]
@@ -539,6 +605,7 @@ paths:
     post:
       tags: [Mentorship]
       summary: Reject a pending allotment with a reason
+      description: "Allows the allotted mentor to decline a pending mentorship assignment with a documented rejection reason."
       operationId: rejectMentorship
       x-api-id: API-024
       x-user-stories: [Story 6.1, Story 7.3]
@@ -573,6 +640,7 @@ paths:
     get:
       tags: [Mentorship]
       summary: List my active mentees
+      description: "Lists active mentees paired with the signed-in mentor alongside latest session and goal status."
       operationId: listMentorMentees
       x-api-id: API-025
       x-user-stories: [Story 6.2, Story 6.3, Story 2.3]
@@ -592,6 +660,7 @@ paths:
     post:
       tags: [Mentorship]
       summary: Close an active mentorship
+      description: "Closes an active mentorship relationship after completion or administrative review and writes an audit entry."
       operationId: closeMentorship
       x-api-id: API-026
       x-user-stories: [Story 6.2, Story 7.1, Story 9.1]
@@ -624,6 +693,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create a mentorship session
+      description: "Schedules a new mentoring session for an active mentorship relationship."
       operationId: createSession
       x-api-id: API-029
       x-user-stories: [Story 4.1, Story 6.2]
@@ -653,6 +723,7 @@ paths:
     get:
       tags: [Sessions]
       summary: List sessions for a mentorship
+      description: "Lists scheduled, completed, and missed sessions belonging to a mentorship relationship."
       operationId: listSessions
       x-api-id: API-030
       x-user-stories: [Story 4.1, Story 6.2]
@@ -721,6 +792,8 @@ paths:
     post:
       tags: [Sessions]
       summary: Submit session discussion log and action items
+      description: "Records structured session discussion topics, notes, and follow-up action items after a mentoring session."
+      x-user-stories: [Story 4.3, Story 6.2, Story 6.4]
       operationId: submitSessionLog
       x-api-id: API-060
       parameters:
@@ -753,6 +826,8 @@ paths:
     get:
       tags: [Sessions]
       summary: Retrieve session discussion log and action items
+      description: "Retrieves the recorded discussion log, mentor notes, and action items for a session."
+      x-user-stories: [Story 4.3, Story 6.2, Story 6.4]
       operationId: getSessionLog
       x-api-id: API-061
       parameters:
@@ -771,6 +846,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create a progress or milestone record
+      description: "Records a milestone or quantitative progress checkpoint entry for an active mentorship."
       operationId: createProgressUpdate
       x-api-id: API-032
       x-user-stories: [Story 6.3, Story 4.1]
@@ -801,6 +877,8 @@ paths:
     get:
       tags: [Sessions]
       summary: List progress updates for a mentorship
+      description: "Lists chronological milestone and progress checkpoint entries recorded for a mentorship."
+      x-user-stories: [Story 4.1, Story 6.3]
       operationId: listProgressUpdates
       parameters:
         - $ref: "#/components/parameters/RelationshipId"
@@ -820,6 +898,7 @@ paths:
     get:
       tags: [Sessions]
       summary: Get session metrics for the signed-in participant
+      description: "Computes summary session counts, attendance totals, and upcoming schedule metrics for the signed-in participant."
       operationId: getSessionMetrics
       x-api-id: API-033
       x-user-stories: [Story 6.2, Story 4.3]
@@ -835,6 +914,8 @@ paths:
     get:
       tags: [Sessions]
       summary: Get Skill-Bridge Radar gap analysis and synthesized next topic
+      description: "Computes Student Covered vs. Mentor Benchmark axis scores (0 to 100) and concentric rings (`core`, `bridged`, `active`, `target_gaps`) from completed tasks, confirmed sessions, progress reports, session feedback, and career goals, plus a synthesized next topic."
+      x-user-stories: [Story 1.2, Story 2.2, Story 4.1, Story 6.3]
       operationId: getSkillBridgeRadar
       parameters:
         - name: relationship_id
@@ -852,7 +933,7 @@ paths:
 
   /mentorships/{id}/messages:
     get:
-      tags: [Messages]
+      tags: [Communication]
       summary: List messages in a mentorship thread
       description: Accessible only to the mentor and student in the active pair. Admins and IIC coordinators are explicitly denied access.
       operationId: listMessages
@@ -873,8 +954,9 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
     post:
-      tags: [Messages]
+      tags: [Communication]
       summary: Send a message in a mentorship thread
+      description: "Sends a private persistent message from one active mentorship participant (student or mentor) to the other."
       operationId: sendMessage
       x-api-id: API-035
       x-user-stories: [Story 5.1, Story 5.2]
@@ -901,8 +983,10 @@ paths:
 
   /mentorships/{id}/messages/read:
     post:
-      tags: [Messages]
+      tags: [Communication]
       summary: Mark unread messages in mentorship thread as read
+      description: "Marks unread incoming messages in the mentorship conversation thread as read for the signed-in participant."
+      x-user-stories: [Story 4.2, Story 5.1]
       operationId: markMessagesRead
       x-api-id: API-063
       parameters:
@@ -919,6 +1003,7 @@ paths:
     post:
       tags: [Reallotment]
       summary: Submit a reallotment request
+      description: "Allows a student in an active mentorship to request mentor reallotment with a detailed reason."
       operationId: createReallotmentRequest
       x-api-id: API-036
       x-user-stories: [Story 3.2, Story 7.1, Story 7.3]
@@ -948,6 +1033,7 @@ paths:
     get:
       tags: [Reallotment]
       summary: List the reallotment queue
+      description: "Lists pending, approved, and declined student reallotment requests for administrator review."
       operationId: listReallotmentRequests
       x-api-id: API-037
       x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
@@ -1008,6 +1094,7 @@ paths:
     post:
       tags: [Reallotment]
       summary: Decline a reallotment request
+      description: "Declines a pending student reallotment request with administrative notes while preserving the current mentorship."
       operationId: declineReallotment
       x-api-id: API-039
       x-user-stories: [Story 7.1, Story 7.3]
@@ -1043,6 +1130,7 @@ paths:
     get:
       tags: [Administration]
       summary: Get ecosystem dashboard statistics
+      description: "Returns ecosystem-wide KPI counters for active students, verified mentors, pending requests, active mentorships, and completed sessions."
       operationId: getAdminStatistics
       x-api-id: API-040
       x-user-stories: [Story 7.1, Story 9.1]
@@ -1059,6 +1147,7 @@ paths:
     get:
       tags: [Administration]
       summary: List the participant directory
+      description: "Lists registered students and mentors with filtering by role, account status, and search query."
       operationId: listParticipants
       x-api-id: API-041
       x-user-stories: [Story 7.1, Story 7.2, Story 8.1]
@@ -1091,6 +1180,7 @@ paths:
     get:
       tags: [Administration]
       summary: List mentors
+      description: "Lists internal and external mentors with capacity, verification status, and active mentee counts."
       operationId: listMentors
       x-api-id: API-042
       x-user-stories: [Story 7.2, Story 7.3, Story 8.2]
@@ -1117,6 +1207,7 @@ paths:
     post:
       tags: [Administration]
       summary: Onboard an external or internal mentor
+      description: "Onboards a verified internal or external mentor account from the administrator console."
       operationId: onboardMentor
       x-api-id: API-042
       x-user-stories: [Story 8.2, Story 5.1, Story 5.2]
@@ -1147,6 +1238,7 @@ paths:
     patch:
       tags: [Administration]
       summary: Update a mentor by user id in the request body
+      description: "Updates mentor account status, verification, or capacity attributes by passing the mentor user ID in the JSON body."
       operationId: updateMentorByBody
       x-api-id: API-042
       x-user-stories: [Story 7.2, Story 5.2]
@@ -1176,6 +1268,7 @@ paths:
     patch:
       tags: [Administration]
       summary: Update a mentor by path id
+      description: "Updates a mentor's account status, verification, or capacity attributes identified by path parameter `id`."
       operationId: updateMentor
       x-api-id: API-042
       x-user-stories: [Story 7.2, Story 5.2]
@@ -1208,6 +1301,8 @@ paths:
     post:
       tags: [Administration]
       summary: Onboard an external industry/CSR sponsor mentor
+      description: "Onboards an external industry or CSR sponsor mentor into the MentorLink platform."
+      x-user-stories: [Story 8.2, Story 7.2]
       operationId: onboardExternalMentor
       x-api-id: API-068
       requestBody:
@@ -1230,6 +1325,8 @@ paths:
     post:
       tags: [Administration]
       summary: Verify and activate mentor profile
+      description: "Verifies and activates a pending mentor profile so the mentor appears in student discovery."
+      x-user-stories: [Story 7.3, Story 8.2]
       operationId: verifyMentorProfile
       x-api-id: API-069
       parameters:
@@ -1260,6 +1357,7 @@ paths:
     get:
       tags: [Administration]
       summary: List connections and allotment tracker
+      description: "Lists all mentorship relationships and their current workflow status, participants, and allotment history."
       operationId: listConnections
       x-api-id: API-043
       x-user-stories: [Story 7.1, Story 7.3, Story 9.1]
@@ -1288,6 +1386,7 @@ paths:
     get:
       tags: [Administration]
       summary: Generate a program report
+      description: "Generates an aggregated program summary report covering onboarding, session activity, and allotment outcomes."
       operationId: getReportsSummary
       x-api-id: API-044
       x-user-stories: [Story 9.1, Story 8.1]
@@ -1312,6 +1411,7 @@ paths:
     get:
       tags: [Administration]
       summary: Export the program report as CSV
+      description: "Streams the aggregated program and mentorship report as a downloadable UTF-8 CSV file."
       operationId: exportReportCsv
       x-api-id: API-045
       x-user-stories: [Story 9.1, Story 8.1]
@@ -1343,6 +1443,7 @@ paths:
     get:
       tags: [Mentorship Requests]
       summary: Browse verified mentors for a student request
+      description: "Lists verified, available mentors for student discovery with skill, domain, and availability filtering."
       operationId: browseMentors
       x-api-id: API-049
       x-user-stories: [Story 2.1, Story 2.2, Story 3.1]
@@ -1374,6 +1475,7 @@ paths:
     get:
       tags: [Mentorship Requests]
       summary: List the signed-in student's mentorship requests
+      description: "Lists the signed-in student's outgoing mentorship requests and their current mentor/admin approval states."
       operationId: listStudentMentorshipRequests
       x-api-id: API-051
       x-user-stories: [Story 3.2]
@@ -1395,6 +1497,7 @@ paths:
     post:
       tags: [Mentorship Requests]
       summary: Submit a mentorship request to a selected mentor
+      description: "Submits a structured mentorship request from the signed-in student to a chosen verified mentor."
       operationId: submitMentorshipRequest
       x-api-id: API-050
       x-user-stories: [Story 3.1]
@@ -1419,6 +1522,7 @@ paths:
     get:
       tags: [Mentorship Requests]
       summary: List requests addressed to the signed-in mentor
+      description: "Lists incoming student mentorship requests addressed to the signed-in mentor."
       operationId: listMentorMentorshipRequests
       x-api-id: API-052
       x-user-stories: [Story 3.2, Story 5.1]
@@ -1442,6 +1546,7 @@ paths:
     post:
       tags: [Mentorship Requests]
       summary: Mentor accepts or declines a student request
+      description: "Records the mentor's accept or decline decision on a student's mentorship request."
       operationId: decideMentorshipRequestAsMentor
       x-api-id: API-053
       x-user-stories: [Story 3.2, Story 5.1]
@@ -1471,6 +1576,7 @@ paths:
     get:
       tags: [Mentorship Requests, Administration]
       summary: List the admin mentorship approval queue
+      description: "Lists mentor-accepted mentorship requests awaiting final administrator approval or rejection."
       operationId: listAdminMentorshipRequests
       x-api-id: API-054
       x-user-stories: [Story 2.3, Story 7.1]
@@ -1494,6 +1600,7 @@ paths:
     post:
       tags: [Mentorship Requests, Administration]
       summary: Admin approves or rejects a mentor-accepted match
+      description: "Records the administrator's final approval (activating the 1:1 mentorship) or rejection on a mentor-accepted request."
       operationId: decideMentorshipRequestAsAdmin
       x-api-id: API-055
       x-user-stories: [Story 2.3, Story 7.1]
@@ -1523,6 +1630,8 @@ paths:
     get:
       tags: [Mentorship Requests]
       summary: Recommend verified open mentors ranked by skill overlap, time slots, and career goals
+      description: "Ranks verified mentors with open capacity by overlap with the student's skills, career goals, and timetable availability slots."
+      x-user-stories: [Story 2.1, Story 2.2]
       operationId: suggestedMentors
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -1543,6 +1652,8 @@ paths:
     post:
       tags: [Profiles]
       summary: Upload student CV/resume (PDF, DOCX, PNG, JPG)
+      description: "Uploads a student CV/resume (`PDF`, `DOCX`, `PNG`, or `JPG`) and associates the generated attachment URL with the student profile."
+      x-user-stories: [Story 1.1, Story 1.2]
       operationId: uploadStudentResume
       requestBody:
         required: true
@@ -1565,8 +1676,10 @@ paths:
 
   /mentorships/{id}/attachments:
     post:
-      tags: [Messaging]
+      tags: [Communication]
       summary: Upload a file attachment directly into mentorship pair chat
+      description: "Uploads a shared file attachment directly into an active mentorship chat thread."
+      x-user-stories: [Story 4.2, Story 5.2]
       operationId: uploadChatAttachment
       parameters:
         - in: path
@@ -1596,8 +1709,10 @@ paths:
 
   /uploads/{scope}/{owner_id}/{filename}:
     get:
-      tags: [Messaging]
+      tags: [Communication]
       summary: Securely download an authorized uploaded CV or mentorship attachment
+      description: "Serves an authorized uploaded student resume or mentorship chat attachment after ownership and participant checks."
+      x-user-stories: [Story 1.1, Story 4.2]
       operationId: downloadUploadedFile
       parameters:
         - in: path
@@ -1621,8 +1736,10 @@ paths:
 
   /mentorships/{id}/progress-reports:
     post:
-      tags: [Sessions & Progress]
+      tags: [Sessions]
       summary: Submit qualitative mentor progress report for an active mentorship
+      description: "Submits a qualitative mentor progress report (`overall_progress`, `goals_achieved`, `recommendation`) for an active mentorship."
+      x-user-stories: [Story 6.3, Story 9.1]
       operationId: createProgressReport
       parameters:
         - in: path
@@ -1650,8 +1767,10 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
     get:
-      tags: [Sessions & Progress]
+      tags: [Sessions]
       summary: List qualitative progress reports for a mentorship
+      description: "Lists qualitative mentor progress reports submitted for a mentorship relationship."
+      x-user-stories: [Story 6.3, Story 4.1, Story 9.1]
       operationId: listProgressReports
       parameters:
         - in: path
@@ -1664,11 +1783,16 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
 
   /admin/progress-reports:
     get:
-      tags: [Admin]
+      tags: [Administration]
       summary: Inspect mentorship progress reports and session mentor feedback
+      description: "Lists mentorship qualitative progress reports alongside session mentor feedback for administrator auditing."
+      x-user-stories: [Story 6.3, Story 9.1]
       operationId: adminListProgressReports
       parameters:
         - in: query
@@ -1688,8 +1812,10 @@ paths:
 
   /admin/dashboard/activity:
     get:
-      tags: [Admin]
+      tags: [Administration]
       summary: Return real 7x17 contribution heatmap matrix of mutual attendance sessions and messages
+      description: "Aggregates mutually confirmed sessions and mentorship chat messages for a given academic term (`jan`, `may`, `sep`) into a 7x17 contribution heatmap matrix and leaderboard."
+      x-user-stories: [Story 7.1, Story 9.1]
       operationId: dashboardActivityHeatmap
       parameters:
         - in: query
@@ -1710,6 +1836,7 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
 
@@ -1717,6 +1844,8 @@ paths:
     get:
       tags: [Documentation]
       summary: Download this OpenAPI YAML document
+      description: "Serves this OpenAPI 3.0.3 YAML specification file for download or external API tooling."
+      x-user-stories: [Foundation]
       operationId: getOpenApiYaml
       security: []
       x-api-id: API-027
@@ -1726,11 +1855,14 @@ paths:
           content:
             application/yaml:
               schema: {type: string}
+        "500": {$ref: "#/components/responses/ServerError"}
 
   /openapi.json:
     get:
       tags: [Documentation]
       summary: Get this OpenAPI document as JSON
+      description: "Parses `openapi.yaml` and returns the OpenAPI 3.0.3 specification serialized as JSON for Swagger UI."
+      x-user-stories: [Foundation]
       operationId: getOpenApiJson
       security: []
       x-api-id: API-027
@@ -1740,11 +1872,14 @@ paths:
           content:
             application/json:
               schema: {type: object}
+        "500": {$ref: "#/components/responses/ServerError"}
 
   /docs:
     get:
       tags: [Documentation]
       summary: Swagger UI
+      description: "Renders the interactive Swagger UI HTML documentation explorer bound to `/api/openapi.json`."
+      x-user-stories: [Foundation]
       operationId: getSwaggerUi
       security: []
       x-api-id: API-027
@@ -1754,6 +1889,7 @@ paths:
           content:
             text/html:
               schema: {type: string}
+        "500": {$ref: "#/components/responses/ServerError"}
 
 components:
   securitySchemes:
@@ -1848,6 +1984,18 @@ components:
             message: An unexpected error occurred.
             code: internal_server_error
             request_id: 8e2e3a4d-3a4f-4f6a-9d4e-2c7f1a8b6c10
+
+    ServiceUnavailable:
+      description: Database or required backing dependency is unavailable.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: {type: string, example: unhealthy}
+              database: {type: string, example: disconnected}
+              error: {type: string, example: Database connection could not be established}
+              timestamp: {type: string, format: date-time}
 
   schemas:
     ErrorEnvelope:
