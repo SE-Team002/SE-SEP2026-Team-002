@@ -1,6 +1,7 @@
 """Mentorship sessions, attendance, progress and dashboard metrics."""
 
 from datetime import datetime, timezone
+import uuid as _uuid
 
 from flask import request
 
@@ -10,6 +11,7 @@ from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
 from app.services.mentorship import (
+    compute_skill_bridge,
     pair_role,
     progress_brief,
     session_brief,
@@ -546,6 +548,41 @@ def session_metrics():
             "generated_at": iso(now),
         }
     )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/dashboard/me/skill-bridge
+# ----------------------------------------------------------
+
+@api_bp.route("/dashboard/me/skill-bridge", methods=["GET"])
+@roles_required("student", "mentor")
+def skill_bridge_radar():
+    """Return Skill-Bridge orbit alignment, gap rings, and next recommended topic."""
+    user = current_user()
+    role = current_role()
+    raw_rel_id = (request.args.get("relationship_id") or "").strip()
+
+    relationship = None
+    if raw_rel_id:
+        try:
+            rel_uuid = _uuid.UUID(raw_rel_id)
+        except ValueError:
+            return error("relationship_id must be a valid UUID.", 400)
+        relationship = _relationship(rel_uuid)
+        if relationship is None:
+            return error("Mentorship not found.", 404)
+        denied = _membership_error(relationship, user)
+        if denied:
+            return denied
+    else:
+        query = MentorshipRelationship.query.filter_by(status="active")
+        if role == "student":
+            query = query.filter_by(student_id=user.id)
+        else:
+            query = query.filter_by(mentor_id=user.id)
+        relationship = query.order_by(MentorshipRelationship.started_at.desc()).first()
+
+    return success(data=compute_skill_bridge(user, relationship))
 
 
 # ----------------------------------------------------------

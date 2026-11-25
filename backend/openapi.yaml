@@ -831,6 +831,25 @@ paths:
               schema: {$ref: "#/components/schemas/SessionMetricsResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
+  /dashboard/me/skill-bridge:
+    get:
+      tags: [Sessions]
+      summary: Get Skill-Bridge Radar gap analysis and synthesized next topic
+      operationId: getSkillBridgeRadar
+      parameters:
+        - name: relationship_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Skill-Bridge alignment rings, feedback signal, and recommended session topic.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /mentorships/{id}/messages:
     get:
       tags: [Messages]
