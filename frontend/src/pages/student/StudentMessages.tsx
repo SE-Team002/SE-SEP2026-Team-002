@@ -241,7 +241,7 @@ export default function StudentMessages() {
         )}
 
         <Link
-          to="/dashboard/student/mentors"
+          to="/dashboard/student/discover"
           className="btn-secondary text-xs py-1 px-3 flex items-center gap-1"
         >
           <Sparkles size={12} /> Browse Mentors
@@ -258,7 +258,7 @@ export default function StudentMessages() {
             Direct messaging is enabled once your mentorship request is accepted by a mentor.
           </p>
           <div className="flex items-center gap-3">
-            <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-4 text-xs font-bold">
+            <Link to="/dashboard/student/discover" className="btn-primary py-2 px-4 text-xs font-bold">
               Find a Mentor
             </Link>
             <Link to="/dashboard/student/requests" className="btn-secondary py-2 px-4 text-xs">

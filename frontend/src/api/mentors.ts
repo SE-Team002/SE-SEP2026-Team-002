@@ -77,7 +77,7 @@ export const mentorsApi = {
 
   confirmAttendance: async (
     sessionId: string,
-    payload: { confirmed?: boolean; feedback_notes?: string } = { confirmed: true }
+    payload: { confirmed?: boolean; feedback_notes?: string; conducted_at?: string; scheduled_at?: string } = { confirmed: true }
   ) => {
     const res = await apiClient.post(`/sessions/${sessionId}/attendance`, payload);
     return res.data?.data || res.data;

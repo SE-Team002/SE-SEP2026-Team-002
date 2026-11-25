@@ -1,19 +1,51 @@
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Inbox, Users, MessageSquare, LogOut } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import { mentorsApi } from '@/api/mentors';
 import TopHeader from './TopHeader';
-
-const menuItems = [
-  { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-  { to: '/dashboard/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: 'Active' },
-  { to: '/dashboard/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: '1' },
-  { to: '/dashboard/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
-];
 
 export default function MentorLayout() {
   const { user, logout } = useAuth();
+  const [activeMenteesCount, setActiveMenteesCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadNavStatus() {
+      try {
+        const [mentees, reqs] = await Promise.all([
+          mentorsApi.getMentees().catch(() => []),
+          mentorsApi.getIncomingRequests().catch(() => []),
+        ]);
+        if (!isMounted) return;
+        setActiveMenteesCount(Array.isArray(mentees) ? mentees.length : 0);
+        setPendingRequestsCount(
+          Array.isArray(reqs)
+            ? reqs.filter((r: any) => !r.status || r.status === 'pending_mentor').length
+            : 0
+        );
+      } catch {
+        if (isMounted) {
+          setActiveMenteesCount(0);
+          setPendingRequestsCount(0);
+        }
+      }
+    }
+    loadNavStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const menuItems = [
+    { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+    { to: '/dashboard/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: activeMenteesCount > 0 ? String(activeMenteesCount) : undefined },
+    { to: '/dashboard/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: pendingRequestsCount > 0 ? String(pendingRequestsCount) : undefined },
+    { to: '/dashboard/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">

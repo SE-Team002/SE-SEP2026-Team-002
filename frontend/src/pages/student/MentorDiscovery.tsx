@@ -378,7 +378,7 @@ export default function MentorDiscovery() {
                     </div>
                   </div>
                 </div>
-                <span className={mentor.isAvailable && !atCapacity ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                <span className={`${mentor.isAvailable && !atCapacity ? 'badge-emerald' : 'badge-yellow'} text-[10px] whitespace-nowrap shrink-0`}>
                   {mentor.isAvailable && !atCapacity ? 'Open' : 'At capacity'}
                 </span>
               </div>

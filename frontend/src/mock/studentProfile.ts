@@ -30,7 +30,7 @@ export const INTEREST_TO_SKILL: Record<string, string> = {
 
 const DEFAULT_PROFILE: StudentProfileForm = {
   rollNumber: '23F3001369',
-  degree: 'BS Data Science',
+  degree: 'BS in Data Science and Applications',
   level: 'Level 3 (Degree)',
   cgpa: '8.5',
   careerGoal: 'I want to become an ML Engineer at a product-based tech company, working on large-scale recommendation or inference pipelines.',

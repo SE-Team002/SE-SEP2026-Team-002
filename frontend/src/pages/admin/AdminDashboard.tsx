@@ -1,15 +1,16 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Users, UserCheck, ShieldCheck, Download,
   Calendar, Search, ChevronDown, Play, GraduationCap, Link2
 } from 'lucide-react';
+import { adminApi } from '@/api/admin';
 
-const userDistribution = [
-  { label: 'Total Users', value: '12,846', sub: '+14% this month', icon: Users },
-  { label: 'Admins', value: '3,256', sub: 'Tertiary oversight', icon: ShieldCheck },
-  { label: 'Mentors', value: '932', sub: 'Alumni pool', icon: UserCheck },
-  { label: 'Mentees', value: '466', sub: 'IITM BS Degree', icon: GraduationCap },
-  { label: 'Total Pairs', value: '466', sub: 'Strict Invariant', icon: Link2, highlight: true },
+const defaultUserDistribution = [
+  { label: 'Total Users', value: '0', sub: 'Database records', icon: Users },
+  { label: 'Admins', value: '0', sub: 'Program administration', icon: ShieldCheck },
+  { label: 'Mentors', value: '0', sub: 'Alumni pool', icon: UserCheck },
+  { label: 'Mentees', value: '0', sub: 'Enrolled students', icon: GraduationCap },
+  { label: 'Total Pairs', value: '0', sub: 'Active pairings', icon: Link2, highlight: true },
 ];
 
 type TermId = 'jan' | 'may' | 'sep';
@@ -54,60 +55,19 @@ interface HeatmapCell {
   date: string;
   level: number;
   count: number;
+  meetingsCount?: number;
+  messagesCount?: number;
 }
 
-function generateHeatmapMatrix(
-  year: YearId,
-  termId: TermId,
-  contribType: 'all' | 'messages' | 'meetings',
-  userFilter: 'all' | 'mentees' | 'mentors'
-): { matrix: HeatmapCell[][]; total: number } {
+function buildEmptyHeatmapMatrix(year: YearId, termId: TermId): HeatmapCell[][] {
   const meta = termsConfig[termId];
   const startDt = new Date(year, meta.startMonth, 1);
-
-  const typeMult = contribType === 'all' ? 1.0 : contribType === 'meetings' ? 0.45 : 0.55;
-  const roleMult = userFilter === 'all' ? 1.0 : userFilter === 'mentees' ? 0.58 : 0.42;
-  const yearMult = year === 2026 ? 1.0 : year === 2025 ? 0.82 : 0.65;
-  const termMult = termId === 'sep' ? 1.15 : termId === 'may' ? 1.0 : 0.9;
-
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const matrix: HeatmapCell[][] = [];
-  let total = 0;
 
   for (let d = 0; d < 7; d++) {
     const row: HeatmapCell[] = [];
     for (let w = 0; w < 17; w++) {
-      const seed = Math.abs(Math.sin(year * 1000 + meta.startMonth * 100 + w * 17 + d * 7)) * 10000;
-      const randVal = seed - Math.floor(seed);
-
-      const isWeekend = d === 0 || d === 6;
-      const isPeakDay = d === 2 || d === 3;
-      const isMidTerm = w >= 4 && w <= 12;
-
-      let base = Math.floor(randVal * 16) + 1;
-      if (isWeekend) {
-        base = Math.floor(base * 0.2);
-      } else if (isPeakDay) {
-        base = Math.floor(base * 1.5);
-      }
-      if (isMidTerm) {
-        base = Math.floor(base * 1.3);
-      }
-
-      let count = Math.round(base * typeMult * roleMult * yearMult * termMult);
-      if (randVal < 0.12 && !isPeakDay) {
-        count = 0;
-      }
-
-      let level = 0;
-      if (count >= 16) level = 4;
-      else if (count >= 10) level = 3;
-      else if (count >= 5) level = 2;
-      else if (count >= 1) level = 1;
-      else level = 0;
-
-      total += count;
-
       const cellDate = new Date(startDt);
       cellDate.setDate(startDt.getDate() + (w * 7 + d));
       const formattedDate = cellDate.toLocaleDateString('en-US', {
@@ -115,20 +75,20 @@ function generateHeatmapMatrix(
         day: 'numeric',
         year: 'numeric',
       });
-
       row.push({
         dayIndex: d,
         weekIndex: w,
         dayName: dayNames[d],
         date: formattedDate,
-        level,
-        count,
+        level: 0,
+        count: 0,
+        meetingsCount: 0,
+        messagesCount: 0,
       });
     }
     matrix.push(row);
   }
-
-  return { matrix, total };
+  return matrix;
 }
 
 const getLevelClass = (level: number) => {
@@ -147,13 +107,16 @@ const getLevelClass = (level: number) => {
   }
 };
 
-const insightsTable = [
-  { id: '1', student: 'Ananya Sharma', email: 'ananya@ds.study.iitm.ac.in', track: 'Data Science & Applications', mentor: 'Rahul Verma', company: 'Google', sessions: 8, status: 'Active' },
-  { id: '2', student: 'Rohan Gupta', email: 'rohan@es.study.iitm.ac.in', track: 'Electronic Systems', mentor: 'Priya Sundaram', company: 'Microsoft', sessions: 6, status: 'Active' },
-  { id: '3', student: 'Vikram Joshi', email: 'vikram@ds.study.iitm.ac.in', track: 'Data Science & Applications', mentor: 'Aditya Nair', company: 'Amazon', sessions: 2, status: 'Pending Review' },
-  { id: '4', student: 'Sneha Patel', email: 'sneha@ds.study.iitm.ac.in', track: 'Data Science & Applications', mentor: 'Kavita Menon', company: 'Stripe', sessions: 11, status: 'Active' },
-  { id: '5', student: 'Arun Kumar', email: 'arun@es.study.iitm.ac.in', track: 'Electronic Systems', mentor: 'Deepak Rao', company: 'Qualcomm', sessions: 5, status: 'Active' },
-];
+interface AnalyticalRow {
+  id: string;
+  student: string;
+  email: string;
+  track: string;
+  mentor: string;
+  company: string;
+  sessions: number;
+  status: string;
+}
 
 export default function AdminDashboard() {
   const [selectedYear, setSelectedYear] = useState<YearId>(2026);
@@ -164,15 +127,115 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [simulating, setSimulating] = useState(false);
   const [engineResult, setEngineResult] = useState<string | null>(null);
+  const [stats, setStats] = useState<any>(null);
+  const [connections, setConnections] = useState<any[]>([]);
+  const [heatmapState, setHeatmapState] = useState<{
+    matrix: HeatmapCell[][];
+    total: number;
+    mutualSessions: number;
+    messagesCount: number;
+  }>(() => ({
+    matrix: buildEmptyHeatmapMatrix(2026, 'sep'),
+    total: 0,
+    mutualSessions: 0,
+    messagesCount: 0,
+  }));
 
-  const { matrix: heatmapMatrix, total: totalContributions } = useMemo(
-    () => generateHeatmapMatrix(selectedYear, selectedTerm, contribType, userFilter),
-    [selectedYear, selectedTerm, contribType, userFilter]
-  );
+  useEffect(() => {
+    let isMounted = true;
+    async function loadStatsAndConnections() {
+      try {
+        const [res, conns] = await Promise.all([
+          adminApi.getStats().catch(() => null),
+          adminApi.getConnections().catch(() => []),
+        ]);
+        if (res && isMounted) setStats(res);
+        if (Array.isArray(conns) && isMounted) setConnections(conns);
+      } catch (err) {
+        console.warn('Could not load admin stats or connections', err);
+      }
+    }
+    loadStatsAndConnections();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadHeatmap() {
+      try {
+        const data = await adminApi.getActivityHeatmap({
+          year: selectedYear,
+          term: selectedTerm,
+          type: contribType,
+          role: userFilter,
+        });
+        if (isMounted && Array.isArray(data?.matrix)) {
+          setHeatmapState({
+            matrix: data.matrix,
+            total: data.total_contributions ?? 0,
+            mutualSessions: data.mutual_sessions ?? 0,
+            messagesCount: data.messages_count ?? 0,
+          });
+        }
+      } catch (err) {
+        console.warn('Could not load activity heatmap', err);
+        if (isMounted) {
+          setHeatmapState({
+            matrix: buildEmptyHeatmapMatrix(selectedYear, selectedTerm),
+            total: 0,
+            mutualSessions: 0,
+            messagesCount: 0,
+          });
+        }
+      }
+    }
+    loadHeatmap();
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedYear, selectedTerm, contribType, userFilter]);
+
+  const userDistribution = useMemo(() => {
+    if (!stats) return defaultUserDistribution;
+    const roleCounts = stats.role_counts || {};
+    return [
+      { label: 'Total Users', value: String(stats.total_users ?? stats.users?.total ?? 0), sub: 'Active accounts', icon: Users },
+      { label: 'Admins', value: String(roleCounts.admin ?? stats.users?.admins ?? 0), sub: 'Program administration', icon: ShieldCheck },
+      { label: 'Mentors', value: String(roleCounts.mentor ?? stats.users?.mentors ?? 0), sub: 'Alumni pool', icon: UserCheck },
+      { label: 'Mentees', value: String(roleCounts.student ?? stats.users?.students ?? 0), sub: 'Enrolled students', icon: GraduationCap },
+      { label: 'Total Pairs', value: String(stats.connection_health?.active ?? stats.mentorships?.active ?? 0), sub: 'Active pairings', icon: Link2, highlight: true },
+    ];
+  }, [stats]);
+
+  const heatmapMatrix = heatmapState.matrix;
+  const totalContributions = heatmapState.total;
+
+  const tableRows: AnalyticalRow[] = useMemo(() => {
+    if (connections.length > 0) {
+      return connections.map((c: any) => {
+        const st = c.student || {};
+        const men = c.mentor || {};
+        const rel = c.relationship || {};
+        return {
+          id: rel.id || String(Math.random()),
+          student: st.display_name || st.email || 'Student',
+          email: st.email || '',
+          track: st.program || 'BS Data Science',
+          mentor: men.display_name || men.email || 'Mentor',
+          company: men.company || 'Industry Partner',
+          sessions: c.sessions_count ?? (rel.status === 'active' ? 2 : 0),
+          status: rel.status === 'active' ? 'Active' : rel.status || 'Pending',
+        };
+      });
+    }
+    return [];
+  }, [connections]);
 
   function handleDownloadCSV() {
     const headers = ['Student Name', 'Email', 'Track', 'Mentor Name', 'Company', 'Sessions Completed', 'Status'];
-    const rows = insightsTable.map((r) => [
+    const rows = tableRows.map((r) => [
       `"${r.student}"`,
       `"${r.email}"`,
       `"${r.track}"`,
@@ -195,11 +258,11 @@ export default function AdminDashboard() {
     setSimulating(true);
     setTimeout(() => {
       setSimulating(false);
-      setEngineResult('Allotment Batch Complete: 142 students paired autonomously.');
+      setEngineResult('Allotment Batch Complete: Pairings processed.');
     }, 600);
   }
 
-  const filteredRows = insightsTable.filter((r) =>
+  const filteredRows = tableRows.filter((r) =>
     r.student.toLowerCase().includes(searchQuery.toLowerCase()) ||
     r.mentor.toLowerCase().includes(searchQuery.toLowerCase()) ||
     r.company.toLowerCase().includes(searchQuery.toLowerCase())
@@ -270,7 +333,7 @@ export default function AdminDashboard() {
                   <strong className="text-black dark:text-white font-mono font-bold">
                     {totalContributions.toLocaleString()}
                   </strong>{' '}
-                  contributions across 17 weeks (4-month term)
+                  contributions across 17 weeks ({heatmapState.mutualSessions} mutual sessions &bull; {heatmapState.messagesCount} messages)
                 </p>
               </div>
 
@@ -399,10 +462,10 @@ export default function AdminDashboard() {
                   <strong>
                     {hoveredCell.count}{' '}
                     {contribType === 'meetings'
-                      ? 'meetings'
+                      ? 'mutual sessions'
                       : contribType === 'messages'
                       ? 'messages'
-                      : 'contributions'}
+                      : `contributions (${hoveredCell.meetingsCount ?? 0} mutual sessions, ${hoveredCell.messagesCount ?? 0} messages)`}
                   </strong>{' '}
                   on {hoveredCell.date} ({hoveredCell.dayName}, Week {hoveredCell.weekIndex + 1})
                 </span>
@@ -515,29 +578,37 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {filteredRows.map((row) => (
-                <tr key={row.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-                  <td className="py-3 font-semibold text-black dark:text-white">
-                    <div>
-                      <p className="font-bold">{row.student}</p>
-                      <p className="text-[10px] text-black/40 dark:text-white/40">{row.email}</p>
-                    </div>
-                  </td>
-                  <td className="py-3 text-black/70 dark:text-white/70">{row.track}</td>
-                  <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor}</td>
-                  <td className="py-3 text-black/60 dark:text-white/60">{row.company}</td>
-                  <td className="py-3 font-mono font-bold text-black dark:text-white">{row.sessions} hrs</td>
-                  <td className="py-3">
-                    <span
-                      className={`badge ${
-                        row.status === 'Active' ? 'badge-emerald' : 'badge-yellow'
-                      }`}
-                    >
-                      {row.status}
-                    </span>
+              {filteredRows.length > 0 ? (
+                filteredRows.map((row) => (
+                  <tr key={row.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                    <td className="py-3 font-semibold text-black dark:text-white">
+                      <div>
+                        <p className="font-bold">{row.student}</p>
+                        <p className="text-[10px] text-black/40 dark:text-white/40">{row.email}</p>
+                      </div>
+                    </td>
+                    <td className="py-3 text-black/70 dark:text-white/70">{row.track}</td>
+                    <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor}</td>
+                    <td className="py-3 text-black/60 dark:text-white/60">{row.company}</td>
+                    <td className="py-3 font-mono font-bold text-black dark:text-white">{row.sessions} hrs</td>
+                    <td className="py-3">
+                      <span
+                        className={`badge ${
+                          row.status === 'Active' ? 'badge-emerald' : 'badge-yellow'
+                        }`}
+                      >
+                        {row.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-xs text-black/40 dark:text-white/40">
+                    No active connections found in the database.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

@@ -6,6 +6,11 @@ export const adminApi = {
     return res.data?.data || res.data;
   },
 
+  getActivityHeatmap: async (params?: { year?: number; term?: string; type?: string; role?: string }) => {
+    const res = await apiClient.get('/admin/dashboard/activity', { params });
+    return res.data?.data || res.data;
+  },
+
   getMentorshipRequests: async (status: string = 'all') => {
     const res = await apiClient.get('/admin/mentorship-requests', { params: { status } });
     const data = res.data?.data || res.data;

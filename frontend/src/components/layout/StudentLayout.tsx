@@ -1,20 +1,55 @@
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Handshake, MessageSquare, LogOut, Search } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import { studentsApi } from '@/api/students';
+import { messagesApi } from '@/api/messages';
 import TopHeader from './TopHeader';
 import MentorAssistant from '@/components/ai/MentorAssistant';
 
-const menuItems = [
-  { to: '/dashboard/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-  { to: '/dashboard/student/discover',   icon: Search,          label: 'Discover', badge: undefined },
-  { to: '/dashboard/student/mentorship', icon: Handshake,       label: 'Mentorship', badge: 'Active' },
-  { to: '/dashboard/student/messages',   icon: MessageSquare,   label: 'Messages', badge: '1' },
-];
-
 export default function StudentLayout() {
   const { user, logout } = useAuth();
+  const [mentorshipActive, setMentorshipActive] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadNavStatus() {
+      try {
+        const data = await studentsApi.getActiveMentorship();
+        const relId = data?.mentorship?.id;
+        if (!isMounted) return;
+        setMentorshipActive(Boolean(relId));
+        if (relId) {
+          const msgs = await messagesApi.getMessages(relId).catch(() => []);
+          if (isMounted && Array.isArray(msgs)) {
+            const unread = msgs.filter((m) => m.sender_id !== user?.id && !m.read_at).length;
+            setUnreadCount(unread);
+          }
+        } else {
+          setUnreadCount(0);
+        }
+      } catch {
+        if (isMounted) {
+          setMentorshipActive(false);
+          setUnreadCount(0);
+        }
+      }
+    }
+    loadNavStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const menuItems = [
+    { to: '/dashboard/student/dashboard',  icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+    { to: '/dashboard/student/discover',   icon: Search,          label: 'Discover', badge: undefined },
+    { to: '/dashboard/student/mentorship', icon: Handshake,       label: 'Mentorship', badge: mentorshipActive ? 'Active' : undefined },
+    { to: '/dashboard/student/messages',   icon: MessageSquare,   label: 'Messages', badge: unreadCount > 0 ? String(unreadCount) : undefined },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
@@ -98,7 +133,7 @@ export default function StudentLayout() {
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <TopHeader portalTitle="Student" searchPlaceholder="Search task (⌘F)" />
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto pb-20">
           <Outlet />
         </main>
         <MentorAssistant />

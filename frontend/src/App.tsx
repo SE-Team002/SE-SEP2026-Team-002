@@ -63,6 +63,7 @@ export default function App() {
           <Route path="mentorship" element={<StudentMentorship />} />
           <Route path="messages" element={<StudentMessages />} />
           <Route path="discover" element={<MentorDiscovery />} />
+          <Route path="mentors" element={<Navigate to="../discover" replace />} />
           <Route path="requests" element={<StudentRequests />} />
         </Route>
         <Route path="/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="mentorship" element={<StudentMentorship />} />
           <Route path="messages" element={<StudentMessages />} />
           <Route path="discover" element={<MentorDiscovery />} />
+          <Route path="mentors" element={<Navigate to="../discover" replace />} />
           <Route path="requests" element={<StudentRequests />} />
         </Route>
 

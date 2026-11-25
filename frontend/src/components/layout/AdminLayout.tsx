@@ -1,22 +1,59 @@
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Network, Users, UserCheck, LogOut, RefreshCw, ClipboardCheck, BarChart3 } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import { adminApi } from '@/api/admin';
 import TopHeader from './TopHeader';
-
-const menuItems = [
-  { to: '/dashboard/admin/dashboard',   icon: LayoutDashboard, label: 'Ecosystem', badge: undefined },
-  { to: '/dashboard/admin/matches',     icon: ClipboardCheck,  label: 'Match Review', badge: '1' },
-  { to: '/dashboard/admin/connections', icon: Network,         label: 'Allotments', badge: '466' },
-  { to: '/dashboard/admin/requests',    icon: RefreshCw,       label: 'Reallotments', badge: '3' },
-  { to: '/dashboard/admin/mentors',     icon: UserCheck,       label: 'Mentors Pool', badge: '932' },
-  { to: '/dashboard/admin/users',       icon: Users,           label: 'Users Directory', badge: undefined },
-  { to: '/dashboard/admin/reports#executive-summary', icon: BarChart3, label: 'Executive Reports', badge: undefined },
-];
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  const [badges, setBadges] = useState<{
+    matches?: string;
+    connections?: string;
+    reallotments?: string;
+    mentors?: string;
+  }>({});
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAdminBadges() {
+      try {
+        const [stats, pendingMatches] = await Promise.all([
+          adminApi.getStats().catch(() => null),
+          adminApi.getMentorshipRequests('pending_admin').catch(() => []),
+        ]);
+        if (!isMounted) return;
+        const activePairs = stats?.connection_health?.active ?? 0;
+        const reallot = stats?.pending_reallotment_requests ?? 0;
+        const mentors = stats?.role_counts?.mentor ?? 0;
+        const matchesLen = Array.isArray(pendingMatches) ? pendingMatches.length : 0;
+        setBadges({
+          matches: matchesLen > 0 ? String(matchesLen) : undefined,
+          connections: activePairs > 0 ? String(activePairs) : undefined,
+          reallotments: reallot > 0 ? String(reallot) : undefined,
+          mentors: mentors > 0 ? String(mentors) : undefined,
+        });
+      } catch {
+        // Keep badges clean on error
+      }
+    }
+    loadAdminBadges();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const menuItems = [
+    { to: '/dashboard/admin/dashboard',   icon: LayoutDashboard, label: 'Ecosystem', badge: undefined },
+    { to: '/dashboard/admin/matches',     icon: ClipboardCheck,  label: 'Match Review', badge: badges.matches },
+    { to: '/dashboard/admin/connections', icon: Network,         label: 'Allotments', badge: badges.connections },
+    { to: '/dashboard/admin/requests',    icon: RefreshCw,       label: 'Reallotments', badge: badges.reallotments },
+    { to: '/dashboard/admin/mentors',     icon: UserCheck,       label: 'Mentors Pool', badge: badges.mentors },
+    { to: '/dashboard/admin/users',       icon: Users,           label: 'Users Directory', badge: undefined },
+    { to: '/dashboard/admin/reports#executive-summary', icon: BarChart3, label: 'Executive Reports', badge: undefined },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">

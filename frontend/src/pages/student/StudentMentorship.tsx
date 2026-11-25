@@ -7,11 +7,13 @@ import {
 import { Link } from 'react-router-dom';
 import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
+import ConfirmAttendanceModal, { type PendingAttendanceSession } from '@/components/student/ConfirmAttendanceModal';
 
 interface Meeting {
   id: string;
   meetingNumber: number;
   scheduledDate: string;
+  scheduledAtIso?: string;
   status: 'completed' | 'confirmed_mentor' | 'confirmed_student' | 'scheduled';
   topic: string;
   actionItems?: string[];
@@ -79,6 +81,9 @@ export default function StudentMentorship() {
   const [aiPrepAgenda, setAiPrepAgenda] = useState<string | null>(null);
   const [isGeneratingPrep, setIsGeneratingPrep] = useState(false);
 
+  // Attendance & Date Confirmation Modal
+  const [confirmModalSession, setConfirmModalSession] = useState<PendingAttendanceSession | null>(null);
+
   // Progress Updates
   const [progressUpdates, setProgressUpdates] = useState<ProgressUpdate[]>([]);
   const [showNewProgressModal, setShowNewProgressModal] = useState(false);
@@ -135,6 +140,7 @@ export default function StudentMentorship() {
               id: s.id,
               meetingNumber: idx + 1,
               scheduledDate: s.scheduled_at ? s.scheduled_at.split('T')[0] : 'TBD',
+              scheduledAtIso: s.scheduled_at || undefined,
               status,
               topic: s.topic || 'Mentorship Sync',
               actionItems: s.notes ? [s.notes] : [],
@@ -142,6 +148,17 @@ export default function StudentMentorship() {
               verified: s.status === 'completed',
             };
           });
+
+          const firstPendingConfirm = mappedMeetings.find((m) => m.status === 'confirmed_mentor');
+          if (firstPendingConfirm && isMounted) {
+            setConfirmModalSession({
+              id: firstPendingConfirm.id,
+              topic: firstPendingConfirm.topic,
+              scheduledAtIso: firstPendingConfirm.scheduledAtIso,
+              mentorFeedback: firstPendingConfirm.mentorFeedback,
+              meetingNumber: firstPendingConfirm.meetingNumber,
+            });
+          }
 
           const completedCount = mappedMeetings.filter((m) => m.status === 'completed').length;
 
@@ -201,24 +218,39 @@ export default function StudentMentorship() {
     };
   }, []);
 
-  async function handleConfirmMeeting(meetingId: string) {
-    if (!mentor) return;
+  function handleOpenConfirmModal(meeting: Meeting) {
+    setConfirmModalSession({
+      id: meeting.id,
+      topic: meeting.topic,
+      scheduledAtIso: meeting.scheduledAtIso,
+      mentorFeedback: meeting.mentorFeedback,
+      meetingNumber: meeting.meetingNumber,
+    });
+  }
 
-    if (relationshipId) {
-      try {
-        await mentorsApi.confirmAttendance(meetingId);
-      } catch (err) {
-        console.warn('API confirmAttendance failed, updating local state', err);
-      }
-    }
-
+  function handleSessionConfirmed(updatedSession: any) {
+    if (!updatedSession?.id) return;
     setMentor((prev) =>
       prev
         ? {
             ...prev,
-            meetingCount: prev.meetingCount + 1,
+            meetingCount:
+              prev.meetings.some((m) => m.id === updatedSession.id && m.status !== 'completed')
+                ? prev.meetingCount + 1
+                : prev.meetingCount,
+            interactionVerified: true,
             meetings: prev.meetings.map((m) =>
-              m.id === meetingId ? { ...m, status: 'completed', verified: true } : m
+              m.id === updatedSession.id
+                ? {
+                    ...m,
+                    scheduledDate: updatedSession.scheduled_at
+                      ? updatedSession.scheduled_at.split('T')[0]
+                      : m.scheduledDate,
+                    scheduledAtIso: updatedSession.scheduled_at || m.scheduledAtIso,
+                    status: updatedSession.status === 'completed' ? 'completed' : 'confirmed_student',
+                    verified: updatedSession.status === 'completed',
+                  }
+                : m
             ),
           }
         : null
@@ -453,7 +485,7 @@ export default function StudentMentorship() {
             You do not have an active mentorship allotment. Once your request is accepted by a mentor, your sessions, mutual attendance verification, and milestones will appear here.
           </p>
           <div className="flex items-center justify-center gap-3 pt-3">
-            <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-4 text-xs font-bold">
+            <Link to="/dashboard/student/discover" className="btn-primary py-2 px-4 text-xs font-bold">
               Find a Mentor
             </Link>
             <Link to="/dashboard/student/requests" className="btn-secondary py-2 px-4 text-xs">
@@ -668,7 +700,7 @@ export default function StudentMentorship() {
                     <div className="flex items-center gap-2 shrink-0">
                       {needsConfirmation && (
                         <button
-                          onClick={() => handleConfirmMeeting(meeting.id)}
+                          onClick={() => handleOpenConfirmModal(meeting)}
                           className="btn-primary text-xs py-1.5 px-3.5 cursor-pointer"
                         >
                           Confirm Attendance
@@ -1017,6 +1049,12 @@ export default function StudentMentorship() {
           </div>
         </div>
       )}
+
+      <ConfirmAttendanceModal
+        session={confirmModalSession}
+        onClose={() => setConfirmModalSession(null)}
+        onConfirmed={handleSessionConfirmed}
+      />
     </div>
   );
 }

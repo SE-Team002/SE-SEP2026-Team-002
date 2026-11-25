@@ -107,7 +107,7 @@ export default function StudentRequests() {
               No active mentorship assigned yet. Browse mentors and submit a request to get paired!
             </p>
           </div>
-          <Link to="/dashboard/student/mentors" className="btn-primary text-xs py-1.5 px-3 shrink-0">
+          <Link to="/dashboard/student/discover" className="btn-primary text-xs py-1.5 px-3 shrink-0">
             Find Mentors
           </Link>
         </div>
@@ -183,7 +183,7 @@ export default function StudentRequests() {
             <p className="font-semibold text-black dark:text-white text-sm">No mentorship requests found</p>
             <p>You haven&apos;t submitted any mentorship requests yet. Explore mentors and submit a request to get matched.</p>
             <div className="pt-2">
-              <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5">
+              <Link to="/dashboard/student/discover" className="btn-primary py-2 px-4 text-xs font-bold inline-flex items-center gap-1.5">
                 <Sparkles size={13} /> Discover Mentors
               </Link>
             </div>

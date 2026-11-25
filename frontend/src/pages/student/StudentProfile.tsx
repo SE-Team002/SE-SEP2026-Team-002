@@ -17,6 +17,26 @@ const slotOptions = [
   { id: 'Sat 09:00', label: 'Sat 09:00' },
 ];
 
+function normalizeDegree(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const normalized = raw.replace(/\s*&\s*/g, ' and ').trim();
+  if (normalized.toLowerCase() === 'bs data science') {
+    return 'BS in Data Science and Applications';
+  }
+  const match = degreeOptions.find((d) => d.toLowerCase() === normalized.toLowerCase());
+  return match || raw;
+}
+
+function normalizeLevel(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const lower = raw.toLowerCase();
+  if (lower.includes('foundation')) return 'Level 1 (Foundation)';
+  if (lower.includes('diploma')) return 'Level 2 (Diploma)';
+  if (lower.includes('degree')) return 'Level 3 (Degree)';
+  const match = levelOptions.find((l) => l.toLowerCase() === lower);
+  return match || raw;
+}
+
 export default function StudentProfile() {
   const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
   const [preferredSlots, setPreferredSlots] = useState<string[]>(['weekdays_evening', 'weekends']);
@@ -38,8 +58,8 @@ export default function StudentProfile() {
           setForm((prev) => ({
             ...prev,
             rollNumber: prof.cohort || prev.rollNumber,
-            degree: prof.program || prev.degree,
-            level: prof.academic_level || prev.level,
+            degree: normalizeDegree(prof.program) || prev.degree,
+            level: normalizeLevel(prof.academic_level) || prev.level,
             skills: prof.skills?.length ? prof.skills : prev.skills,
             targetRoles: prof.target_roles?.length ? prof.target_roles : prev.targetRoles,
             targetIndustries: prof.target_industries?.length ? prof.target_industries : prev.targetIndustries,

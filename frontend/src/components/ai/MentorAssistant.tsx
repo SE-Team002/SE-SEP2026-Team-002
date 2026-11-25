@@ -109,7 +109,7 @@ export default function MentorAssistant() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="gloss-green fixed bottom-28 right-4 z-40 flex w-max items-center gap-2.5 rounded-full pl-3 pr-4 py-2.5 border border-[#143026]/15 dark:border-white/20 cursor-pointer"
+        className="gloss-green fixed bottom-5 right-6 z-40 flex w-max items-center gap-2.5 rounded-full pl-3 pr-4 py-2.5 border border-[#143026]/15 dark:border-white/20 cursor-pointer"
       >
         <Sparkles size={15} className="text-white" aria-hidden />
         <span className="text-sm font-semibold tracking-tight">Guide</span>
@@ -119,7 +119,7 @@ export default function MentorAssistant() {
 
   return (
     <section
-      className="fixed bottom-28 right-4 z-[80] flex w-[min(100vw-2rem,400px)] h-[min(620px,calc(100vh-10.5rem))] flex-col overflow-hidden rounded-[28px] bg-[#f7fbf8] text-[#143026] border border-black/10 shadow-[0_24px_80px_rgba(45,83,55,0.16)] dark:bg-[#141c19] dark:text-white dark:border-white/10 dark:shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+      className="fixed bottom-20 right-6 z-[80] flex w-[min(100vw-2rem,400px)] h-[min(620px,calc(100vh-10.5rem))] flex-col overflow-hidden rounded-[28px] bg-[#f7fbf8] text-[#143026] border border-black/10 shadow-[0_24px_80px_rgba(45,83,55,0.16)] dark:bg-[#141c19] dark:text-white dark:border-white/10 dark:shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
       aria-label="MentorLink guide"
     >
       <div

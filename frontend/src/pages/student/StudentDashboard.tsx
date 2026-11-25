@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { studentsApi } from '@/api/students';
+import { mentorsApi } from '@/api/mentors';
 import { apiClient } from '@/api/client';
+import ConfirmAttendanceModal, { type PendingAttendanceSession } from '@/components/student/ConfirmAttendanceModal';
 import {
   Calendar, CheckCircle2, Clock, ArrowUpRight,
   Video, Sparkles, Target, Zap, Play, Pause, Square,
@@ -53,6 +55,7 @@ export default function StudentDashboard() {
   const [mentorGuidance, setMentorGuidance] = useState<MentorGuidance | null>(null);
   const [upcomingSession, setUpcomingSession] = useState<UpcomingSession | null>(null);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [pendingConfirmSession, setPendingConfirmSession] = useState<PendingAttendanceSession | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -68,7 +71,7 @@ export default function StudentDashboard() {
           setMetrics({
             totalSessions: m.total_sessions ?? 0,
             conductedSessions: m.conducted_sessions ?? 0,
-            attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate * 100) : 100,
+            attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : 100,
             nextSessionStr: nextSess?.scheduled_at
               ? new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
                   month: 'short',
@@ -118,11 +121,14 @@ export default function StudentDashboard() {
             nextSession: upcomingSession?.scheduledAt || 'To be scheduled',
           });
 
-          // Fetch progress updates for tasks
+          // Fetch progress updates & pending attendance confirmations
           if (mentorshipData.mentorship?.id) {
             try {
-              const res = await apiClient.get(`/mentorships/${mentorshipData.mentorship.id}/progress`);
-              const pList = res.data?.data?.progress_updates || [];
+              const [res, sessionsList] = await Promise.all([
+                apiClient.get(`/mentorships/${mentorshipData.mentorship.id}/progress`).catch(() => null),
+                mentorsApi.getSessions(mentorshipData.mentorship.id).catch(() => []),
+              ]);
+              const pList = res?.data?.data?.progress_updates || [];
               if (Array.isArray(pList) && pList.length > 0 && isMounted) {
                 setTasks(
                   pList.map((p: any) => ({
@@ -132,6 +138,21 @@ export default function StudentDashboard() {
                     done: Boolean(p.task_completed),
                   }))
                 );
+              }
+              if (Array.isArray(sessionsList) && isMounted) {
+                const pendingIdx = sessionsList.findIndex(
+                  (s: any) => s.mentor_confirmed && !s.student_confirmed
+                );
+                if (pendingIdx >= 0) {
+                  const s = sessionsList[pendingIdx];
+                  setPendingConfirmSession({
+                    id: s.id,
+                    topic: s.topic || 'Mentorship Sync',
+                    scheduledAtIso: s.scheduled_at,
+                    mentorFeedback: s.mentor_feedback || null,
+                    meetingNumber: pendingIdx + 1,
+                  });
+                }
               }
             } catch (pErr) {
               console.warn('Progress updates fetch error', pErr);
@@ -417,7 +438,7 @@ export default function StudentDashboard() {
               <p className="text-xs text-black/60 dark:text-white/60 mb-3 leading-relaxed">
                 You do not have an active mentor allotted yet. Discover and connect with mentors matched to your degree track.
               </p>
-              <Link to="/dashboard/student/mentors" className="btn-primary py-2 px-3 text-xs flex items-center justify-center gap-1.5 font-bold">
+              <Link to="/dashboard/student/discover" className="btn-primary py-2 px-3 text-xs flex items-center justify-center gap-1.5 font-bold">
                 Browse Mentors &rarr;
               </Link>
             </div>
@@ -524,6 +545,28 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
+
+      <ConfirmAttendanceModal
+        session={pendingConfirmSession}
+        onClose={() => setPendingConfirmSession(null)}
+        onConfirmed={async () => {
+          setPendingConfirmSession(null);
+          try {
+            const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
+            const m = metricsRes.data?.data?.metrics;
+            if (m) {
+              setMetrics((prev) => ({
+                ...prev,
+                totalSessions: m.total_sessions ?? prev.totalSessions,
+                conductedSessions: m.conducted_sessions ?? prev.conductedSessions,
+                attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : prev.attendanceRate,
+              }));
+            }
+          } catch {
+            // Best-effort refresh
+          }
+        }}
+      />
     </div>
   );
 }
