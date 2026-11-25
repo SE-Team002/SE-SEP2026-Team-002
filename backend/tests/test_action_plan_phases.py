@@ -374,3 +374,99 @@ def test_phase4_progress_reports_and_admin_visibility(client, app):
     assert len(oct15_cells) == 1
     assert oct15_cells[0]["meetingsCount"] == 1
     assert oct15_cells[0]["level"] >= 1
+
+
+def test_skill_bridge_radar_rings_progression_and_next_topic(client, app):
+    _, student_headers, mentor_headers = _setup_admin_student_mentor(client, app)
+
+    # Set distinct student and mentor skill stacks so overlap & gap are explicit
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=student_headers,
+        json={
+            "skills": ["Python", "SQL"],
+            "target_roles": ["ML Engineer"],
+            "mentoring_needs": "Learn System Design and Docker deployment",
+        },
+    ).status_code == 200
+    assert client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={
+            "current_role": "Senior ML Engineer",
+            "company": "Acme AI",
+            "industry": "Technology",
+            "skills": ["Python", "System Design", "Docker"],
+            "specializations": [],
+            "is_available": True,
+        },
+    ).status_code == 200
+
+    # Before pairing: unpaired preview still returns target_gaps and alignment preview
+    unpaired = client.get("/api/v1/dashboard/me/skill-bridge", headers=student_headers)
+    assert unpaired.status_code == 200, unpaired.get_json()
+    unpaired_data = unpaired.get_json()["data"]
+    assert unpaired_data["paired"] is False
+    assert "System Design" in unpaired_data["rings"]["target_gaps"]
+
+    # Activate mentorship
+    rel_id = _make_active_rel(app)
+    initial = client.get("/api/v1/dashboard/me/skill-bridge", headers=student_headers)
+    assert initial.status_code == 200, initial.get_json()
+    init_data = initial.get_json()["data"]
+    assert init_data["paired"] is True
+    assert init_data["relationship_id"] == rel_id
+    assert "Python" in init_data["rings"]["shared_core"]
+    assert set(init_data["rings"]["target_gaps"]) == {"Docker", "System Design"}
+    base_alignment = init_data["alignment_percent"]
+
+    # Book a session targeting System Design -> moves System Design to in_progress
+    future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    sess = client.post(
+        f"/api/v1/mentorships/{rel_id}/sessions",
+        headers=student_headers,
+        json={"topic": "System Design Architecture Deep Dive", "scheduled_at": future, "duration_minutes": 45},
+    )
+    assert sess.status_code == 201
+    sess_id = sess.get_json()["data"]["session"]["id"]
+
+    active_bridge = client.get(
+        f"/api/v1/dashboard/me/skill-bridge?relationship_id={rel_id}",
+        headers=mentor_headers,
+    )
+    assert active_bridge.status_code == 200
+    active_data = active_bridge.get_json()["data"]
+    assert "System Design" in active_data["rings"]["in_progress"]
+
+    # Mutual confirmation + feedback upgrades System Design to bridged & raises alignment
+    assert client.post(
+        f"/api/v1/sessions/{sess_id}/attendance",
+        headers=mentor_headers,
+        json={"confirmed": True, "feedback_notes": "Strong tradeoffs discussion; cover Docker next."},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/sessions/{sess_id}/attendance",
+        headers=student_headers,
+        json={"confirmed": True},
+    ).status_code == 200
+
+    progressed = client.get("/api/v1/dashboard/me/skill-bridge", headers=student_headers)
+    assert progressed.status_code == 200
+    prog_data = progressed.get_json()["data"]
+    assert "System Design" in prog_data["rings"]["bridged"]
+    assert "Docker" in prog_data["rings"]["target_gaps"]
+    assert prog_data["alignment_percent"] > base_alignment
+    assert prog_data["next_topic"]["focus_skill"] == "Docker"
+    assert prog_data["next_topic"]["source"] == "feedback+gap"
+    axes_by_skill = {ax["skill"]: ax for ax in prog_data["axes"]}
+    assert axes_by_skill["System Design"]["current_score"] >= 0.75
+    assert axes_by_skill["Docker"]["current_score"] < axes_by_skill["Docker"]["target_score"]
+
+    # Validation & access control checks
+    assert client.get("/api/v1/dashboard/me/skill-bridge?relationship_id=not-a-uuid", headers=student_headers).status_code == 400
+    _register(client, "outsider_sb@test.local", role="student", display_name="Outsider")
+    outsider_headers = _bearer(client, "outsider_sb@test.local")
+    assert client.get(
+        f"/api/v1/dashboard/me/skill-bridge?relationship_id={rel_id}",
+        headers=outsider_headers,
+    ).status_code == 403
