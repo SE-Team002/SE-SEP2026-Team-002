@@ -470,3 +470,60 @@ def test_skill_bridge_radar_rings_progression_and_next_topic(client, app):
         f"/api/v1/dashboard/me/skill-bridge?relationship_id={rel_id}",
         headers=outsider_headers,
     ).status_code == 403
+
+
+def test_negative_validation_and_error_handling_cases(client, app):
+    """Explicit failure-path and validation assertions across auth, activity, attendance, resume, and radar APIs."""
+    admin_headers, student_headers, _ = _setup_admin_student_mentor(client, app)
+    rel_id = _make_active_rel(app)
+
+    # 1. Invalid password login returns 401
+    bad_login = client.post(
+        "/api/auth/login",
+        json={"email": "student@test.local", "password": "WrongPassword123"},
+    )
+    assert bad_login.status_code == 401
+    assert bad_login.get_json()["success"] is False
+
+    # 2. Unauthenticated Skill-Bridge request returns 401
+    anon_radar = client.get("/api/v1/dashboard/me/skill-bridge")
+    assert anon_radar.status_code == 401
+
+    # 3. Invalid filter parameters on admin activity heatmap return 400
+    for qs, expected_substr in [
+        ("year=not-an-int", "year"),
+        ("year=2026&term=winter", "term"),
+        ("year=2026&term=sep&type=calls", "type"),
+        ("year=2026&term=sep&role=guests", "role"),
+    ]:
+        bad_hm = client.get(f"/api/v1/admin/dashboard/activity?{qs}", headers=admin_headers)
+        assert bad_hm.status_code == 400
+        assert expected_substr in bad_hm.get_json()["message"].lower()
+
+    # 4. Malformed conducted_at datetime on session attendance confirmation returns 400
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    sess = client.post(
+        f"/api/v1/mentorships/{rel_id}/sessions",
+        headers=student_headers,
+        json={"topic": "Validation Check Session", "scheduled_at": future, "duration_minutes": 30},
+    )
+    assert sess.status_code == 201
+    sess_id = sess.get_json()["data"]["session"]["id"]
+
+    bad_date = client.post(
+        f"/api/v1/sessions/{sess_id}/attendance",
+        headers=student_headers,
+        json={"confirmed": True, "conducted_at": "31-02-2026-not-iso"},
+    )
+    assert bad_date.status_code == 400
+    assert "conducted_at" in bad_date.get_json()["message"]
+
+    # 5. Disallowed file extension (.exe) on resume upload returns 400
+    bad_resume = client.post(
+        "/api/v1/students/me/resume",
+        headers=student_headers,
+        data={"file": (io.BytesIO(b"MZ_fake_binary"), "malware.exe")},
+        content_type="multipart/form-data",
+    )
+    assert bad_resume.status_code == 400
+    assert bad_resume.get_json()["success"] is False
