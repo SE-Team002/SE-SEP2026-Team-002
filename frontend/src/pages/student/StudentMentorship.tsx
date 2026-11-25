@@ -15,6 +15,7 @@ interface Meeting {
   status: 'completed' | 'confirmed_mentor' | 'confirmed_student' | 'scheduled';
   topic: string;
   actionItems?: string[];
+  mentorFeedback?: string | null;
   verified: boolean;
 }
 
@@ -42,6 +43,9 @@ interface ProgressUpdate {
   progressSummary: string;
   blockers: string;
   nextSteps: string;
+  overallProgress?: string | null;
+  goalsAchieved?: string | null;
+  recommendation?: string | null;
 }
 
 const meetingStatusBadge: Record<string, { badgeClass: string; label: string }> = {
@@ -105,10 +109,16 @@ export default function StudentMentorship() {
             console.warn('Could not fetch sessions from API', e);
           }
 
-          // Fetch progress updates
+          // Fetch progress updates & qualitative progress reports
           let progressData: any[] = [];
+          let reportsData: any[] = [];
           try {
-            progressData = await mentorsApi.getProgressUpdates(relId);
+            const [updates, reports] = await Promise.all([
+              mentorsApi.getProgressUpdates(relId).catch(() => []),
+              studentsApi.getProgressReports(relId).catch(() => []),
+            ]);
+            progressData = Array.isArray(updates) ? updates : [];
+            reportsData = Array.isArray(reports) ? reports : [];
           } catch (e) {
             console.warn('Could not fetch progress updates from API', e);
           }
@@ -128,6 +138,7 @@ export default function StudentMentorship() {
               status,
               topic: s.topic || 'Mentorship Sync',
               actionItems: s.notes ? [s.notes] : [],
+              mentorFeedback: s.mentor_feedback || null,
               verified: s.status === 'completed',
             };
           });
@@ -153,17 +164,21 @@ export default function StudentMentorship() {
             meetings: mappedMeetings,
           });
 
-          if (progressData.length > 0) {
+          const combinedProgress = [...reportsData, ...progressData.filter((p: any) => !p.overall_progress)];
+          if (combinedProgress.length > 0) {
             setProgressUpdates(
-              progressData.map((p: any) => ({
+              combinedProgress.map((p: any) => ({
                 id: p.id,
                 date: p.created_at
                   ? new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                   : 'Recent',
                 goalSnapshot: p.goal_title || 'Mentorship Milestone',
-                progressSummary: p.milestone || p.notes || 'Progress logged',
+                progressSummary: p.goals_achieved || p.milestone || p.notes || 'Progress logged',
                 blockers: p.notes?.includes('Blockers:') ? p.notes.split('Blockers:')[1].split('|')[0].trim() : 'None reported',
-                nextSteps: p.notes?.includes('Next Steps:') ? p.notes.split('Next Steps:')[1].trim() : 'Upcoming sync preparation',
+                nextSteps: p.recommendation || (p.notes?.includes('Next Steps:') ? p.notes.split('Next Steps:')[1].trim() : 'Upcoming sync preparation'),
+                overallProgress: p.overall_progress || null,
+                goalsAchieved: p.goals_achieved || null,
+                recommendation: p.recommendation || null,
               }))
             );
           } else {
@@ -349,6 +364,7 @@ export default function StudentMentorship() {
             status,
             topic: s.topic || 'Mentorship Sync',
             actionItems: s.notes ? [s.notes] : [],
+            mentorFeedback: s.mentor_feedback || null,
             verified: s.status === 'completed',
           };
         });
@@ -634,6 +650,12 @@ export default function StudentMentorship() {
                         <p className="text-xs text-black/80 dark:text-white/80 mt-0.5">{meeting.topic}</p>
                         <p className="text-[11px] text-black/40 dark:text-white/40 font-mono mt-0.5">{meeting.scheduledDate}</p>
 
+                        {meeting.mentorFeedback && (
+                          <div className="mt-2 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 p-2 rounded-lg border border-emerald-500/20">
+                            <strong>Mentor Feedback: </strong>
+                            {meeting.mentorFeedback}
+                          </div>
+                        )}
                         {meeting.actionItems && meeting.actionItems.length > 0 && (
                           <div className="mt-2 text-xs text-black/70 dark:text-white/70 bg-black/5 dark:bg-white/5 p-2 rounded-lg border border-black/10 dark:border-white/10">
                             <strong className="text-black dark:text-white">Action Items: </strong>
@@ -690,8 +712,15 @@ export default function StudentMentorship() {
             <div className="space-y-3">
               {progressUpdates.map((pu) => (
                 <div key={pu.id} className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2 text-xs backdrop-blur-md">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-black dark:text-white text-sm">{pu.goalSnapshot}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-black dark:text-white text-sm">{pu.goalSnapshot}</span>
+                      {pu.overallProgress && (
+                        <span className={pu.overallProgress === 'needs_attention' ? 'badge-yellow text-[10px]' : 'badge-emerald text-[10px]'}>
+                          {pu.overallProgress.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[10px] text-black/40 dark:text-white/40 font-mono">{pu.date}</span>
                   </div>
                   <p className="text-black/80 dark:text-white/80 leading-relaxed">

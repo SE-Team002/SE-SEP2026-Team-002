@@ -1,21 +1,45 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CheckCircle2, Calendar, MessageSquare, Video,
-  FileText, Plus, Check, Trash2, X, Target, Clock, ShieldCheck
+  CheckCircle2, MessageSquare, Video,
+  FileText, Plus, Check, Trash2, X, Target, ClipboardCheck
 } from 'lucide-react';
-import {
-  getAssignedMentees,
-  AssignedMentee,
-  allotTaskToMentee,
-  toggleMenteeTask,
-  deleteMenteeTask,
-  confirmMeeting,
-} from '@/mock/mentorData';
-import { mentorsApi } from '@/api/mentors';
+import type { AssignedMentee } from '@/mock/mentorData';
+import { mentorsApi, type QualitativeProgressStatus } from '@/api/mentors';
+import { openAuthenticatedUpload } from '@/api/uploads';
+
+interface MenteeSessionItem {
+  id: string;
+  topic: string;
+  scheduledAt: string;
+  status: string;
+  mentorConfirmed: boolean;
+  studentConfirmed: boolean;
+  mentorFeedback?: string | null;
+}
+
+interface MenteeProgressReport {
+  id: string;
+  overallProgress: QualitativeProgressStatus;
+  goalsAchieved: string;
+  recommendation: string;
+  createdAt: string;
+}
+
+interface LiveAssignedMentee extends AssignedMentee {
+  resumeUrl?: string | null;
+  sessions: MenteeSessionItem[];
+  progressReports: MenteeProgressReport[];
+}
+
+const PROGRESS_BADGE: Record<QualitativeProgressStatus, { cls: string; label: string }> = {
+  excellent: { cls: 'badge-emerald', label: 'Excellent' },
+  on_track: { cls: 'badge-emerald', label: 'On Track' },
+  needs_attention: { cls: 'badge-yellow', label: 'Needs Attention' },
+};
 
 export default function MentorMentees() {
-  const [mentees, setMentees] = useState<AssignedMentee[]>([]);
+  const [mentees, setMentees] = useState<LiveAssignedMentee[]>([]);
 
   // Task Allotment Modal State
   const [taskModalMenteeId, setTaskModalMenteeId] = useState<string | null>(null);
@@ -29,39 +53,90 @@ export default function MentorMentees() {
   const [logDuration, setLogDuration] = useState('45');
   const [logNotes, setLogNotes] = useState('');
 
+  // Attendance Feedback Modal State (Phase 4)
+  const [attendanceModal, setAttendanceModal] = useState<{ menteeId: string; sessionId: string; topic: string } | null>(null);
+  const [feedbackNotes, setFeedbackNotes] = useState('');
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
+  const [attendanceSaving, setAttendanceSaving] = useState(false);
+
+  // Qualitative Progress Report Modal State (Phase 4)
+  const [reportModalMenteeId, setReportModalMenteeId] = useState<string | null>(null);
+  const [reportStatus, setReportStatus] = useState<QualitativeProgressStatus>('on_track');
+  const [goalsAchieved, setGoalsAchieved] = useState('');
+  const [recommendation, setRecommendation] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportSaving, setReportSaving] = useState(false);
+
   useEffect(() => {
     let isMounted = true;
     async function loadMentees() {
       try {
         const apiMentees = await mentorsApi.getMentees();
         if (Array.isArray(apiMentees) && isMounted) {
-          const mapped: AssignedMentee[] = apiMentees.map((m: any, idx: number) => {
-            const st = m.student || {};
-            const rel = m.relationship || {};
-            const name = st.display_name || 'Student Mentee';
-            const initial = name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
-            return {
-              id: rel.id || `m-backend-${idx}`,
-              studentName: name,
-              roll: st.email || st.cohort || 'IITM BS',
-              degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Data Science',
-              term: st.academic_level || 'Degree Level',
-              cgpa: 8.7,
-              initial: initial || 'SM',
-              avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
-              goal: st.mentoring_needs || st.career_interests?.join(', ') || 'Career transition & mentoring',
-              startDate: rel.started_at ? rel.started_at.split('T')[0] : 'Recent',
-              meetingCount: m.session_summary?.completed || 0,
-              nextMeeting: 'To be scheduled',
-              meetingTime: 'Google Meet',
-              pendingMeetingConfirm: false,
-              status: 'On Track',
-              unreadCount: 0,
-              tasks: [],
-              messages: [],
-            };
-          });
-          setMentees(mapped);
+          const mapped: LiveAssignedMentee[] = await Promise.all(
+            apiMentees.map(async (m: any, idx: number) => {
+              const st = m.student || {};
+              const rel = m.relationship || {};
+              const name = st.display_name || 'Student Mentee';
+              const initial = name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
+
+              let sessions: MenteeSessionItem[] = [];
+              let progressReports: MenteeProgressReport[] = [];
+              if (rel.id) {
+                const [sessRes, repRes] = await Promise.all([
+                  mentorsApi.getSessions(rel.id).catch(() => []),
+                  mentorsApi.getProgressReports(rel.id).catch(() => []),
+                ]);
+                if (Array.isArray(sessRes)) {
+                  sessions = sessRes.map((s: any) => ({
+                    id: s.id,
+                    topic: s.topic || 'Mentorship Sync',
+                    scheduledAt: s.scheduled_at ? s.scheduled_at.split('T')[0] : 'TBD',
+                    status: s.status || 'scheduled',
+                    mentorConfirmed: Boolean(s.mentor_confirmed),
+                    studentConfirmed: Boolean(s.student_confirmed),
+                    mentorFeedback: s.mentor_feedback || null,
+                  }));
+                }
+                if (Array.isArray(repRes)) {
+                  progressReports = repRes.map((r: any) => ({
+                    id: r.id,
+                    overallProgress: r.overall_progress || 'on_track',
+                    goalsAchieved: r.goals_achieved || '',
+                    recommendation: r.recommendation || '',
+                    createdAt: r.created_at ? r.created_at.split('T')[0] : 'Recent',
+                  }));
+                }
+              }
+
+              const unconfirmed = sessions.some((s) => !s.mentorConfirmed && s.status !== 'cancelled');
+              const latestStatus = progressReports[0]?.overallProgress;
+              return {
+                id: rel.id || `m-backend-${idx}`,
+                studentName: name,
+                roll: st.email || st.cohort || 'IITM BS',
+                degree: st.program ? `${st.program}${st.academic_level ? ' (' + st.academic_level + ')' : ''}` : 'BS Degree',
+                term: st.academic_level || 'Degree Level',
+                cgpa: 8.7,
+                initial: initial || 'SM',
+                avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
+                goal: st.mentoring_needs || st.career_interests?.join(', ') || 'Career transition & mentoring',
+                startDate: rel.started_at ? rel.started_at.split('T')[0] : 'Recent',
+                meetingCount: m.session_summary?.completed || 0,
+                nextMeeting: sessions.find((s) => s.status === 'scheduled')?.scheduledAt || 'To be scheduled',
+                meetingTime: 'Google Meet',
+                pendingMeetingConfirm: unconfirmed,
+                status: latestStatus === 'needs_attention' ? 'Review Needed' : 'On Track',
+                unreadCount: 0,
+                tasks: [],
+                messages: [],
+                resumeUrl: st.resume_url || null,
+                sessions,
+                progressReports,
+              };
+            })
+          );
+          if (isMounted) setMentees(mapped);
           return;
         }
       } catch (err) {
@@ -76,19 +151,99 @@ export default function MentorMentees() {
     };
   }, []);
 
-  async function handleConfirmMeeting(id: string) {
-    if (id.includes('-') && id.length > 30) {
-      try {
-        await mentorsApi.confirmAttendance(id);
-      } catch (err) {
-        console.warn('API confirmAttendance failed', err);
-      }
+  async function handleConfirmAttendanceSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!attendanceModal) return;
+    const notes = feedbackNotes.trim();
+    if (!notes) {
+      setAttendanceError('Guidance feedback notes are required when confirming attendance.');
+      return;
     }
-    setMentees((prev) =>
-      prev.map((m) =>
-        m.id === id ? { ...m, meetingCount: m.meetingCount + 1, pendingMeetingConfirm: false } : m
-      )
-    );
+
+    setAttendanceSaving(true);
+    setAttendanceError(null);
+    try {
+      const res = await mentorsApi.confirmAttendance(attendanceModal.sessionId, {
+        confirmed: true,
+        feedback_notes: notes,
+      });
+      const updatedSess = res?.session;
+      setMentees((prev) =>
+        prev.map((m) => {
+          if (m.id !== attendanceModal.menteeId) return m;
+          const nextSessions = m.sessions.map((s) =>
+            s.id === attendanceModal.sessionId
+              ? {
+                  ...s,
+                  mentorConfirmed: true,
+                  status: updatedSess?.status || s.status,
+                  mentorFeedback: updatedSess?.mentor_feedback || notes,
+                }
+              : s
+          );
+          return {
+            ...m,
+            meetingCount: nextSessions.filter((s) => s.status === 'completed').length,
+            pendingMeetingConfirm: nextSessions.some((s) => !s.mentorConfirmed && s.status !== 'cancelled'),
+            sessions: nextSessions,
+          };
+        })
+      );
+      setAttendanceModal(null);
+      setFeedbackNotes('');
+    } catch (err: any) {
+      setAttendanceError(err.response?.data?.message || 'Failed to confirm session attendance.');
+    } finally {
+      setAttendanceSaving(false);
+    }
+  }
+
+  async function handleSubmitProgressReport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reportModalMenteeId) return;
+    if (!goalsAchieved.trim() || !recommendation.trim()) {
+      setReportError('Please enter both goals achieved and your recommendation.');
+      return;
+    }
+
+    setReportSaving(true);
+    setReportError(null);
+    try {
+      const res = await mentorsApi.createProgressReport(reportModalMenteeId, {
+        overall_progress: reportStatus,
+        goals_achieved: goalsAchieved.trim(),
+        recommendation: recommendation.trim(),
+      });
+      const created = res?.report;
+      setMentees((prev) =>
+        prev.map((m) =>
+          m.id === reportModalMenteeId
+            ? {
+                ...m,
+                status: reportStatus === 'needs_attention' ? 'Review Needed' : 'On Track',
+                progressReports: [
+                  {
+                    id: created?.id || `rep-${Date.now()}`,
+                    overallProgress: reportStatus,
+                    goalsAchieved: goalsAchieved.trim(),
+                    recommendation: recommendation.trim(),
+                    createdAt: created?.created_at ? created.created_at.split('T')[0] : 'Today',
+                  },
+                  ...m.progressReports,
+                ],
+              }
+            : m
+        )
+      );
+      setReportModalMenteeId(null);
+      setGoalsAchieved('');
+      setRecommendation('');
+      setReportStatus('on_track');
+    } catch (err: any) {
+      setReportError(err.response?.data?.message || 'Could not submit progress report.');
+    } finally {
+      setReportSaving(false);
+    }
   }
 
   async function handleSaveSessionLog(e: React.FormEvent) {
@@ -97,24 +252,42 @@ export default function MentorMentees() {
 
     if (logModalMenteeId.includes('-') && logModalMenteeId.length > 30) {
       try {
-        await mentorsApi.createSession(logModalMenteeId, {
+        const res = await mentorsApi.createSession(logModalMenteeId, {
           topic: logTopic.trim(),
           scheduled_at: new Date(Date.now() + 86400000).toISOString(),
           duration_minutes: Number(logDuration) || 45,
           notes: logNotes.trim(),
         });
+        const created = res?.session;
+        if (created?.id) {
+          setMentees((prev) =>
+            prev.map((m) =>
+              m.id === logModalMenteeId
+                ? {
+                    ...m,
+                    pendingMeetingConfirm: true,
+                    nextMeeting: created.scheduled_at ? created.scheduled_at.split('T')[0] : m.nextMeeting,
+                    sessions: [
+                      ...m.sessions,
+                      {
+                        id: created.id,
+                        topic: created.topic,
+                        scheduledAt: created.scheduled_at ? created.scheduled_at.split('T')[0] : 'Upcoming',
+                        status: created.status || 'scheduled',
+                        mentorConfirmed: false,
+                        studentConfirmed: false,
+                        mentorFeedback: null,
+                      },
+                    ],
+                  }
+                : m
+            )
+          );
+        }
       } catch (err) {
         console.warn('API createSession failed', err);
       }
     }
-
-    setMentees((prev) =>
-      prev.map((m) =>
-        m.id === logModalMenteeId
-          ? { ...m, meetingCount: m.meetingCount + 1, pendingMeetingConfirm: false }
-          : m
-      )
-    );
     setLogModalMenteeId(null);
     setLogTopic('');
     setLogNotes('');
@@ -136,12 +309,6 @@ export default function MentorMentees() {
       } catch (err) {
         console.warn('Failed to allot task to backend', err);
       }
-    } else {
-      allotTaskToMentee(taskModalMenteeId, {
-        title: newTaskTitle.trim(),
-        due: newTaskDue.trim() || 'Upcoming Review',
-        category: newTaskCategory,
-      });
     }
 
     setMentees((prev) =>
@@ -256,7 +423,17 @@ export default function MentorMentees() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  {mentee.resumeUrl && (
+                    <button
+                      type="button"
+                      onClick={() => openAuthenticatedUpload(mentee.resumeUrl!)}
+                      className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <FileText size={14} className="text-emerald-500" />
+                      <span>View CV</span>
+                    </button>
+                  )}
                   <Link
                     to={`/dashboard/mentor/messages?mentee=${mentee.id}`}
                     className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 shadow-md cursor-pointer"
@@ -370,30 +547,105 @@ export default function MentorMentees() {
                 </div>
               </div>
 
-              {/* Session Verification Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-black/10 dark:border-white/10">
-                {mentee.pendingMeetingConfirm ? (
-                  <button
-                    onClick={() => handleConfirmMeeting(mentee.id)}
-                    className="btn-yellow text-xs py-2 px-3.5 flex items-center gap-1.5 shadow-xs font-bold cursor-pointer"
-                  >
-                    <CheckCircle2 size={14} />
-                    <span>Confirm Session Attendance</span>
-                  </button>
-                ) : (
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 size={14} />
-                    <span>Attendance Verified</span>
-                  </span>
-                )}
+              {/* Scheduled & Logged Sessions (Phase 4 Attendance Feedback) */}
+              {mentee.sessions.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-black/70 dark:text-white/70">
+                    Sessions &amp; Guidance Feedback
+                  </h4>
+                  <div className="space-y-2">
+                    {mentee.sessions.map((sess) => (
+                      <div
+                        key={sess.id}
+                        className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-black dark:text-white">{sess.topic}</span>
+                            <span className="text-[10px] font-mono text-black/45 dark:text-white/45">{sess.scheduledAt}</span>
+                            <span className={sess.status === 'completed' ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                              {sess.status === 'completed' ? 'Verified' : sess.mentorConfirmed ? 'Awaiting Student' : 'Pending Mentor Confirmation'}
+                            </span>
+                          </div>
+                          {sess.mentorFeedback && (
+                            <p className="text-[11px] text-black/75 dark:text-white/75">
+                              <strong>Your feedback:</strong> {sess.mentorFeedback}
+                            </p>
+                          )}
+                        </div>
+                        {!sess.mentorConfirmed && sess.status !== 'cancelled' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttendanceModal({ menteeId: mentee.id, sessionId: sess.id, topic: sess.topic });
+                              setFeedbackNotes('');
+                              setAttendanceError(null);
+                            }}
+                            className="btn-yellow text-xs py-1.5 px-3 flex items-center gap-1.5 shrink-0 cursor-pointer font-bold"
+                          >
+                            <CheckCircle2 size={13} />
+                            <span>Confirm &amp; Add Feedback</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-                <div className="flex gap-2">
+              {/* Qualitative Progress Reports (Phase 4) */}
+              {mentee.progressReports.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-black/10 dark:border-white/10">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-black/70 dark:text-white/70">
+                    Qualitative Progress Reports
+                  </h4>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {mentee.progressReports.slice(0, 4).map((rep) => {
+                      const badge = PROGRESS_BADGE[rep.overallProgress] || PROGRESS_BADGE.on_track;
+                      return (
+                        <div
+                          key={rep.id}
+                          className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`${badge.cls} text-[10px]`}>{badge.label}</span>
+                            <span className="text-[10px] font-mono text-black/45 dark:text-white/45">{rep.createdAt}</span>
+                          </div>
+                          <p className="text-black/85 dark:text-white/85"><strong>Achieved:</strong> {rep.goalsAchieved}</p>
+                          <p className="text-black/65 dark:text-white/65"><strong>Recommendation:</strong> {rep.recommendation}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Session & Report Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-black/10 dark:border-white/10">
+                <span className="text-xs text-black/60 dark:text-white/60 font-medium flex items-center gap-1.5">
+                  <CheckCircle2 size={14} className="text-emerald-500" />
+                  <span>{mentee.meetingCount} session{mentee.meetingCount === 1 ? '' : 's'} verified</span>
+                </span>
+
+                <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
+                    onClick={() => {
+                      setReportModalMenteeId(mentee.id);
+                      setReportError(null);
+                    }}
+                    className="btn-primary text-xs py-2 px-3 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ClipboardCheck size={13} />
+                    <span>Submit Progress Report</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setLogModalMenteeId(mentee.id)}
                     className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 cursor-pointer"
                   >
                     <FileText size={13} />
-                    <span>Log Session</span>
+                    <span>Schedule Session</span>
                   </button>
                 </div>
               </div>
@@ -555,6 +807,120 @@ export default function MentorMentees() {
                   className="btn-primary py-2 px-4 text-xs font-bold cursor-pointer shadow-md"
                 >
                   Save &amp; Verify Log
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══ Attendance & Feedback Modal (Phase 4) ══ */}
+      {attendanceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setAttendanceModal(null)}
+              className="absolute right-4 top-4 text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+            <div>
+              <h3 className="text-lg font-bold text-black dark:text-white">Confirm Attendance &amp; Feedback</h3>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">{attendanceModal.topic}</p>
+            </div>
+            <form onSubmit={handleConfirmAttendanceSubmit} className="space-y-3">
+              {attendanceError && (
+                <p className="text-xs text-rose-500 font-medium">{attendanceError}</p>
+              )}
+              <div>
+                <label className="label">Guidance Feedback Notes *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={feedbackNotes}
+                  onChange={(e) => setFeedbackNotes(e.target.value)}
+                  placeholder="Share actionable guidance and observations from this session..."
+                  className="input text-xs resize-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setAttendanceModal(null)} className="btn-ghost py-2 px-3 text-xs cursor-pointer">Cancel</button>
+                <button type="submit" disabled={attendanceSaving} className="btn-primary py-2 px-4 text-xs font-bold cursor-pointer disabled:opacity-50">
+                  {attendanceSaving ? 'Confirming...' : 'Confirm Attendance'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══ Qualitative Progress Report Modal (Phase 4) ══ */}
+      {reportModalMenteeId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setReportModalMenteeId(null)}
+              className="absolute right-4 top-4 text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+            <div>
+              <h3 className="text-lg font-bold text-black dark:text-white">Submit Qualitative Progress Report</h3>
+              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                Qualitative status and coaching guidance (no numeric ratings).
+              </p>
+            </div>
+            <form onSubmit={handleSubmitProgressReport} className="space-y-3">
+              {reportError && (
+                <p className="text-xs text-rose-500 font-medium">{reportError}</p>
+              )}
+              <div>
+                <label className="label">Overall Progress Status *</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['on_track', 'needs_attention', 'excellent'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setReportStatus(statusKey)}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        reportStatus === statusKey
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
+                      }`}
+                    >
+                      {PROGRESS_BADGE[statusKey].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="label">Goals Achieved *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={goalsAchieved}
+                  onChange={(e) => setGoalsAchieved(e.target.value)}
+                  placeholder="Milestones and deliverables completed so far..."
+                  className="input text-xs resize-none"
+                />
+              </div>
+              <div>
+                <label className="label">Mentor Recommendation *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={recommendation}
+                  onChange={(e) => setRecommendation(e.target.value)}
+                  placeholder="Recommended focus areas for upcoming weeks..."
+                  className="input text-xs resize-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setReportModalMenteeId(null)} className="btn-ghost py-2 px-3 text-xs cursor-pointer">Cancel</button>
+                <button type="submit" disabled={reportSaving} className="btn-primary py-2 px-4 text-xs font-bold cursor-pointer disabled:opacity-50">
+                  {reportSaving ? 'Saving...' : 'Submit Report'}
                 </button>
               </div>
             </form>
