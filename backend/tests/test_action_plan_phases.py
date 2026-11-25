@@ -3,6 +3,8 @@
 import io
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from werkzeug.security import generate_password_hash
 
 from app.extensions import db
@@ -527,3 +529,105 @@ def test_negative_validation_and_error_handling_cases(client, app):
     )
     assert bad_resume.status_code == 400
     assert bad_resume.get_json()["success"] is False
+
+
+def test_activity_heatmap_out_of_range_year_validation(client, app):
+    """Expected 400 Bad Request for out-of-range calendar year query param (DEF-004)."""
+    admin_headers, _, _ = _setup_admin_student_mentor(client, app)
+    res = client.get(
+        "/api/v1/admin/dashboard/activity?year=99999&term=sep",
+        headers=admin_headers,
+    )
+    assert res.status_code == 400
+    assert "year" in res.get_json()["message"].lower()
+
+
+def test_inbox_freezes_when_pending_requests_fill_empty_slots_and_unfreezes_on_decline_with_reason(client, app):
+    """If mentor has 2 empty slots, only 2 requests fit before inbox freezes; rejecting with reason frees slots."""
+    _, s1_headers, mentor_headers = _setup_admin_student_mentor(client, app)
+    mentor_id = _uid(app, "mentor@test.local")
+
+    # Register & onboard 2 more students
+    for email, name in [
+        ("student2@test.local", "Student Two"),
+        ("student3@test.local", "Student Three"),
+    ]:
+        _register(client, email, role="student", display_name=name)
+    s2_headers = _bearer(client, "student2@test.local")
+    s3_headers = _bearer(client, "student3@test.local")
+    for hdrs in (s2_headers, s3_headers):
+        assert client.put(
+            "/api/v1/students/me/profile",
+            headers=hdrs,
+            json={
+                "cohort": "Sept-2026",
+                "academic_level": "Diploma",
+                "program": "BS in Data Science & Applications",
+                "skills": ["Python", "SQL"],
+                "career_interests": ["Data Science"],
+                "target_roles": ["Data Analyst"],
+                "target_industries": ["Technology"],
+                "preferred_domains": ["Technology"],
+            },
+        ).status_code == 201
+
+    req_body = {
+        "mentor_id": mentor_id,
+        "problem_statement": "Need guidance on capstone and interview prep.",
+        "career_goal": "Data Scientist",
+        "expected_outcome": "Mock interviews and portfolio feedback.",
+    }
+
+    # Student 1 & Student 2 fill the mentor's 2 open slots (max_mentees=2)
+    r1 = client.post("/api/v1/students/me/mentorship-requests", headers=s1_headers, json=req_body)
+    assert r1.status_code == 201
+    r1_id = r1.get_json()["data"]["request"]["id"]
+
+    r2 = client.post("/api/v1/students/me/mentorship-requests", headers=s2_headers, json=req_body)
+    assert r2.status_code == 201
+    r2_id = r2.get_json()["data"]["request"]["id"]
+
+    # Discovery shows inbox is frozen for a 3rd student; suggestions exclude frozen mentor
+    browse_s3 = client.get("/api/v1/mentors", headers=s3_headers).get_json()["data"]["mentors"][0]
+    assert browse_s3["is_open"] is False
+    assert browse_s3["is_inbox_frozen"] is True
+    assert browse_s3["remaining_request_slots"] == 0
+    assert browse_s3["pending_requests_count"] == 2
+
+    suggested_s3 = client.get("/api/v1/students/me/suggested-mentors", headers=s3_headers).get_json()["data"]["mentors"]
+    assert all(m["id"] != mentor_id for m in suggested_s3)
+
+    # 3rd student is blocked with 409 because mentor's inbox is frozen
+    blocked = client.post("/api/v1/students/me/mentorship-requests", headers=s3_headers, json=req_body)
+    assert blocked.status_code == 409
+    assert blocked.get_json()["is_inbox_frozen"] is True
+
+    # Declining without a proper reason fails with 400
+    assert client.post(
+        f"/api/v1/mentorship-requests/{r1_id}/mentor-decision",
+        headers=mentor_headers,
+        json={"decision": "decline"},
+    ).status_code == 400
+    assert client.post(
+        f"/api/v1/mentorship-requests/{r1_id}/mentor-decision",
+        headers=mentor_headers,
+        json={"decision": "decline", "message": "no"},
+    ).status_code == 400
+
+    # Mentor declines both pending requests with proper reasons -> unfreezes both slots
+    for rid in (r1_id, r2_id):
+        dec = client.post(
+            f"/api/v1/mentorship-requests/{rid}/mentor-decision",
+            headers=mentor_headers,
+            json={"decision": "decline", "message": "Outside my current technical specialization."},
+        )
+        assert dec.status_code == 200
+
+    browse_after = client.get("/api/v1/mentors", headers=s3_headers).get_json()["data"]["mentors"][0]
+    assert browse_after["is_open"] is True
+    assert browse_after["is_inbox_frozen"] is False
+    assert browse_after["remaining_request_slots"] == 2
+
+    # Student 3 can now submit a new request
+    r3 = client.post("/api/v1/students/me/mentorship-requests", headers=s3_headers, json=req_body)
+    assert r3.status_code == 201

@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 
 from flask import request
+from sqlalchemy import func
 
 from app.api import api_bp
 from app.extensions import db
@@ -115,7 +116,19 @@ def _slot_matches(mentor_slot: str, preferred_slots: list) -> bool:
     return False
 
 
-def _score_mentor_candidate(user, student_profile, open_requests):
+def _pending_request_counts_by_mentor():
+    return {
+        str(mentor_id): count
+        for mentor_id, count in (
+            db.session.query(MentorshipRequest.mentor_id, func.count(MentorshipRequest.id))
+            .filter(MentorshipRequest.status == "submitted")
+            .group_by(MentorshipRequest.mentor_id)
+            .all()
+        )
+    }
+
+
+def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_count=0):
     profile = getattr(user, "mentor_profile", None)
     if profile is None:
         return None
@@ -141,7 +154,9 @@ def _score_mentor_candidate(user, student_profile, open_requests):
     )
 
     data = mentor_brief(user)
-    slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
+    empty_slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
+    remaining_request_slots = max(empty_slots - pending_inbox_count, 0)
+    is_inbox_frozen = empty_slots > 0 and remaining_request_slots == 0
     shared = [
         skill for skill in (profile.skills or [])
         if isinstance(skill, str) and skill.lower() in student_skills
@@ -166,8 +181,11 @@ def _score_mentor_candidate(user, student_profile, open_requests):
 
     data.update(
         {
-            "available_slots_count": slots,
-            "is_open": bool(profile.is_available and slots > 0),
+            "available_slots_count": empty_slots,
+            "pending_requests_count": pending_inbox_count,
+            "remaining_request_slots": remaining_request_slots,
+            "is_inbox_frozen": is_inbox_frozen,
+            "is_open": bool(profile.is_available and remaining_request_slots > 0),
             "shared_skills": shared,
             "shared_skill_count": skill_overlap,
             "matched_slots": matched_slots,
@@ -221,15 +239,21 @@ def browse_mentors():
         .order_by(User.display_name.asc())
         .all()
     )
+    pending_counts = _pending_request_counts_by_mentor()
 
     results = []
     for mentor in mentors:
         profile_data = getattr(mentor, "mentor_profile", None)
         if profile_data is None or not profile_data.is_verified:
             continue
+        pending_count = pending_counts.get(str(mentor.id), 0)
+        remaining_slots = max(
+            (profile_data.max_mentees or 0) - (profile_data.active_mentee_count or 0) - pending_count,
+            0,
+        )
         if available_only and (
             not profile_data.is_available
-            or (profile_data.active_mentee_count or 0) >= (profile_data.max_mentees or 0)
+            or remaining_slots <= 0
         ):
             continue
         if industry and industry not in (profile_data.industry or "").lower():
@@ -255,7 +279,12 @@ def browse_mentors():
         if search and search not in haystack:
             continue
 
-        candidate = _score_mentor_candidate(mentor, profile, open_requests)
+        candidate = _score_mentor_candidate(
+            mentor,
+            profile,
+            open_requests,
+            pending_inbox_count=pending_count,
+        )
         if candidate is not None:
             results.append(candidate)
 
@@ -306,15 +335,23 @@ def suggested_mentors():
         .order_by(User.display_name.asc())
         .all()
     )
+    pending_counts = _pending_request_counts_by_mentor()
 
     ranked = []
     for mentor in mentors:
         m_profile = getattr(mentor, "mentor_profile", None)
         if m_profile is None or not m_profile.is_verified or not m_profile.is_available:
             continue
-        if (m_profile.active_mentee_count or 0) >= (m_profile.max_mentees or 0):
+        pending_count = pending_counts.get(str(mentor.id), 0)
+        remaining_slots = (m_profile.max_mentees or 0) - (m_profile.active_mentee_count or 0) - pending_count
+        if remaining_slots <= 0:
             continue
-        candidate = _score_mentor_candidate(mentor, profile, open_requests)
+        candidate = _score_mentor_candidate(
+            mentor,
+            profile,
+            open_requests,
+            pending_inbox_count=pending_count,
+        )
         if candidate is not None:
             ranked.append(candidate)
 
@@ -458,6 +495,24 @@ def submit_mentorship_request():
             active_mentees=mentor_profile.active_mentee_count,
         )
 
+    pending_inbox_count = (
+        MentorshipRequest.query
+        .filter_by(mentor_id=mentor.id, status="submitted")
+        .count()
+    )
+    remaining_request_slots = max(slots - pending_inbox_count, 0)
+    if remaining_request_slots <= 0:
+        return error(
+            "This mentor's request inbox is frozen because all open slots have pending requests.",
+            409,
+            max_mentees=mentor_profile.max_mentees,
+            active_mentees=mentor_profile.active_mentee_count,
+            empty_slots=slots,
+            pending_requests_count=pending_inbox_count,
+            remaining_request_slots=0,
+            is_inbox_frozen=True,
+        )
+
     active_relationship = _student_relationship(user.id, "active")
     if active_relationship is not None:
         return error("You already have an active mentorship.", 409)
@@ -579,15 +634,16 @@ def mentor_decide_request(request_id):
         return error("message cannot exceed 2000 characters.", 400)
 
     now = _now()
-    item.mentor_response = note or (
-        "Accepted. Mentorship activated."
-        if decision == "accept"
-        else "Unable to take this request right now."
-    )
     item.mentor_decided_at = now
     item.decision_at = now
 
     if decision == "decline":
+        if len(note) < 5:
+            return error(
+                "A proper reason (at least 5 characters) is required when declining a mentorship request.",
+                400,
+            )
+        item.mentor_response = note
         item.status = "declined"
         record_audit(
             "mentorship_request.mentor_decline",
@@ -597,6 +653,7 @@ def mentor_decide_request(request_id):
             details={
                 "student_id": str(item.student_id),
                 "mentor_id": str(item.mentor_id),
+                "reason": note,
             },
         )
         db.session.commit()
@@ -604,6 +661,8 @@ def mentor_decide_request(request_id):
             data={"request": mentorship_request_brief(item, include_student=True)},
             message="Mentorship request declined.",
         )
+
+    item.mentor_response = note or "Accepted. Mentorship activated."
 
     profile = getattr(user, "mentor_profile", None)
     if profile is None:
