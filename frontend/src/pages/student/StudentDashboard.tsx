@@ -1,13 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 import { apiClient } from '@/api/client';
 import ConfirmAttendanceModal, { type PendingAttendanceSession } from '@/components/student/ConfirmAttendanceModal';
+import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
 import {
   Calendar, CheckCircle2, Clock, ArrowUpRight,
-  Video, Sparkles, Target, Zap, Play, Pause, Square,
+  Video, Sparkles, Target, Zap,
   Plus, Check, ChevronRight, FileText, Code2, Cpu, ShieldCheck,
   MessageSquare
 } from 'lucide-react';
@@ -34,17 +35,8 @@ interface TaskItem {
   done: boolean;
 }
 
-function formatTime(totalSeconds: number) {
-  const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
-  const mins = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
-  const secs = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${hrs}:${mins}:${secs}`;
-}
-
 export default function StudentDashboard() {
   const { user } = useAuth();
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(0);
 
   const [metrics, setMetrics] = useState({
     totalSessions: 0,
@@ -57,47 +49,56 @@ export default function StudentDashboard() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [pendingConfirmSession, setPendingConfirmSession] = useState<PendingAttendanceSession | null>(null);
 
+  const refreshSessionMetrics = useCallback(async () => {
+    try {
+      const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
+      const metricData = metricsRes.data?.data;
+      if (metricData?.metrics) {
+        const m = metricData.metrics;
+        const nextSess = metricData.next_session;
+        const formattedNext = nextSess?.scheduled_at
+          ? new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'No upcoming sessions';
+        setMetrics({
+          totalSessions: m.total_sessions ?? 0,
+          conductedSessions: m.conducted_sessions ?? 0,
+          attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : 100,
+          nextSessionStr: formattedNext,
+        });
+
+        if (nextSess?.scheduled_at) {
+          const schedStr = new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          setUpcomingSession({
+            topic: nextSess.topic || 'Mentorship Sync',
+            scheduledAt: schedStr,
+          });
+          setMentorGuidance((prev) => (prev ? { ...prev, nextSession: schedStr } : prev));
+          return schedStr;
+        }
+      }
+    } catch (err) {
+      console.warn('Dashboard metrics fetch error', err);
+    }
+    return null;
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
 
     async function loadDashboardData() {
-      try {
-        // Fetch session metrics
-        const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
-        const metricData = metricsRes.data?.data;
-        if (metricData?.metrics && isMounted) {
-          const m = metricData.metrics;
-          const nextSess = metricData.next_session;
-          setMetrics({
-            totalSessions: m.total_sessions ?? 0,
-            conductedSessions: m.conducted_sessions ?? 0,
-            attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : 100,
-            nextSessionStr: nextSess?.scheduled_at
-              ? new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : 'No upcoming sessions',
-          });
-
-          if (nextSess?.scheduled_at) {
-            setUpcomingSession({
-              topic: nextSess.topic || 'Mentorship Sync',
-              scheduledAt: new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
-                weekday: 'short',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('Dashboard metrics fetch error', err);
-      }
+      const nextFormatted = await refreshSessionMetrics();
+      if (!isMounted) return;
 
       try {
         // Fetch active mentorship
@@ -118,7 +119,7 @@ export default function StudentDashboard() {
             affiliation: `${mentor.category || 'MentorLink Mentor'} • Skill-Matched`,
             latestNote: mentorshipData.mentorship?.career_goal || 'Focus on milestone tasks and prepare your discussion points.',
             focusAreas: mentor.skills?.length ? mentor.skills.slice(0, 3) : ['Career Growth', 'Skill Building'],
-            nextSession: upcomingSession?.scheduledAt || 'To be scheduled',
+            nextSession: nextFormatted || 'To be scheduled',
           });
 
           // Fetch progress updates & pending attendance confirmations
@@ -173,14 +174,6 @@ export default function StudentDashboard() {
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.done).length;
   const taskCompletionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setTimerSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [timerRunning]);
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
@@ -500,50 +493,12 @@ export default function StudentDashboard() {
           </div>
         </div>
 
-        <div className="tracker-card rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
-          <svg
-            className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
-            viewBox="0 0 300 200"
-            preserveAspectRatio="none"
-          >
-            <path d="M0,60 Q75,30 150,60 T300,60" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,100 Q75,70 150,100 T300,100" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,140 Q75,110 150,140 T300,140" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,180 Q75,150 150,180 T300,180" fill="none" stroke="#10b981" strokeWidth="2" />
-          </svg>
-
-          <div className="relative z-10 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/80">Time Tracker</span>
-            <span className="badge-emerald text-[9px] py-0 px-2 font-mono">Live</span>
-          </div>
-
-          <div className="relative z-10 my-4 text-center">
-            <p className="text-4xl font-mono font-bold tracking-wider text-white drop-shadow-[0_2px_12px_rgba(16,185,129,0.5)]">
-              {formatTime(timerSeconds)}
-            </p>
-            <p className="text-xs text-white/60 mt-1">Interactive Mentoring Session</p>
-          </div>
-
-          <div className="relative z-10 flex items-center justify-center gap-3">
-            <button
-              onClick={() => setTimerRunning(!timerRunning)}
-              className="p-3 rounded-full bg-white text-black hover:bg-white/90 transition shadow-lg cursor-pointer"
-              title={timerRunning ? 'Pause' : 'Start'}
-            >
-              {timerRunning ? <Pause size={16} /> : <Play size={16} className="ml-0.5 fill-black" />}
-            </button>
-            <button
-              onClick={() => {
-                setTimerRunning(false);
-                setTimerSeconds(0);
-              }}
-              className="p-3 rounded-full bg-yellow-400 text-black hover:bg-yellow-500 transition shadow-lg cursor-pointer"
-              title="Reset"
-            >
-              <Square size={16} className="fill-black" />
-            </button>
-          </div>
-        </div>
+        <SkillBridgeCard
+          perspective="student"
+          onSessionBooked={() => {
+            refreshSessionMetrics();
+          }}
+        />
       </div>
 
       <ConfirmAttendanceModal
@@ -551,20 +506,7 @@ export default function StudentDashboard() {
         onClose={() => setPendingConfirmSession(null)}
         onConfirmed={async () => {
           setPendingConfirmSession(null);
-          try {
-            const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
-            const m = metricsRes.data?.data?.metrics;
-            if (m) {
-              setMetrics((prev) => ({
-                ...prev,
-                totalSessions: m.total_sessions ?? prev.totalSessions,
-                conductedSessions: m.conducted_sessions ?? prev.conductedSessions,
-                attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : prev.attendanceRate,
-              }));
-            }
-          } catch {
-            // Best-effort refresh
-          }
+          await refreshSessionMetrics();
         }}
       />
     </div>

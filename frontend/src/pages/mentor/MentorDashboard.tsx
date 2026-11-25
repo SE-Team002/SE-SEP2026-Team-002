@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import {
-  Video, Target, Play, Pause, Square, Plus, Check, Trash2,
+  Video, Target, Plus, Check, Trash2,
   Cpu, Code2, FileText, ArrowUpRight, MessageSquare,
   Users, CheckCircle2, Sparkles, Clock, Calendar
 } from 'lucide-react';
@@ -14,14 +14,8 @@ import {
   deleteMenteeTask,
 } from '@/mock/mentorData';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
+import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
 import { mentorsApi } from '@/api/mentors';
-
-function formatTime(totalSeconds: number) {
-  const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
-  const mins = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
-  const secs = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${hrs}:${mins}:${secs}`;
-}
 
 export default function MentorDashboard() {
   const { user } = useAuth();
@@ -34,10 +28,6 @@ export default function MentorDashboard() {
   const [newTaskDue, setNewTaskDue] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState('Architecture');
   const [isAddingTask, setIsAddingTask] = useState(false);
-
-  // Live Timer State
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(5048);
 
   useEffect(() => {
     let isMounted = true;
@@ -93,14 +83,6 @@ export default function MentorDashboard() {
       isMounted = false;
     };
   }, [selectedMenteeId]);
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setTimerSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [timerRunning]);
 
   const activeMentee = mentees.find((m) => m.id === selectedMenteeId) || mentees[0];
 
@@ -635,7 +617,7 @@ export default function MentorDashboard() {
         </div>
       </div>
 
-      {/* ══ Bottom Row: Progress & Session Tracker ══ */}
+      {/* ══ Bottom Row: Progress & Skill-Bridge ══ */}
       <div className="grid lg:grid-cols-2 gap-5">
         {/* Mentee Progress Gauge */}
         <div className="card p-5 flex flex-col items-center justify-between text-center">
@@ -648,7 +630,7 @@ export default function MentorDashboard() {
                 {activeMentee?.studentName} &bull; {activeMentee?.degree}
               </p>
             </div>
-            <span className="badge-emerald">{activeMentee?.status}</span>
+            <span className="badge-emerald whitespace-nowrap shrink-0">{activeMentee?.status}</span>
           </div>
 
           <div className="relative w-48 h-28 flex flex-col items-center justify-end my-3">
@@ -694,58 +676,10 @@ export default function MentorDashboard() {
           </div>
         </div>
 
-        {/* Live Session Tracker Stopwatch */}
-        <div className="tracker-card rounded-2xl p-5 bg-gradient-to-br from-emerald-950 via-zinc-950 to-black border border-emerald-500/40 text-white flex flex-col justify-between relative overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.8)]">
-          <svg
-            className="absolute inset-0 w-full h-full opacity-20 pointer-events-none"
-            viewBox="0 0 300 200"
-            preserveAspectRatio="none"
-          >
-            <path d="M0,60 Q75,30 150,60 T300,60" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,100 Q75,70 150,100 T300,100" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,140 Q75,110 150,140 T300,140" fill="none" stroke="#10b981" strokeWidth="2" />
-            <path d="M0,180 Q75,150 150,180 T300,180" fill="none" stroke="#10b981" strokeWidth="2" />
-          </svg>
-
-          <div className="relative z-10 flex items-center justify-between">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-white/80">
-                Session Stopwatch
-              </span>
-              <p className="text-[10px] text-emerald-300 font-mono mt-0.5">
-                Active: {activeMentee?.studentName}
-              </p>
-            </div>
-            <span className="badge-emerald text-[9px] py-0 px-2 font-mono">Live Sync</span>
-          </div>
-
-          <div className="relative z-10 my-4 text-center">
-            <p className="text-4xl font-mono font-bold tracking-wider text-white drop-shadow-[0_2px_12px_rgba(16,185,129,0.5)]">
-              {formatTime(timerSeconds)}
-            </p>
-            <p className="text-xs text-white/60 mt-1">Verified Mentorship Interaction</p>
-          </div>
-
-          <div className="relative z-10 flex items-center justify-center gap-3">
-            <button
-              onClick={() => setTimerRunning(!timerRunning)}
-              className="p-3 rounded-full bg-white text-black hover:bg-white/90 transition shadow-lg cursor-pointer"
-              title={timerRunning ? 'Pause' : 'Start'}
-            >
-              {timerRunning ? <Pause size={16} /> : <Play size={16} className="ml-0.5 fill-black" />}
-            </button>
-            <button
-              onClick={() => {
-                setTimerRunning(false);
-                setTimerSeconds(0);
-              }}
-              className="p-3 rounded-full bg-yellow-400 text-black hover:bg-yellow-500 transition shadow-lg cursor-pointer"
-              title="Reset"
-            >
-              <Square size={16} className="fill-black" />
-            </button>
-          </div>
-        </div>
+        <SkillBridgeCard
+          perspective="mentor"
+          relationshipId={activeMentee?.id}
+        />
       </div>
     </div>
   );

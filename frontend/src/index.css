@@ -243,12 +243,18 @@
     color: #ffffff !important;
   }
 
-  /* Time Tracker Card Dark Container */
+  /* Spotlight Emerald Container: rich vibrant emerald in Light Mode, deeper forest-emerald in Dark Mode */
   .tracker-card {
     background: linear-gradient(145deg, #022c22 0%, #053b2e 50%, #064e3b 100%) !important;
     border: 1px solid rgba(16, 185, 129, 0.35) !important;
     box-shadow: 0 12px 40px -4px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.15) !important;
     color: #ffffff !important;
+  }
+  html:not(.dark) .tracker-card,
+  html.light .tracker-card {
+    background: linear-gradient(145deg, #065f46 0%, #047857 52%, #059669 100%) !important;
+    border: 1px solid rgba(16, 185, 129, 0.45) !important;
+    box-shadow: 0 12px 32px -4px rgba(5, 150, 105, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.24) !important;
   }
 }
 
@@ -1083,25 +1089,40 @@ div.bg-emerald-600.rounded-2xl {
   color: #000000 !important;
 }
 
-/* 3. Time Tracker Card: ALWAYS WHITE TEXT in both modes */
+/* 3. Spotlight Dark-Emerald Card: ALWAYS crisp light text on dark emerald (standalone & inside modals) */
 .tracker-card,
 .tracker-card p,
-.tracker-card span,
-.tracker-card div,
-.tracker-card * {
+.tracker-card h3,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card p,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card span:not(.badge-emerald),
+html:not(.dark) div.card:not(.tracker-card) .tracker-card h3 {
   color: #ffffff !important;
 }
-.tracker-card .text-white\/80 {
-  color: rgba(255, 255, 255, 0.8) !important;
+.tracker-card .text-white\/90,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card .text-white\/90,
+html.light div.card:not(.tracker-card) .tracker-card .text-white\/90 {
+  color: rgba(255, 255, 255, 0.92) !important;
 }
-.tracker-card .text-white\/60 {
-  color: rgba(255, 255, 255, 0.6) !important;
+.tracker-card .text-white\/80,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card .text-white\/80,
+html.light div.card:not(.tracker-card) .tracker-card .text-white\/80 {
+  color: rgba(255, 255, 255, 0.85) !important;
 }
-.tracker-card button {
-  color: #000000 !important;
+.tracker-card .text-white\/70,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card .text-white\/70,
+html.light div.card:not(.tracker-card) .tracker-card .text-white\/70 {
+  color: rgba(255, 255, 255, 0.78) !important;
 }
-.tracker-card button * {
-  color: #000000 !important;
+.tracker-card .text-white\/60,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card .text-white\/60,
+html.light div.card:not(.tracker-card) .tracker-card .text-white\/60 {
+  color: rgba(255, 255, 255, 0.74) !important;
+}
+.tracker-card .text-emerald-300,
+html:not(.dark) div.card:not(.tracker-card) .tracker-card .text-emerald-300,
+html.light div.card:not(.tracker-card) .tracker-card .text-emerald-300 {
+  color: #6ee7b7 !important;
 }
 
 /* ── Scrollbars ── */

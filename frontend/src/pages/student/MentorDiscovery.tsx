@@ -187,14 +187,26 @@ export default function MentorDiscovery() {
 
   useEffect(() => {
     const requestId = searchParams.get('request');
-    if (!requestId) return;
-    const mentor = mentorsList.find((item) => item.id === requestId);
-    if (mentor) openRequest(mentor);
+    const skillParam = searchParams.get('skill');
+    if (!requestId && !skillParam) return;
+    if (requestId) {
+      const mentor = mentorsList.find((item) => item.id === requestId);
+      if (mentor) openRequest(mentor);
+    }
+    if (skillParam) {
+      const matched = allSkills.find((s) => s.toLowerCase() === skillParam.toLowerCase());
+      if (matched) {
+        setSelectedSkills([matched]);
+      } else {
+        setQuery(skillParam);
+      }
+    }
     const next = new URLSearchParams(searchParams);
     next.delete('request');
+    next.delete('skill');
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, setSearchParams, mentorsList]);
+  }, [searchParams, setSearchParams, mentorsList, allSkills]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();

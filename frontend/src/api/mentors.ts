@@ -22,6 +22,62 @@ export interface MentorProfileData {
 
 export type QualitativeProgressStatus = 'on_track' | 'needs_attention' | 'excellent';
 
+export interface SkillBridgeNode {
+  skill: string;
+  tier: 'shared_core' | 'bridged' | 'in_progress' | 'target_gaps';
+  ring: 'inner' | 'middle' | 'outer';
+  source: string;
+}
+
+export interface SkillBridgeAxis {
+  skill: string;
+  tier: 'shared_core' | 'bridged' | 'in_progress' | 'target_gaps';
+  target_score: number;
+  current_score: number;
+}
+
+export interface SkillBridgeData {
+  paired: boolean;
+  perspective: 'student' | 'mentor' | string;
+  relationship_id: string | null;
+  student_name: string | null;
+  mentor_name: string | null;
+  mentor_role: string | null;
+  mentor_company: string | null;
+  target_role: string;
+  alignment_percent: number;
+  counts: {
+    shared_core: number;
+    bridged: number;
+    in_progress: number;
+    target_gaps: number;
+    mentor_stack_total: number;
+  };
+  rings: {
+    shared_core: string[];
+    bridged: string[];
+    in_progress: string[];
+    target_gaps: string[];
+  };
+  nodes: SkillBridgeNode[];
+  axes?: SkillBridgeAxis[];
+  latest_signal: {
+    type: string;
+    author: string;
+    text: string;
+    date: string | null;
+  } | null;
+  next_topic: {
+    title: string;
+    focus_skill: string | null;
+    reason: string;
+    source: string;
+    suggested_duration_minutes: number;
+    agenda: string[];
+    all_gaps_bridged: boolean;
+  };
+}
+
 export const mentorsApi = {
   getProfile: async () => {
     const res = await apiClient.get('/mentors/me/profile');
@@ -117,5 +173,12 @@ export const mentorsApi = {
     const res = await apiClient.get(`/mentorships/${relationshipId}/progress`);
     const data = res.data?.data || res.data;
     return (data?.progress_updates || data || []);
+  },
+
+  getSkillBridge: async (relationshipId?: string): Promise<SkillBridgeData> => {
+    const res = await apiClient.get('/dashboard/me/skill-bridge', {
+      params: relationshipId ? { relationship_id: relationshipId } : undefined,
+    });
+    return res.data?.data || res.data;
   },
 };
