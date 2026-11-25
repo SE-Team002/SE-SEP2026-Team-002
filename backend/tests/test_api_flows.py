@@ -522,10 +522,17 @@ def test_mentor_decline_and_admin_reject_paths(client, app):
     assert first.status_code == 201, first.get_json()
     first_id = first.get_json()["data"]["request"]["id"]
 
-    declined = client.post(
+    missing_decline_reason = client.post(
         f"/api/v1/mentorship-requests/{first_id}/mentor-decision",
         headers=mentor_headers,
         json={"decision": "decline"},
+    )
+    assert missing_decline_reason.status_code == 400
+
+    declined = client.post(
+        f"/api/v1/mentorship-requests/{first_id}/mentor-decision",
+        headers=mentor_headers,
+        json={"decision": "decline", "message": "Different specialization focus this term."},
     )
     assert declined.status_code == 200
     assert declined.get_json()["data"]["request"]["flow_status"] == "rejected"

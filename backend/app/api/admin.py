@@ -146,6 +146,9 @@ def dashboard_activity_heatmap():
     except ValueError:
         return error("year must be an integer.", 400)
 
+    if year < 1970 or year > 2100:
+        return error("year must be between 1970 and 2100.", 400)
+
     term = (request.args.get("term") or "sep").strip().lower()
     if term not in term_starts:
         return error("term must be one of jan, may, sep.", 400)
