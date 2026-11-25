@@ -24,7 +24,11 @@ class Message(db.Model):
         nullable=False,
     )
 
-    body = db.Column(db.Text, nullable=False)
+    body = db.Column(db.Text, nullable=False, default="")
+    attachment_url = db.Column(db.String(500))
+    attachment_name = db.Column(db.String(255))
+    file_type = db.Column(db.String(100))
+    file_size = db.Column(db.Integer)
     sent_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -44,6 +48,10 @@ class Message(db.Model):
             "relationship_id": str(self.relationship_id),
             "sender_id": str(self.sender_id),
             "body": self.body,
+            "attachment_url": self.attachment_url,
+            "attachment_name": self.attachment_name,
+            "file_type": self.file_type,
+            "file_size": self.file_size,
             "sent_at": self.sent_at.isoformat() if self.sent_at else None,
             "read_at": self.read_at.isoformat() if self.read_at else None,
         }

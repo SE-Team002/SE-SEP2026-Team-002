@@ -50,7 +50,9 @@ def create_or_update_student_profile(user_id, data):
         "target_roles",
         "target_industries",
         "preferred_domains",
+        "preferred_slots",
         "mentoring_needs",
+        "resume_url",
         "has_active_mentor"
     }
 
@@ -87,12 +89,20 @@ def create_or_update_student_profile(user_id, data):
             "career_interests",
             "target_roles",
             "target_industries",
-            "preferred_domains"
+            "preferred_domains",
+            "preferred_slots",
         }:
             if not isinstance(value, list):
                 return {
                     "status": "error",
                     "message": f"{field} must be a list"
+                }, 400
+
+        if field == "resume_url" and value is not None:
+            if not isinstance(value, str) or len(value) > 500:
+                return {
+                    "status": "error",
+                    "message": "resume_url must be a string up to 500 characters"
                 }, 400
 
         # Boolean field
@@ -331,6 +341,15 @@ def create_or_update_mentor_profile(user_id, data):
                 "message": "availability must be an object or list"
             }, 400
 
+    if "available_slots" in data:
+        if not isinstance(data["available_slots"], list) or not all(
+            isinstance(slot, str) for slot in data["available_slots"]
+        ):
+            return {
+                "status": "error",
+                "message": "available_slots must be a list of strings"
+            }, 400
+
     # Validate boolean fields
     if "is_available" in data:
         if not isinstance(data["is_available"], bool):
@@ -394,6 +413,11 @@ def create_or_update_mentor_profile(user_id, data):
             continue
 
         setattr(profile, field, data[field])
+
+    if "available_slots" in data:
+        cleaned_slots = [s.strip() for s in data["available_slots"] if s.strip()]
+        existing_avail = profile.availability if isinstance(profile.availability, dict) else {}
+        profile.availability = {**existing_avail, "slots": cleaned_slots}
 
     try:
         db.session.add(profile)

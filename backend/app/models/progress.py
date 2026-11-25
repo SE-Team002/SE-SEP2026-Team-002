@@ -24,11 +24,14 @@ class ProgressUpdate(db.Model):
         nullable=False,
     )
 
-    goal_title = db.Column(db.String(255), nullable=False)
+    goal_title = db.Column(db.String(255), nullable=False, default="Mentorship Progress Report")
     milestone = db.Column(db.String(255))
     notes = db.Column(db.Text)
     progress_percent = db.Column(db.Integer, nullable=False, default=0)
     task_completed = db.Column(db.Boolean, nullable=False, default=False)
+    overall_progress = db.Column(db.String(32))
+    goals_achieved = db.Column(db.Text)
+    recommendation = db.Column(db.Text)
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -50,6 +53,9 @@ class ProgressUpdate(db.Model):
             "notes": self.notes,
             "progress_percent": self.progress_percent,
             "task_completed": bool(self.task_completed),
+            "overall_progress": self.overall_progress,
+            "goals_achieved": self.goals_achieved,
+            "recommendation": self.recommendation,
             "created_by": str(self.created_by) if self.created_by else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

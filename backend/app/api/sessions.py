@@ -14,7 +14,11 @@ from app.services.mentorship import (
     progress_brief,
     session_brief,
 )
+from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
+
+OVERALL_PROGRESS_VALUES = {"on_track", "needs_attention", "excellent"}
+FORBIDDEN_RATING_KEYS = ("rating", "ratings", "score", "stars", "rating_fields")
 from app.utils.responses import error, success
 from app.utils.validation import (
     get_pagination,
@@ -183,6 +187,13 @@ def confirm_attendance(session_id):
         return error("Attendance can only be recorded for an active mentorship.", 409)
 
     data = json_body() or {}
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
     confirmed = data.get("confirmed", True)
 
     if not isinstance(confirmed, bool):
@@ -207,8 +218,19 @@ def confirm_attendance(session_id):
                 data={"session": session_brief(session)},
                 message="Mentor attendance was already confirmed.",
             )
+        feedback_notes = str(
+            data.get("feedback_notes") or data.get("mentor_feedback") or ""
+        ).strip()
+        if not feedback_notes:
+            return error(
+                "Mentor attendance confirmation requires feedback_notes.",
+                400,
+            )
+        if len(feedback_notes) > 2000:
+            return error("feedback_notes cannot exceed 2000 characters.", 400)
         session.mentor_confirmed = True
         session.mentor_confirmed_at = now
+        session.mentor_feedback = feedback_notes
 
     if session.mentor_confirmed and session.student_confirmed:
         if str(session.status) == "scheduled":
@@ -511,5 +533,123 @@ def session_metrics():
             },
             "next_session": session_brief(next_session) if next_session else None,
             "generated_at": iso(now),
+        }
+    )
+
+
+# ----------------------------------------------------------
+# POST / GET /api/v1/mentorships/{id}/progress-reports
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/progress-reports", methods=["POST"])
+@roles_required("mentor")
+def create_progress_report(relationship_id):
+    user = current_user()
+    relationship = _relationship(relationship_id)
+
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+
+    if str(relationship.status) != "active":
+        return error("Progress reports can only be submitted for an active mentorship.", 409)
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
+    overall_progress = str(data.get("overall_progress") or "").strip().lower()
+    if overall_progress not in OVERALL_PROGRESS_VALUES:
+        return error(
+            "overall_progress must be 'on_track', 'needs_attention', or 'excellent'.",
+            400,
+            allowed_values=sorted(OVERALL_PROGRESS_VALUES),
+        )
+
+    goals_achieved = str(data.get("goals_achieved") or "").strip()
+    recommendation = str(data.get("recommendation") or "").strip()
+    if not goals_achieved:
+        return error("goals_achieved is required.", 400)
+    if not recommendation:
+        return error("recommendation is required.", 400)
+    if len(goals_achieved) > 2000 or len(recommendation) > 2000:
+        return error("goals_achieved and recommendation cannot exceed 2000 characters.", 400)
+
+    goal_title = str(data.get("goal_title") or "Session Progress Report").strip()
+    milestone = data.get("milestone")
+    default_percent = {"excellent": 95, "on_track": 70, "needs_attention": 40}[overall_progress]
+
+    report = ProgressUpdate(
+        relationship_id=relationship.id,
+        created_by=user.id,
+        goal_title=goal_title[:255],
+        milestone=str(milestone)[:255] if milestone else f"Status: {overall_progress.replace('_', ' ').title()}",
+        notes=recommendation,
+        progress_percent=default_percent,
+        task_completed=(overall_progress == "excellent"),
+        overall_progress=overall_progress,
+        goals_achieved=goals_achieved,
+        recommendation=recommendation,
+    )
+    db.session.add(report)
+    db.session.flush()
+
+    record_audit(
+        "mentorship.progress_report",
+        actor=user,
+        entity_type="progress_update",
+        entity_id=report.id,
+        details={
+            "relationship_id": str(relationship.id),
+            "overall_progress": overall_progress,
+        },
+    )
+    db.session.commit()
+
+    return success(
+        data={"report": progress_brief(report)},
+        message="Progress report recorded.",
+        status=201,
+    )
+
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/progress-reports", methods=["GET"])
+@roles_required("student", "mentor", "admin")
+def list_progress_reports(relationship_id):
+    user = current_user()
+    role = current_role()
+    relationship = _relationship(relationship_id)
+
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    if role != "admin":
+        denied = _membership_error(relationship, user)
+        if denied:
+            return denied
+
+    page, per_page = get_pagination()
+    query = (
+        ProgressUpdate.query
+        .filter_by(relationship_id=relationship.id)
+        .filter(ProgressUpdate.overall_progress.isnot(None))
+        .order_by(ProgressUpdate.created_at.desc())
+    )
+    items, meta = paginate_query(query, page, per_page)
+
+    return success(
+        data={
+            "reports": [progress_brief(item) for item in items],
+            "pagination": meta,
         }
     )

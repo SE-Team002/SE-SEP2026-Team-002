@@ -1500,6 +1500,173 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
 
+  /students/me/suggested-mentors:
+    get:
+      tags: [Mentorship Requests]
+      summary: Recommend verified open mentors ranked by skill overlap, time slots, and career goals
+      operationId: suggestedMentors
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 50}
+      responses:
+        "200":
+          description: Ranked mentor recommendations.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /students/me/resume:
+    post:
+      tags: [Profiles]
+      summary: Upload student CV/resume (PDF, DOCX, PNG, JPG)
+      operationId: uploadStudentResume
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        "200":
+          description: Resume uploaded successfully.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /mentorships/{id}/attachments:
+    post:
+      tags: [Messaging]
+      summary: Upload a file attachment directly into mentorship pair chat
+      operationId: uploadChatAttachment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                body: {type: string}
+      responses:
+        "201":
+          description: Attachment uploaded and message created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /uploads/{scope}/{owner_id}/{filename}:
+    get:
+      tags: [Messaging]
+      summary: Securely download an authorized uploaded CV or mentorship attachment
+      operationId: downloadUploadedFile
+      parameters:
+        - in: path
+          name: scope
+          required: true
+          schema: {type: string, enum: [mentorships, resumes]}
+        - in: path
+          name: owner_id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: path
+          name: filename
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: File download stream.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /mentorships/{id}/progress-reports:
+    post:
+      tags: [Sessions & Progress]
+      summary: Submit qualitative mentor progress report for an active mentorship
+      operationId: createProgressReport
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [overall_progress, goals_achieved, recommendation]
+              properties:
+                overall_progress: {type: string, enum: [on_track, needs_attention, excellent]}
+                goals_achieved: {type: string}
+                recommendation: {type: string}
+      responses:
+        "201":
+          description: Progress report created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+    get:
+      tags: [Sessions & Progress]
+      summary: List qualitative progress reports for a mentorship
+      operationId: listProgressReports
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: List of qualitative progress reports.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+
+  /admin/progress-reports:
+    get:
+      tags: [Admin]
+      summary: Inspect mentorship progress reports and session mentor feedback
+      operationId: adminListProgressReports
+      parameters:
+        - in: query
+          name: overall_progress
+          schema: {type: string, enum: [on_track, needs_attention, excellent]}
+        - in: query
+          name: relationship_id
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Paginated qualitative progress reports and session feedback.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
   /openapi.yaml:
     get:
       tags: [Documentation]
