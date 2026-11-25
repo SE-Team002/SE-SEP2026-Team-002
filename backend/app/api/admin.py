@@ -4,7 +4,7 @@ import csv
 import io
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Response, request
 from werkzeug.security import generate_password_hash
@@ -126,6 +126,128 @@ def dashboard_statistics():
             ).count(),
             "message_count": Message.query.count(),
             "generated_at": iso(datetime.now(timezone.utc)),
+        }
+    )
+
+
+# ----------------------------------------------------------
+# GET /api/v1/admin/dashboard/activity
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/dashboard/activity", methods=["GET"])
+@roles_required("admin")
+def dashboard_activity_heatmap():
+    """Return a real GitHub-style 7x17 contribution matrix of mutual sessions and messages."""
+    term_starts = {"jan": 1, "may": 5, "sep": 9}
+    day_names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    try:
+        year = int(request.args.get("year") or datetime.now(timezone.utc).year)
+    except ValueError:
+        return error("year must be an integer.", 400)
+
+    term = (request.args.get("term") or "sep").strip().lower()
+    if term not in term_starts:
+        return error("term must be one of jan, may, sep.", 400)
+
+    contrib_type = (request.args.get("type") or "all").strip().lower()
+    if contrib_type not in {"all", "meetings", "messages"}:
+        return error("type must be one of all, meetings, messages.", 400)
+
+    user_filter = (request.args.get("role") or "all").strip().lower()
+    if user_filter not in {"all", "mentees", "mentors"}:
+        return error("role must be one of all, mentees, mentors.", 400)
+
+    start_dt = datetime(year, term_starts[term], 1, tzinfo=timezone.utc).date()
+    end_dt = start_dt + timedelta(days=17 * 7 - 1)
+
+    meeting_counts = Counter()
+    message_counts = Counter()
+
+    if contrib_type in {"all", "meetings"}:
+        completed_sessions = MentorshipSession.query.filter(
+            MentorshipSession.status == "completed",
+            MentorshipSession.mentor_confirmed.is_(True),
+            MentorshipSession.student_confirmed.is_(True),
+        ).all()
+        for sess in completed_sessions:
+            dt = sess.scheduled_at or sess.completed_at
+            if dt is None:
+                continue
+            d = dt.date()
+            if start_dt <= d <= end_dt:
+                meeting_counts[d] += 1
+
+    if contrib_type in {"all", "messages"}:
+        sender_roles = {}
+        if user_filter != "all":
+            sender_roles = {
+                str(u.id): enum_value(u.role)
+                for u in User.query.filter(User.role.in_(["student", "mentor"])).all()
+            }
+        target_role = "student" if user_filter == "mentees" else "mentor" if user_filter == "mentors" else None
+        for msg in Message.query.all():
+            if target_role and sender_roles.get(str(msg.sender_id)) != target_role:
+                continue
+            if msg.sent_at is None:
+                continue
+            d = msg.sent_at.date()
+            if start_dt <= d <= end_dt:
+                message_counts[d] += 1
+
+    matrix = []
+    total_contributions = 0
+    total_meetings = 0
+    total_messages = 0
+
+    for d_idx in range(7):
+        row = []
+        for w_idx in range(17):
+            cell_date = start_dt + timedelta(days=w_idx * 7 + d_idx)
+            m_cnt = meeting_counts.get(cell_date, 0)
+            msg_cnt = message_counts.get(cell_date, 0)
+            count = m_cnt + msg_cnt
+
+            if count >= 7:
+                level = 4
+            elif count >= 4:
+                level = 3
+            elif count >= 2:
+                level = 2
+            elif count >= 1:
+                level = 1
+            else:
+                level = 0
+
+            total_contributions += count
+            total_meetings += m_cnt
+            total_messages += msg_cnt
+
+            row.append(
+                {
+                    "dayIndex": d_idx,
+                    "weekIndex": w_idx,
+                    "dayName": day_names[d_idx],
+                    "date": cell_date.strftime("%b %d, %Y"),
+                    "isoDate": cell_date.isoformat(),
+                    "level": level,
+                    "count": count,
+                    "meetingsCount": m_cnt,
+                    "messagesCount": msg_cnt,
+                }
+            )
+        matrix.append(row)
+
+    return success(
+        data={
+            "year": year,
+            "term": term,
+            "type": contrib_type,
+            "role": user_filter,
+            "total_contributions": total_contributions,
+            "mutual_sessions": total_meetings,
+            "messages_count": total_messages,
+            "matrix": matrix,
         }
     )
 

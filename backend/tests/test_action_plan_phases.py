@@ -343,3 +343,34 @@ def test_phase4_progress_reports_and_admin_visibility(client, app):
     summary = client.get("/api/v1/admin/reports/summary", headers=admin_headers)
     assert summary.status_code == 200
     assert summary.get_json()["data"]["progress_reports"]["on_track"] == 1
+
+    conducted_iso = "2026-10-15T14:30:00+00:00"
+    student_confirm = client.post(
+        f"/api/v1/sessions/{sess_id}/attendance",
+        headers=student_headers,
+        json={"confirmed": True, "conducted_at": conducted_iso},
+    )
+    assert student_confirm.status_code == 200, student_confirm.get_json()
+    confirmed_sess = student_confirm.get_json()["data"]["session"]
+    assert confirmed_sess["status"] == "completed"
+    assert confirmed_sess["mentor_confirmed"] is True
+    assert confirmed_sess["student_confirmed"] is True
+    assert confirmed_sess["scheduled_at"].startswith("2026-10-15")
+
+    heatmap = client.get(
+        "/api/v1/admin/dashboard/activity?year=2026&term=sep&type=meetings",
+        headers=admin_headers,
+    )
+    assert heatmap.status_code == 200, heatmap.get_json()
+    hm_data = heatmap.get_json()["data"]
+    assert hm_data["mutual_sessions"] == 1
+    assert hm_data["total_contributions"] == 1
+    oct15_cells = [
+        cell
+        for row in hm_data["matrix"]
+        for cell in row
+        if cell.get("isoDate") == "2026-10-15"
+    ]
+    assert len(oct15_cells) == 1
+    assert oct15_cells[0]["meetingsCount"] == 1
+    assert oct15_cells[0]["level"] >= 1

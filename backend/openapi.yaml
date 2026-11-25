@@ -1667,6 +1667,33 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
 
+  /admin/dashboard/activity:
+    get:
+      tags: [Admin]
+      summary: Return real 7x17 contribution heatmap matrix of mutual attendance sessions and messages
+      operationId: dashboardActivityHeatmap
+      parameters:
+        - in: query
+          name: year
+          schema: {type: integer}
+        - in: query
+          name: term
+          schema: {type: string, enum: [jan, may, sep]}
+        - in: query
+          name: type
+          schema: {type: string, enum: [all, meetings, messages]}
+        - in: query
+          name: role
+          schema: {type: string, enum: [all, mentees, mentors]}
+      responses:
+        "200":
+          description: Term contribution heatmap matrix and totals.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
   /openapi.yaml:
     get:
       tags: [Documentation]

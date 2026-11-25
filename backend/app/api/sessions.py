@@ -202,7 +202,18 @@ def confirm_attendance(session_id):
     if not confirmed:
         return error("Only positive attendance confirmations are accepted.", 400)
 
+    conducted_at_raw = data.get("conducted_at") or data.get("scheduled_at")
+    conducted_at = None
+    if conducted_at_raw is not None:
+        try:
+            conducted_at = parse_datetime(conducted_at_raw)
+        except (TypeError, ValueError):
+            return error("conducted_at must be a valid ISO-8601 datetime.", 400)
+
     now = datetime.now(timezone.utc)
+
+    if conducted_at is not None:
+        session.scheduled_at = conducted_at
 
     if role == "student":
         if session.student_confirmed:
@@ -235,7 +246,7 @@ def confirm_attendance(session_id):
     if session.mentor_confirmed and session.student_confirmed:
         if str(session.status) == "scheduled":
             session.status = "completed"
-            session.completed_at = now
+        session.completed_at = conducted_at or session.completed_at or now
 
     db.session.commit()
 
