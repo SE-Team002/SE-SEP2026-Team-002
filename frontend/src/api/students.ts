@@ -35,6 +35,9 @@ export interface MentorCandidate {
   is_available?: boolean;
   available_slots?: string[];
   available_slots_count?: number;
+  pending_requests_count?: number;
+  remaining_request_slots?: number;
+  is_inbox_frozen?: boolean;
   is_open?: boolean;
   shared_skills?: string[];
   shared_skill_count?: number;

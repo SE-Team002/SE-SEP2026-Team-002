@@ -18,6 +18,7 @@ interface DisplayRequest {
 export default function IncomingRequestsPanel({ compact = false }: { compact?: boolean }) {
   const [realRequests, setRealRequests] = useState<DisplayRequest[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [errorMsg, setErrorMsg] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
   // Fetch from backend
@@ -58,12 +59,23 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
   const pending = realRequests;
 
   async function decide(id: string, decision: 'accept' | 'reject') {
-    const note = notes[id]?.trim();
+    const note = notes[id]?.trim() || '';
+    if (decision === 'reject' && note.length < 5) {
+      setErrorMsg((prev) => ({
+        ...prev,
+        [id]: 'Please enter a proper reason (min 5 characters) before declining.',
+      }));
+      return;
+    }
+    setErrorMsg((prev) => ({ ...prev, [id]: '' }));
     try {
-      await mentorsApi.respondToRequest(id, decision === 'accept' ? 'accept' : 'decline', note);
+      await mentorsApi.respondToRequest(id, decision === 'accept' ? 'accept' : 'decline', note || undefined);
       setRealRequests((prev) => prev.filter((r) => r.id !== id));
-    } catch (err) {
-      console.error('Failed to submit decision to backend', err);
+    } catch (err: any) {
+      setErrorMsg((prev) => ({
+        ...prev,
+        [id]: err?.message || 'Could not submit decision.',
+      }));
     }
   }
 
@@ -112,10 +124,21 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
             <div className="flex flex-col gap-2 shrink-0 sm:w-56">
               <input
                 value={notes[request.id] || ''}
-                onChange={(event) => setNotes((prev) => ({ ...prev, [request.id]: event.target.value }))}
-                placeholder="One-line note"
+                onChange={(event) => {
+                  const val = event.target.value;
+                  setNotes((prev) => ({ ...prev, [request.id]: val }));
+                  if (errorMsg[request.id] && val.trim().length >= 5) {
+                    setErrorMsg((prev) => ({ ...prev, [request.id]: '' }));
+                  }
+                }}
+                placeholder="Note (reason required to decline, min 5 chars)"
                 className="input text-xs"
               />
+              {errorMsg[request.id] && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                  {errorMsg[request.id]}
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <button
                   type="button"

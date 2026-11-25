@@ -18,9 +18,18 @@ interface EnrichedMentor extends DiscoveryMentor {
   matchedSlots?: string[];
   availableSlots?: string[];
   sharedSkills?: string[];
+  pendingRequestsCount?: number;
+  remainingRequestSlots?: number;
+  isInboxFrozen?: boolean;
+  isOpen?: boolean;
 }
 
 function toEnrichedMentor(m: MentorCandidate): EnrichedMentor {
+  const emptySlots = m.available_slots_count ?? Math.max((m.max_mentees || 3) - (m.active_mentee_count || 0), 0);
+  const pendingCount = m.pending_requests_count ?? 0;
+  const remainingSlots = m.remaining_request_slots ?? Math.max(emptySlots - pendingCount, 0);
+  const isInboxFrozen = m.is_inbox_frozen ?? (emptySlots > 0 && remainingSlots === 0);
+  const isOpen = m.is_open ?? Boolean((m.is_available ?? true) && remainingSlots > 0);
   return {
     id: m.id,
     name: m.name || m.display_name || 'Mentor',
@@ -30,9 +39,13 @@ function toEnrichedMentor(m: MentorCandidate): EnrichedMentor {
     skills: m.skills?.length ? m.skills : ['Python'],
     yearsExperience: (m as any).years_experience || 3,
     graduationYear: m.graduation_year || 2021,
-    isAvailable: m.is_available ?? m.is_open ?? ((m.available_slots_count || 0) > 0),
+    isAvailable: m.is_available ?? isOpen,
     maxMentees: m.max_mentees || 3,
     activeMenteeCount: m.active_mentee_count || 0,
+    pendingRequestsCount: pendingCount,
+    remainingRequestSlots: remainingSlots,
+    isInboxFrozen,
+    isOpen,
     bio: m.bio || `${m.current_role || 'Alumni'} at ${m.company || 'Tech Partner'}. Available for BS mentorship.`,
     matchScore: m.match_score ?? 0,
     matchPercent: m.match_percent ?? 50,
@@ -368,7 +381,9 @@ export default function MentorDiscovery() {
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {ranked.map((mentor) => {
           const sent = existingRequest(mentor.id);
-          const atCapacity = !mentor.isAvailable || mentor.activeMenteeCount >= mentor.maxMentees;
+          const fullCapacity = !mentor.isAvailable || mentor.activeMenteeCount >= mentor.maxMentees;
+          const inboxFrozen = Boolean(!fullCapacity && (mentor.isInboxFrozen || mentor.isOpen === false));
+          const blockedFromRequest = fullCapacity || inboxFrozen;
           const overlap = sharedSkillCount(mentor.skills, studentSkills);
           const isBest = mentor.id === bestMatchId;
           const watching = notifyIds.includes(mentor.id);
@@ -390,8 +405,8 @@ export default function MentorDiscovery() {
                     </div>
                   </div>
                 </div>
-                <span className={`${mentor.isAvailable && !atCapacity ? 'badge-emerald' : 'badge-yellow'} text-[10px] whitespace-nowrap shrink-0`}>
-                  {mentor.isAvailable && !atCapacity ? 'Open' : 'At capacity'}
+                <span className={`${!blockedFromRequest ? 'badge-emerald' : 'badge-yellow'} text-[10px] whitespace-nowrap shrink-0`}>
+                  {fullCapacity ? 'At capacity' : inboxFrozen ? 'Inbox frozen' : 'Open'}
                 </span>
               </div>
               <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
@@ -411,15 +426,18 @@ export default function MentorDiscovery() {
               )}
               <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
                 {overlap} shared skill{overlap === 1 ? '' : 's'} · Class of {mentor.graduationYear} · {mentor.activeMenteeCount}/{mentor.maxMentees} mentees
+                {typeof mentor.pendingRequestsCount === 'number' && mentor.pendingRequestsCount > 0
+                  ? ` · ${mentor.pendingRequestsCount} pending`
+                  : ''}
               </p>
-              {atCapacity ? (
+              {blockedFromRequest ? (
                 <button
                   type="button"
                   onClick={() => toggleMentorNotify(mentor.id)}
                   className={`text-xs py-2 mt-auto flex items-center justify-center gap-1.5 cursor-pointer ${watching ? 'btn-secondary' : 'btn-primary'}`}
                 >
                   <Bell size={13} />
-                  {watching ? 'You’ll be notified' : 'Notify me'}
+                  {watching ? 'You’ll be notified' : inboxFrozen ? 'Inbox frozen · Notify me' : 'Notify me'}
                 </button>
               ) : (
                 <button
