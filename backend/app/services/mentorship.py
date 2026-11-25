@@ -20,12 +20,21 @@ def user_brief(user):
 
 
 def extract_available_slots(availability):
-    """Normalize mentor availability into a clean list of slot labels."""
+    """Normalize mentor availability into a clean list of readable slot labels."""
     if isinstance(availability, list):
         return [str(slot).strip() for slot in availability if str(slot).strip()]
     if isinstance(availability, dict):
         if isinstance(availability.get("slots"), list):
             return [str(slot).strip() for slot in availability["slots"] if str(slot).strip()]
+        days = availability.get("days")
+        time_slots = availability.get("time_slots")
+        if isinstance(days, list) or isinstance(time_slots, list):
+            day_list = [str(d).strip() for d in (days or []) if str(d).strip()]
+            time_list = [str(t).strip() for t in (time_slots or []) if str(t).strip()]
+            if day_list and time_list:
+                return [f"{d} {t}" for d in day_list for t in time_list]
+            return day_list or time_list
+
         slots = []
         for day, times in availability.items():
             if isinstance(times, list):
@@ -34,7 +43,7 @@ def extract_available_slots(availability):
                     if val:
                         slots.append(val)
             elif times:
-                slots.append(str(day).strip())
+                slots.append(f"{day} {times}".strip())
         return slots
     return []
 
