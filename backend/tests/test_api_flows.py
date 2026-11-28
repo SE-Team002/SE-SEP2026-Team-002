@@ -922,4 +922,16 @@ def test_subendpoints_session_log_read_receipts_and_admin_mentors(client, app):
     assert verify_res.get_json()["data"]["mentor"]["is_verified"] is True
 
 
+def test_auth_validate_and_role_endpoints(client, app):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+
+    assert client.get("/api/v1/auth/validate", headers=student_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/student", headers=student_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/mentor", headers=student_headers).status_code == 403
+
+    assert client.get("/api/v1/auth/validate", headers=mentor_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/mentor", headers=mentor_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/student", headers=mentor_headers).status_code == 403
+
+
 
