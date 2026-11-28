@@ -7,7 +7,11 @@ from flask import request
 from app.api import api_bp
 from app.extensions import db
 from app.models.mentor import MentorProfile
-from app.models.relationship import MentorshipRelationship, ReallotmentRequest
+from app.models.relationship import (
+    MentorshipRelationship,
+    MentorshipRequest,
+    ReallotmentRequest,
+)
 from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
@@ -201,7 +205,7 @@ def approve_reallotment(request_id):
     if relationship is None:
         return error("Active mentorship for this request was not found.", 409)
 
-    new_mentor = (
+    candidates = (
         User.query
         .join(MentorProfile, MentorProfile.user_id == User.id)
         .filter(
@@ -213,8 +217,24 @@ def approve_reallotment(request_id):
             MentorProfile.active_mentee_count < MentorProfile.max_mentees,
         )
         .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
-        .first()
+        .all()
     )
+
+    pending_rows = (
+        db.session.query(MentorshipRequest.mentor_id, db.func.count(MentorshipRequest.id))
+        .filter(MentorshipRequest.status.in_(["submitted", "accepted"]))
+        .group_by(MentorshipRequest.mentor_id)
+        .all()
+    )
+    pending_counts = {str(mid): cnt for mid, cnt in pending_rows}
+
+    new_mentor = None
+    for candidate in candidates:
+        m_prof = candidate.mentor_profile
+        pending_cnt = pending_counts.get(str(candidate.id), 0)
+        if (m_prof.active_mentee_count or 0) + pending_cnt < (m_prof.max_mentees or 0):
+            new_mentor = candidate
+            break
 
     if new_mentor is None:
         return error("No available mentor is currently able to take a new mentee.", 409)

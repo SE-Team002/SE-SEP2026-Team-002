@@ -947,19 +947,25 @@ def export_csv():
 
         profile = user.mentor_profile if role_value == "mentor" else None
 
+        def _csv_safe(value):
+            text = "" if value is None else str(value)
+            if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+                return f"'{text}"
+            return text
+
         writer.writerow(
             [
-                str(user.id),
-                user.display_name,
-                user.email,
-                role_value,
-                enum_value(user.account_status),
+                _csv_safe(str(user.id)),
+                _csv_safe(user.display_name),
+                _csv_safe(user.email),
+                _csv_safe(role_value),
+                _csv_safe(enum_value(user.account_status)),
                 "yes" if completeness["is_complete"] else "no",
-                ";".join(completeness["missing_fields"]),
-                enum_value(profile.category) if profile and profile.category else "",
-                profile.company if profile else "",
-                profile.industry if profile else "",
-                enum_value(relationship.status) if relationship else "none",
+                _csv_safe(";".join(completeness["missing_fields"])),
+                _csv_safe(enum_value(profile.category) if profile and profile.category else ""),
+                _csv_safe(profile.company if profile else ""),
+                _csv_safe(profile.industry if profile else ""),
+                _csv_safe(enum_value(relationship.status) if relationship else "none"),
                 counts["total"],
                 counts["completed"],
             ]

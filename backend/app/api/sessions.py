@@ -66,6 +66,13 @@ def create_session(relationship_id):
     if data is None:
         return error("A valid JSON request body is required.", 400)
 
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
     topic = str(data.get("topic") or "").strip()
     if not topic:
         return error("Session topic is required.", 400)
@@ -188,6 +195,9 @@ def confirm_attendance(session_id):
     if str(relationship.status) != "active":
         return error("Attendance can only be recorded for an active mentorship.", 409)
 
+    if str(session.status) in {"cancelled", "no_show"}:
+        return error("Cannot confirm attendance for a cancelled or no-show session.", 409)
+
     data = json_body() or {}
     for forbidden in FORBIDDEN_RATING_KEYS:
         if forbidden in data:
@@ -215,6 +225,8 @@ def confirm_attendance(session_id):
     now = datetime.now(timezone.utc)
 
     if conducted_at is not None:
+        if conducted_at > now:
+            return error("conducted_at cannot be in the future.", 400)
         session.scheduled_at = conducted_at
 
     if role == "student":
@@ -282,6 +294,13 @@ def submit_session_log(session_id):
     if data is None:
         return error("A valid JSON request body is required.", 400)
 
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
     # Strictly disallow numerical star ratings (non-judgmental policy)
     for forbidden in ("rating", "ratings", "score", "stars", "rating_fields"):
         if forbidden in data:
@@ -313,6 +332,12 @@ def submit_session_log(session_id):
         session.notes = combined_notes
 
     duration = data.get("duration_minutes")
+    if not topic_summary and not combined_notes and duration is None:
+        return error(
+            "At least one of topic_summary, notes, action_items, or duration_minutes is required.",
+            400,
+        )
+
     if duration is not None:
         if isinstance(duration, bool) or not isinstance(duration, int) or duration < 15 or duration > 480:
             return error("duration_minutes must be an integer between 15 and 480.", 400)
@@ -392,6 +417,13 @@ def create_progress_update(relationship_id):
     data = json_body()
     if data is None:
         return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
 
     goal_title = str(data.get("goal_title") or "").strip()
     if not goal_title:
@@ -608,6 +640,13 @@ def create_progress_report(relationship_id):
     data = json_body()
     if data is None:
         return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
 
     for forbidden in FORBIDDEN_RATING_KEYS:
         if forbidden in data:

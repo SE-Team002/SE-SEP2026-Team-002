@@ -205,8 +205,13 @@ def logout():
         refresh_token = data.get("refresh_token")
 
         if refresh_token:
-
-            refresh_claims = decode_token(refresh_token)
+            try:
+                refresh_claims = decode_token(refresh_token)
+            except Exception:
+                return jsonify({
+                    "status": "error",
+                    "message": "Invalid refresh token"
+                }), 400
 
             if refresh_claims.get("type") != "refresh":
                 return jsonify({
@@ -390,6 +395,11 @@ def create_or_update_mentor_profile(user_id, data):
 
     if is_new:
         profile = MentorProfile(user_id=user_uuid)
+    elif "max_mentees" in data and data["max_mentees"] < (profile.active_mentee_count or 0):
+        return {
+            "status": "error",
+            "message": "max_mentees cannot be below active_mentee_count"
+        }, 400
 
     # Required fields for creating a profile
     required_fields = [

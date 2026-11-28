@@ -365,12 +365,14 @@ def suggested_mentors():
     )
 
     limit_param = request.args.get("limit")
-    if limit_param:
+    if limit_param is not None and limit_param != "":
         try:
-            limit = max(1, min(int(limit_param), 50))
-            ranked = ranked[:limit]
+            limit_val = int(limit_param)
         except ValueError:
-            pass
+            return error("limit must be a positive integer.", 400)
+        if limit_val < 1:
+            return error("limit must be a positive integer.", 400)
+        ranked = ranked[:min(limit_val, 50)]
 
     page_items, meta = _paginate(ranked, page, per_page)
     return success(
