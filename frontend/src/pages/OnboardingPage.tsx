@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
 import BrandMark from '@/components/common/BrandMark';
-import { applyStudentOnboarding } from '@/mock/studentProfile';
-import { applyMentorOnboarding } from '@/mock/mentorSettings';
+import { studentsApi } from '@/api/students';
+import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
 import {
   GraduationCap, CheckCircle2, ShieldCheck, ArrowRight, ArrowLeft,
@@ -111,21 +111,27 @@ export default function OnboardingPage() {
   function handleProfileSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (role === 'student') {
-      applyStudentOnboarding({
-        degree: studentDegree,
-        level: studentLevel,
-        careerGoal: studentGoal,
-        interests: studentInterests,
-        needs: studentNeeds,
-      });
+      studentsApi
+        .updateMeProfile({
+          cohort: 'Sept-2026',
+          program: studentDegree,
+          academic_level: studentLevel === 'degree_approaching_grad' ? 'Degree' : 'Diploma',
+          career_interests: studentInterests,
+          mentoring_needs: studentNeeds.join(', ') || studentGoal,
+          seeking_mentor: true,
+        })
+        .catch(() => {});
     } else {
-      applyMentorOnboarding({
-        graduationYear: mentorGradYear,
-        currentRole: mentorRole,
-        company: mentorCompany,
-        maxMentees: mentorCapacity,
-        skills: mentorExpertise,
-      });
+      mentorsApi
+        .updateMeProfile({
+          graduation_year: mentorGradYear,
+          current_role: mentorRole,
+          company: mentorCompany,
+          industry: 'Technology',
+          max_mentees: mentorCapacity,
+          skills: mentorExpertise,
+        })
+        .catch(() => {});
     }
     setStep('allotment');
     setAllotmentStatus('matching');

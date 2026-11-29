@@ -1,14 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { DEMO_MENTOR_ID, mentorRespond, useFlowRequests } from '@/mock/mentorshipFlow';
+import { mentorsApi } from '@/api/mentors';
+import type { BackendMentorshipRequest } from '@/api/students';
+
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
+}
 
 export default function IncomingRequestsPanel({ compact = false }: { compact?: boolean }) {
-  const requests = useFlowRequests();
-  const pending = requests.filter((request) => request.mentorId === DEMO_MENTOR_ID && request.status === 'pending');
+  const [requests, setRequests] = useState<BackendMentorshipRequest[]>([]);
+  const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
-  function decide(id: string, decision: 'accept' | 'reject') {
-    mentorRespond(id, decision, notes[id]?.trim());
+  async function loadRequests() {
+    setLoading(true);
+    try {
+      const items = await mentorsApi.getMeRequests();
+      setRequests(items);
+    } catch (error) {
+      setActionError(errorMessage(error, 'Unable to load incoming mentorship requests.'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadRequests();
+  }, []);
+
+  const pending = requests.filter((r) => r.status === 'submitted');
+
+  async function decide(id: string, decision: 'accept' | 'decline') {
+    setActionError('');
+    const note = notes[id]?.trim();
+    if (decision === 'decline' && (!note || note.length < 10)) {
+      setActionError('Please enter a decline reason (at least 10 characters).');
+      return;
+    }
+    setBusyId(id);
+    try {
+      await mentorsApi.respondToRequest(id, decision, note);
+      await loadRequests();
+    } catch (error) {
+      setActionError(errorMessage(error, 'Failed to submit decision.'));
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
@@ -17,71 +57,92 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
         <div>
           <h2 className="font-bold text-black dark:text-white text-base">Incoming mentorship requests</h2>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Accept sends the match to program administration. Decline closes it.
+            Accepting activates the mentorship immediately. Declining requires a brief reason.
           </p>
         </div>
         <span className="badge-yellow text-[10px] font-bold shrink-0">{pending.length} pending</span>
       </div>
 
-      {pending.length === 0 && (
-        <p className="text-xs text-black/50 dark:text-white/50 py-2">No requests are waiting for your decision.</p>
+      {actionError && (
+        <p className="text-xs text-red-600 dark:text-red-400">{actionError}</p>
       )}
+
+      {loading ? (
+        <p className="text-xs text-black/50 dark:text-white/50 py-2">Loading requests...</p>
+      ) : pending.length === 0 ? (
+        <p className="text-xs text-black/50 dark:text-white/50 py-2">No requests are waiting for your decision.</p>
+      ) : null}
 
       {pending.map((request) => (
         <div key={request.id} className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-bold text-black dark:text-white text-sm">{request.studentName}</p>
-                <span className="text-xs text-black/50 dark:text-white/50 font-mono">({request.studentRoll})</span>
+                <p className="font-bold text-black dark:text-white text-sm">
+                  {request.student?.display_name || 'Student'}
+                </p>
+                {request.student?.program && (
+                  <span className="text-xs text-black/50 dark:text-white/50 font-mono">
+                    ({request.student.program})
+                  </span>
+                )}
                 <span className="badge-yellow text-[10px]">Pending</span>
               </div>
-              <p className="text-xs text-black/70 dark:text-white/70">
-                <strong className="text-black dark:text-white">Goal:</strong> {request.careerGoal}
-              </p>
-              {!compact && (
+              {request.career_goal && (
+                <p className="text-xs text-black/70 dark:text-white/70">
+                  <strong className="text-black dark:text-white">Goal:</strong> {request.career_goal}
+                </p>
+              )}
+              {!compact ? (
                 <>
                   <p className="text-xs text-black/70 dark:text-white/70">
-                    <strong className="text-black dark:text-white">Problem:</strong> {request.problemStatement}
+                    <strong className="text-black dark:text-white">Problem:</strong> {request.problem_statement || request.request_summary}
                   </p>
-                  <p className="text-xs text-black/70 dark:text-white/70">
-                    <strong className="text-black dark:text-white">Expected outcome:</strong> {request.expectedOutcome}
-                  </p>
+                  {request.expected_outcome && (
+                    <p className="text-xs text-black/70 dark:text-white/70">
+                      <strong className="text-black dark:text-white">Expected outcome:</strong> {request.expected_outcome}
+                    </p>
+                  )}
                 </>
-              )}
-              {compact && (
-                <p className="text-xs text-black/60 dark:text-white/60 line-clamp-2">{request.problemStatement}</p>
+              ) : (
+                <p className="text-xs text-black/60 dark:text-white/60 line-clamp-2">
+                  {request.problem_statement || request.request_summary}
+                </p>
               )}
             </div>
             <div className="flex flex-col gap-2 shrink-0 sm:w-56">
               <input
                 value={notes[request.id] || ''}
                 onChange={(event) => setNotes((prev) => ({ ...prev, [request.id]: event.target.value }))}
-                placeholder="One-line note"
+                placeholder="Note / decline reason (10+ chars)"
                 className="input text-xs"
               />
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={busyId === request.id}
                   onClick={() => decide(request.id, 'accept')}
-                  className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+                  className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Check size={13} /> Accept
                 </button>
                 <button
                   type="button"
-                  onClick={() => decide(request.id, 'reject')}
-                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer"
+                  disabled={busyId === request.id}
+                  onClick={() => decide(request.id, 'decline')}
+                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <X size={13} /> Decline
                 </button>
               </div>
             </div>
           </div>
-          {!compact && (
+          {!compact && (request.requested_skills || []).length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {request.skills.map((skill) => (
-                <span key={skill} className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold">{skill}</span>
+              {(request.requested_skills || []).map((skill) => (
+                <span key={skill} className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold">
+                  {skill}
+                </span>
               ))}
             </div>
           )}

@@ -1,48 +1,137 @@
 import { apiClient } from './client';
-import type { StudentProfile, MentorProfile, MentorshipRequest, MentorshipRelationship, Meeting, PaginatedResponse } from '@/types';
 
 export interface MeStudentProfile {
+  user_id?: string;
+  cohort?: string;
+  program?: string;
+  academic_level?: string;
+  skills: string[];
+  career_interests: string[];
+  target_roles: string[];
+  target_industries: string[];
+  preferred_domains: string[];
+  preferred_slots: string[];
+  mentoring_needs?: string | null;
+  resume_url?: string | null;
+  has_active_mentor?: boolean;
   seeking_mentor: boolean;
   [key: string]: unknown;
 }
 
-export const studentsApi = {
-  getProfile: (studentId: string) =>
-    apiClient.get<StudentProfile>(`/students/${studentId}/profile`).then((r) => r.data),
+export interface SuggestedMentorItem {
+  id: string;
+  display_name: string;
+  email: string;
+  category?: string | null;
+  degree_track?: string | null;
+  graduation_year?: number | null;
+  current_role?: string | null;
+  company?: string | null;
+  industry?: string | null;
+  years_experience?: number;
+  skills: string[];
+  specializations: string[];
+  bio?: string | null;
+  is_available: boolean;
+  is_verified: boolean;
+  max_mentees: number;
+  active_mentee_count: number;
+  available_slots: string[];
+  available_slots_count: number;
+  remaining_request_slots: number;
+  is_inbox_frozen: boolean;
+  is_open: boolean;
+  shared_skills: string[];
+  shared_skill_count: number;
+  cosine_similarity: number;
+  match_score: number;
+  match_percent: number;
+  match_breakdown: {
+    skills_overlap: number;
+    slot_overlap: number;
+    goal_overlap: number;
+    cosine_similarity: number;
+  };
+  has_open_request: boolean;
+  open_request_id?: string | null;
+  open_request_status?: string | null;
+}
 
+export interface BackendMentorshipRequest {
+  id: string;
+  student_id: string;
+  mentor_id: string;
+  problem_statement: string;
+  request_summary?: string;
+  career_goal?: string | null;
+  expected_outcome?: string | null;
+  requested_topics?: string[];
+  requested_skills?: string[];
+  status: string;
+  flow_status?: string;
+  mentor_response?: string | null;
+  submitted_at?: string | null;
+  mentor?: {
+    id: string;
+    display_name: string;
+    email: string;
+    current_role?: string | null;
+    company?: string | null;
+    industry?: string | null;
+    skills?: string[];
+  } | null;
+  student?: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+  } | null;
+}
+
+export const studentsApi = {
   getMeProfile: (): Promise<MeStudentProfile | null> =>
     apiClient
-      .get<{ data: { profile: MeStudentProfile | null } }>('/students/me/profile')
+      .get<{ data: { profile: MeStudentProfile | null } }>('/v1/students/me/profile')
       .then((r) => r.data.data.profile),
 
   updateMeProfile: (data: Partial<MeStudentProfile>) =>
-    apiClient.put('/students/me/profile', data).then((r) => r.data),
+    apiClient
+      .put<{ profile: MeStudentProfile; message?: string }>('/v1/students/me/profile', data)
+      .then((r) => r.data.profile),
 
-  updateProfile: (studentId: string, data: Partial<StudentProfile>) =>
-    apiClient.put<StudentProfile>(`/students/${studentId}/profile`, data).then((r) => r.data),
+  getMeSuggestedMentors: (limit = 20): Promise<SuggestedMentorItem[]> =>
+    apiClient
+      .get<{ data: { mentors: SuggestedMentorItem[] } }>('/v1/students/me/suggested-mentors', {
+        params: { limit },
+      })
+      .then((r) => r.data.data.mentors || []),
 
-  getSuggestedMentors: (studentId: string) =>
-    apiClient.get<MentorProfile[]>(`/students/${studentId}/suggested-mentors`).then((r) => r.data),
+  browseMentors: (params?: { industry?: string; skill?: string; available?: boolean; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{ data: { mentors: SuggestedMentorItem[]; pagination: Record<string, unknown> } }>('/v1/mentors', { params })
+      .then((r) => r.data.data),
 
-  browseMentors: (params: { industry?: string; skill?: string; available?: boolean; page?: number }) =>
-    apiClient.get<PaginatedResponse<MentorProfile>>('/mentors', { params }).then((r) => r.data),
+  sendMeRequest: (data: {
+    mentor_id: string;
+    problem_statement: string;
+    career_goal?: string;
+    expected_outcome?: string;
+    requested_topics?: string[];
+    requested_skills?: string[];
+  }) =>
+    apiClient
+      .post<{ data: { request: BackendMentorshipRequest } }>('/v1/students/me/mentorship-requests', data)
+      .then((r) => r.data.data.request),
 
-  sendRequest: (studentId: string, data: {
-    mentorId: string;
-    problemStatement: string;
-    careerGoal: string;
-    expectedOutcome: string;
-  }) => apiClient.post<MentorshipRequest>(`/students/${studentId}/requests`, data).then((r) => r.data),
+  getMeRequests: (): Promise<BackendMentorshipRequest[]> =>
+    apiClient
+      .get<{ data: { requests: BackendMentorshipRequest[] } }>('/v1/students/me/mentorship-requests')
+      .then((r) => r.data.data.requests || []),
 
-  getRequests: (studentId: string) =>
-    apiClient.get<MentorshipRequest[]>(`/students/${studentId}/requests`).then((r) => r.data),
-
-  getRelationship: (studentId: string) =>
-    apiClient.get<MentorshipRelationship>(`/students/${studentId}/relationship`).then((r) => r.data),
-
-  getMeetings: (studentId: string) =>
-    apiClient.get<Meeting[]>(`/students/${studentId}/meetings`).then((r) => r.data),
-
-  confirmMeeting: (meetingId: string) =>
-    apiClient.post(`/meetings/${meetingId}/student-confirm`).then((r) => r.data),
+  getMeMentorship: () =>
+    apiClient
+      .get<{ data: { relationship: Record<string, unknown> | null; mentor: Record<string, unknown> | null; sessions?: Record<string, unknown>[] } }>('/v1/students/me/mentorship')
+      .then((r) => r.data.data),
 };

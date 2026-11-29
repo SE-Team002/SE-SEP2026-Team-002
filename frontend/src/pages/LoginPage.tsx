@@ -8,11 +8,18 @@ import {
 } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 
+const DEMO_CREDENTIALS: Record<'student' | 'mentor' | 'admin', { email: string; password: string }> = {
+  student: { email: 'student@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'mentor@mentorlink.local', password: 'DemoPass123' },
+  admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
+};
+
 export default function LoginPage() {
-  const { loginDemo } = useAuth();
+  const { login } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const mainRef = useRef<HTMLElement>(null);
   const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
@@ -32,12 +39,19 @@ export default function LoginPage() {
     setIsHovered(false);
   }
 
-  function handleGoogleLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
+  async function handleGoogleLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
     setLoading(true);
-    setTimeout(() => {
-      loginDemo(role);
+    setLoginError('');
+    try {
+      const creds = DEMO_CREDENTIALS[role];
+      await login(creds.email, creds.password);
       navigate(portalHome(role));
-    }, 350);
+    } catch (err: unknown) {
+      const e2 = err as { response?: { data?: { message?: string } }; message?: string };
+      setLoginError(e2?.response?.data?.message || e2?.message || 'Unable to sign in to backend.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -112,6 +126,9 @@ export default function LoginPage() {
           </div>
 
           {/* Primary Action */}
+          {loginError && (
+            <p className="text-xs text-red-600 dark:text-red-400 text-center">{loginError}</p>
+          )}
           <button
             type="button"
             disabled={loading}

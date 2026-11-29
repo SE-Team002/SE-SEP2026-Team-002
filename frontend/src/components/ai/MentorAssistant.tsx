@@ -1,196 +1,179 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUp, Sparkles, X } from 'lucide-react';
-import { useStudentProfile } from '@/mock/studentProfile';
-import { replyToStudent } from '@/utils/mentorAssistant';
-import type { MentorMatch } from '@/utils/mentorMatch';
+import { studentsApi, type SuggestedMentorItem } from '@/api/students';
 
 interface ChatMessage {
   id: string;
   role: 'assistant' | 'user';
   text: string;
-  matches?: MentorMatch[];
+  matches?: SuggestedMentorItem[];
 }
 
-const PROMPTS = ['Who fits my goal?', 'I want to become a product manager', 'How does approval work?'];
+const PROMPTS = ['Who fits my goal?', 'How does matching work?', 'How does approval work?'];
 
 const OPENING: ChatMessage = {
   id: 'opening',
   role: 'assistant',
-  text: 'Ask who fits your saved goal, or describe the role you want. I rank the alumni already in MentorLink, on this device.',
+  text: 'Ask who fits your saved goal or how MentorLink matching works. I fetch live mentor recommendations from the backend.',
 };
 
-function fitClass(fit: MentorMatch['fit']) {
-  if (fit === 'Strong') return 'text-emerald-700 dark:text-emerald-300';
-  if (fit === 'Partial') return 'text-amber-700 dark:text-amber-200';
-  return 'text-[#143026]/50 dark:text-white/55';
-}
-
 export default function MentorAssistant() {
-  const profile = useStudentProfile();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([OPENING]);
   const scroller = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const timer = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    field.current?.focus();
-  }, [open]);
-
-  useEffect(() => {
     const node = scroller.current;
-    if (!node) return;
-    const latest = node.querySelector('[data-latest="true"]');
-    if (latest instanceof HTMLElement) {
-      const top = latest.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop;
-      node.scrollTop = Math.max(0, top - 8);
-      return;
-    }
-    node.scrollTop = node.scrollHeight;
+    if (node) node.scrollTop = node.scrollHeight;
   }, [messages, pending, open]);
 
-  useEffect(() => () => {
-    if (timer.current) window.clearTimeout(timer.current);
-  }, []);
-
-  function ask(raw: string) {
-    const text = raw.trim();
-    if (!text || pending) return;
-    const userMessage: ChatMessage = { id: `user-${Date.now()}`, role: 'user', text };
-    setMessages((prev) => [...prev, userMessage]);
+  async function send(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || pending) return;
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: trimmed }]);
     setDraft('');
     setPending(true);
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
-    timer.current = window.setTimeout(() => {
-      const reply = replyToStudent(text, profile);
+
+    try {
+      if (/approv|request/i.test(trimmed)) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            text: 'Send a mentorship request from Mentor Discovery. Once the mentor accepts, your mentorship activates immediately (or admin can run batch auto-allotment).',
+          },
+        ]);
+      } else if (/how (does|do)|how matching/i.test(trimmed)) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            text: 'MentorLink ranks mentors using skill overlap, time-slot overlap, goal overlap, and all-MiniLM-L6-v2 semantic cosine similarity.',
+          },
+        ]);
+      } else {
+        const matches = await studentsApi.getMeSuggestedMentors(3);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            text: matches.length
+              ? 'Here are your top live mentor recommendations from the backend:'
+              : 'No open mentors are available right now.',
+            matches,
+          },
+        ]);
+      }
+    } catch {
       setMessages((prev) => [
         ...prev,
-        { id: `assistant-${Date.now()}`, role: 'assistant', text: reply.text, matches: reply.matches },
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: 'Could not reach the backend right now. Please try again in a moment.',
+        },
       ]);
+    } finally {
       setPending(false);
-    }, delay);
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="gloss-green fixed bottom-28 right-4 z-40 flex w-max items-center gap-2.5 rounded-full pl-3 pr-4 py-2.5 border border-[#143026]/15 dark:border-white/20 cursor-pointer"
-      >
-        <Sparkles size={15} className="text-white" aria-hidden />
-        <span className="text-sm font-semibold tracking-tight">Guide</span>
-      </button>
-    );
+    }
   }
 
   return (
-    <section
-      className="fixed bottom-28 right-4 z-[80] flex w-[min(100vw-2rem,400px)] h-[min(620px,calc(100vh-10.5rem))] flex-col overflow-hidden rounded-[28px] bg-[#f7fbf8] text-[#143026] border border-black/10 shadow-[0_24px_80px_rgba(45,83,55,0.16)] dark:bg-[#141c19] dark:text-white dark:border-white/10 dark:shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
-      aria-label="MentorLink guide"
-    >
-      <div
-        className="gloss-green px-4 pt-4 pb-3.5 flex items-center justify-between gap-3 shrink-0"
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="fixed bottom-5 right-5 z-40 btn-primary rounded-full px-4 py-2.5 text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer"
       >
-        <div className="relative flex items-center gap-3 min-w-0">
-          <span className="w-9 h-9 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <Sparkles size={16} className="text-white" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold tracking-tight leading-none">Guide</h2>
-            <p className="text-[12px] text-[#143026]/70 dark:text-white/75 mt-1 leading-snug">Ranks alumni on this device. Nothing is sent to a server.</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="relative w-8 h-8 rounded-full border border-[#143026]/15 text-[#143026]/70 hover:text-[#143026] hover:bg-black/5 dark:border-white/25 dark:text-white/80 dark:hover:text-white dark:hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"
-          aria-label="Close guide"
-        >
-          <X size={15} />
-        </button>
-      </div>
+        <Sparkles size={14} />
+        {open ? 'Close Guide' : 'Mentor Guide'}
+      </button>
 
-      <div ref={scroller} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">
-        {messages.map((message) => (
-          <div
-            key={message.id}
-            data-latest={message.id === messages[messages.length - 1]?.id ? 'true' : undefined}
-            className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}
-          >
-            <div className={message.role === 'user' ? 'max-w-[85%] rounded-2xl rounded-br-md bg-emerald-600 px-3.5 py-2.5 text-[13px] leading-relaxed' : 'max-w-[92%] space-y-2'}>
-              <p className={message.role === 'assistant' ? 'rounded-2xl rounded-bl-md bg-white border border-black/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-[#143026] dark:bg-white/[0.04] dark:border-white/10 dark:text-white/90' : ''}>
-                {message.text}
-              </p>
-              {message.matches?.map((match) => (
-                <div key={match.mentor.id} className="rounded-2xl border border-black/10 bg-black/[0.03] dark:border-white/10 dark:bg-white/[0.03] px-3.5 py-3 space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold tracking-tight">{match.mentor.name}</p>
-                      <p className="text-[12px] text-[#143026]/55 dark:text-white/50">{match.mentor.role} · {match.mentor.company}</p>
-                    </div>
-                    <span className={`text-[11px] font-semibold ${fitClass(match.fit)}`}>{match.fit}</span>
-                  </div>
-                  <p className="text-[12px] leading-relaxed text-[#143026]/75 dark:text-white/70">{match.reason}</p>
-                  <Link
-                    to={`/dashboard/student/discover?request=${match.mentor.id}`}
-                    onClick={() => setOpen(false)}
-                    className="inline-flex text-[12px] font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200"
-                  >
-                    Request this mentor
-                  </Link>
-                </div>
-              ))}
+      {open && (
+        <div className="fixed bottom-16 right-5 z-40 w-[340px] max-w-[calc(100vw-2.5rem)] card p-4 shadow-2xl flex flex-col gap-3 max-h-[70vh]">
+          <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
+            <div className="flex items-center gap-2">
+              <Sparkles size={15} className="text-emerald-500" />
+              <span className="font-bold text-xs">MentorLink Guide</span>
             </div>
-          </div>
-        ))}
-        {pending && (
-          <p className="text-[12px] text-[#143026]/45 dark:text-white/40 px-1">Looking through the alumni list…</p>
-        )}
-      </div>
-
-      {messages.length === 1 && (
-        <div className="px-4 pb-2 flex flex-wrap gap-1.5">
-          {PROMPTS.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              onClick={() => ask(prompt)}
-              className="rounded-full border border-black/10 px-3 py-1.5 text-[11px] text-[#143026]/75 hover:bg-black/5 dark:border-white/10 dark:text-white/75 dark:hover:bg-white/5 cursor-pointer"
-            >
-              {prompt}
+            <button type="button" onClick={() => setOpen(false)} className="text-black/50 dark:text-white/50">
+              <X size={15} />
             </button>
-          ))}
+          </div>
+
+          <div ref={scroller} className="flex-1 overflow-y-auto space-y-2.5 pr-1 text-xs">
+            {messages.map((msg) => (
+              <div key={msg.id} className={msg.role === 'user' ? 'text-right' : 'text-left'}>
+                <div
+                  className={
+                    msg.role === 'user'
+                      ? 'inline-block rounded-2xl px-3 py-2 bg-emerald-600 text-white'
+                      : 'inline-block rounded-2xl px-3 py-2 bg-black/5 dark:bg-white/5 text-black dark:text-white'
+                  }
+                >
+                  <p>{msg.text}</p>
+                  {msg.matches && msg.matches.length > 0 && (
+                    <div className="mt-2 space-y-1.5">
+                      {msg.matches.map((m) => (
+                        <Link
+                          key={m.id}
+                          to={`/dashboard/student/discover?request=${m.id}`}
+                          onClick={() => setOpen(false)}
+                          className="block p-2 rounded-xl bg-white/70 dark:bg-black/30 border border-black/10 dark:border-white/10 hover:border-emerald-500"
+                        >
+                          <p className="font-bold">{m.display_name}</p>
+                          <p className="text-[10px] opacity-70">
+                            {m.current_role} · {m.match_percent}% match (cos {(m.cosine_similarity ?? 0).toFixed(2)})
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+            {pending && <p className="text-[11px] opacity-50">Checking live matches...</p>}
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {PROMPTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => send(p)}
+                className="text-[10px] px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(draft);
+            }}
+            className="flex gap-1.5"
+          >
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Ask about mentors..."
+              className="input flex-1 text-xs py-1.5"
+            />
+            <button type="submit" disabled={pending || !draft.trim()} className="btn-primary px-3 py-1.5 disabled:opacity-40">
+              <ArrowUp size={14} />
+            </button>
+          </form>
         </div>
       )}
-
-      <form
-        className="p-3 border-t border-black/10 bg-[#f7fbf8] dark:border-white/10 dark:bg-[#141c19] flex items-center gap-2 shrink-0"
-        onSubmit={(event) => {
-          event.preventDefault();
-          ask(draft);
-        }}
-      >
-        <input
-          ref={field}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Describe the role you want"
-          className="flex-1 bg-white border border-black/10 rounded-full px-4 py-2.5 text-[13px] text-[#143026] placeholder:text-[#143026]/40 dark:bg-white/[0.04] dark:border-white/10 dark:text-white dark:placeholder:text-white/35 outline-none focus:border-emerald-600/70"
-        />
-        <button
-          type="submit"
-          disabled={!draft.trim() || pending}
-          className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center disabled:opacity-40 cursor-pointer"
-          aria-label="Send"
-        >
-          <ArrowUp size={16} />
-        </button>
-      </form>
-    </section>
+    </>
   );
 }

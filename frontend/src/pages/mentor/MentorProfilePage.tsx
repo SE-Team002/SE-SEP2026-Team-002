@@ -1,13 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save, Plus, X, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
-import {
-  WEEK_DAYS,
-  SLOT_TIMES,
-  slotId,
-  getMentorSettings,
-  saveMentorSettings,
-  type MentorSettings,
-} from '@/mock/mentorSettings';
+import { mentorsApi } from '@/api/mentors';
+
+const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const SLOT_TIMES = ['09:00', '11:00', '14:00', '17:00', '19:00', '21:00'];
+
+function slotId(day: string, time: string) {
+  return `${day} ${time}`;
+}
+
+interface MentorSettings {
+  category: 'bs_alumni' | 'industry_professional' | 'iic_csr_sponsor';
+  degreeTrack: string;
+  graduationYear: number;
+  currentRole: string;
+  company: string;
+  industry: string;
+  yearsExperience: number;
+  maxMentees: number;
+  weeklyStudentCap: number;
+  isAvailable: boolean;
+  skills: string[];
+  specializations: string[];
+  availableSlots: string[];
+  preferredCommunication: string;
+  bio: string;
+  linkedinUrl: string;
+}
+
+const DEFAULT_SETTINGS: MentorSettings = {
+  category: 'bs_alumni',
+  degreeTrack: 'BS in Data Science & Applications',
+  graduationYear: 2022,
+  currentRole: '',
+  company: '',
+  industry: 'Technology',
+  yearsExperience: 3,
+  maxMentees: 2,
+  weeklyStudentCap: 2,
+  isAvailable: true,
+  skills: [],
+  specializations: [],
+  availableSlots: [],
+  preferredCommunication: 'async_messaging',
+  bio: '',
+  linkedinUrl: '',
+};
 
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
 const specializationOptions = [
@@ -16,9 +54,38 @@ const specializationOptions = [
 ];
 
 export default function MentorProfilePage() {
-  const [form, setForm] = useState<MentorSettings>(() => getMentorSettings());
+  const [form, setForm] = useState<MentorSettings>(DEFAULT_SETTINGS);
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    mentorsApi
+      .getMeProfile()
+      .then((profile) => {
+        if (!profile) return;
+        setForm({
+          category: (profile.category as MentorSettings['category']) || 'bs_alumni',
+          degreeTrack: profile.degree_track || DEFAULT_SETTINGS.degreeTrack,
+          graduationYear: profile.graduation_year || 2022,
+          currentRole: profile.current_role || '',
+          company: profile.company || '',
+          industry: profile.industry || 'Technology',
+          yearsExperience: profile.years_experience || 0,
+          maxMentees: profile.max_mentees || 2,
+          weeklyStudentCap: profile.max_mentees || 2,
+          isAvailable: Boolean(profile.is_available),
+          skills: Array.isArray(profile.skills) ? profile.skills : [],
+          specializations: Array.isArray(profile.specializations) ? profile.specializations : [],
+          availableSlots: Array.isArray(profile.available_slots) ? profile.available_slots : [],
+          preferredCommunication: profile.preferred_communication || 'async_messaging',
+          bio: profile.bio || '',
+          linkedinUrl: profile.linkedin_url || '',
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
@@ -54,11 +121,35 @@ export default function MentorProfilePage() {
     }));
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    saveMentorSettings(form);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setSaving(true);
+    setSaveError('');
+    try {
+      await mentorsApi.updateMeProfile({
+        category: form.category,
+        degree_track: form.degreeTrack,
+        graduation_year: form.graduationYear,
+        current_role: form.currentRole,
+        company: form.company,
+        industry: form.industry,
+        years_experience: form.yearsExperience,
+        max_mentees: form.maxMentees,
+        is_available: form.isAvailable,
+        skills: form.skills,
+        specializations: form.specializations,
+        availability: { slots: form.availableSlots },
+        bio: form.bio,
+        linkedin_url: form.linkedinUrl || null,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err: unknown) {
+      const e2 = err as { response?: { data?: { message?: string } }; message?: string };
+      setSaveError(e2?.response?.data?.message || e2?.message || 'Failed to save mentor profile.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -297,10 +388,14 @@ export default function MentorProfilePage() {
           </div>
         </div>
 
+        {saveError && (
+          <p className="text-xs text-red-600 dark:text-red-400 text-right">{saveError}</p>
+        )}
+
         <div className="flex justify-end">
-          <button type="submit" className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer">
+          <button type="submit" disabled={saving} className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50">
             <Save size={16} />
-            {saved ? 'Settings Saved' : 'Save Mentoring Settings'}
+            {saving ? 'Saving...' : saved ? 'Settings Saved' : 'Save Mentoring Settings'}
           </button>
         </div>
       </form>

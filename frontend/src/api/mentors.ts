@@ -1,31 +1,77 @@
 import { apiClient } from './client';
-import type { MentorProfile, MentorshipRequest, MentorshipRelationship, Meeting, ProgressReport, PaginatedResponse } from '@/types';
+import type { BackendMentorshipRequest } from './students';
+
+export interface MeMentorProfile {
+  user_id?: string;
+  category?: string;
+  degree_track?: string | null;
+  graduation_year?: number | null;
+  current_role: string;
+  company: string;
+  industry: string;
+  years_experience: number;
+  skills: string[];
+  specializations: string[];
+  availability?: Record<string, unknown> | string[];
+  available_slots?: string[];
+  bio?: string | null;
+  linkedin_url?: string | null;
+  is_available: boolean;
+  max_mentees: number;
+  active_mentee_count?: number;
+  preferred_communication?: string;
+  is_verified?: boolean;
+  [key: string]: unknown;
+}
+
+export interface MentorMenteeItem {
+  relationship: {
+    id: string;
+    status: string;
+    started_at?: string | null;
+  };
+  student: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+    career_interests?: string[];
+    target_roles?: string[];
+  } | null;
+  session_summary?: {
+    total: number;
+    completed: number;
+  };
+}
 
 export const mentorsApi = {
-  getProfile: (mentorId: string) =>
-    apiClient.get<MentorProfile>(`/mentors/${mentorId}/profile`).then((r) => r.data),
+  getMeProfile: (): Promise<MeMentorProfile | null> =>
+    apiClient
+      .get<{ data: { profile: MeMentorProfile | null } }>('/v1/mentors/me/profile')
+      .then((r) => r.data.data.profile),
 
-  updateProfile: (mentorId: string, data: Partial<MentorProfile>) =>
-    apiClient.put<MentorProfile>(`/mentors/${mentorId}/profile`, data).then((r) => r.data),
+  updateMeProfile: (data: Partial<MeMentorProfile>) =>
+    apiClient
+      .put<{ profile: MeMentorProfile; message?: string }>('/v1/mentors/me/profile', data)
+      .then((r) => r.data.profile),
 
-  getIncomingRequests: (mentorId: string) =>
-    apiClient.get<MentorshipRequest[]>(`/mentors/${mentorId}/requests`).then((r) => r.data),
+  getMeRequests: (): Promise<BackendMentorshipRequest[]> =>
+    apiClient
+      .get<{ data: { requests: BackendMentorshipRequest[] } }>('/v1/mentors/me/mentorship-requests')
+      .then((r) => r.data.data.requests || []),
 
-  respondToRequest: (requestId: string, decision: 'accept' | 'reject', message?: string) =>
-    apiClient.post<MentorshipRequest>(`/requests/${requestId}/mentor-respond`, { decision, message }).then((r) => r.data),
+  respondToRequest: (requestId: string, decision: 'accept' | 'decline', message?: string) =>
+    apiClient
+      .post(`/v1/mentorship-requests/${requestId}/mentor-decision`, {
+        decision,
+        ...(message ? { message } : {}),
+      })
+      .then((r) => r.data),
 
-  getRelationships: (mentorId: string) =>
-    apiClient.get<MentorshipRelationship[]>(`/mentors/${mentorId}/relationships`).then((r) => r.data),
-
-  getMeetings: (mentorId: string) =>
-    apiClient.get<Meeting[]>(`/mentors/${mentorId}/meetings`).then((r) => r.data),
-
-  confirmMeeting: (meetingId: string) =>
-    apiClient.post(`/meetings/${meetingId}/mentor-confirm`).then((r) => r.data),
-
-  submitProgressReport: (relationshipId: string, data: Omit<ProgressReport, 'id' | 'mentorId' | 'reportDate'>) =>
-    apiClient.post<ProgressReport>(`/relationships/${relationshipId}/progress-reports`, data).then((r) => r.data),
-
-  getProgressReports: (relationshipId: string) =>
-    apiClient.get<ProgressReport[]>(`/relationships/${relationshipId}/progress-reports`).then((r) => r.data),
+  getMeMentees: (): Promise<MentorMenteeItem[]> =>
+    apiClient
+      .get<{ data: { mentees: MentorMenteeItem[] } }>('/v1/mentors/me/mentees')
+      .then((r) => r.data.data.mentees || []),
 };

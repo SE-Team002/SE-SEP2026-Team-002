@@ -1,10 +1,39 @@
 import { useEffect, useState } from 'react';
 import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
-import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
 import { studentsApi } from '@/api/students';
 
-const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
-const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
+interface StudentProfileForm {
+  rollNumber: string;
+  cgpa: string;
+  degree: string;
+  level: string;
+  careerGoal: string;
+  mentoringNeeds: string;
+  targetRoles: string[];
+  targetIndustries: string[];
+  skills: string[];
+  bio: string;
+  linkedinUrl: string;
+  githubUrl: string;
+}
+
+const DEFAULT_FORM: StudentProfileForm = {
+  rollNumber: '',
+  cgpa: '',
+  degree: 'BS in Data Science & Applications',
+  level: 'Diploma',
+  careerGoal: '',
+  mentoringNeeds: '',
+  targetRoles: [],
+  targetIndustries: [],
+  skills: [],
+  bio: '',
+  linkedinUrl: '',
+  githubUrl: '',
+};
+
+const degreeOptions = ['BS in Data Science & Applications', 'BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
+const levelOptions = ['Foundation', 'Diploma', 'Degree', 'Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Consumer Tech', 'Healthcare'];
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
 
@@ -14,9 +43,11 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function StudentProfile() {
-  const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
+  const [form, setForm] = useState<StudentProfileForm>(DEFAULT_FORM);
   const [newSkill, setNewSkill] = useState('');
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<string | null>(null);
   const [seekingMentor, setSeekingMentor] = useState(true);
@@ -27,16 +58,36 @@ export default function StudentProfile() {
     studentsApi
       .getMeProfile()
       .then((profile) => {
-        if (profile) setSeekingMentor(Boolean(profile.seeking_mentor));
+        if (!profile) return;
+        setSeekingMentor(Boolean(profile.seeking_mentor));
+        setForm({
+          rollNumber: typeof profile.cohort === 'string' ? profile.cohort : '',
+          cgpa: '',
+          degree: typeof profile.program === 'string' && profile.program ? profile.program : DEFAULT_FORM.degree,
+          level: typeof profile.academic_level === 'string' && profile.academic_level ? profile.academic_level : DEFAULT_FORM.level,
+          careerGoal: Array.isArray(profile.career_interests) ? profile.career_interests.join(', ') : '',
+          mentoringNeeds: typeof profile.mentoring_needs === 'string' ? profile.mentoring_needs : '',
+          targetRoles: Array.isArray(profile.target_roles) ? profile.target_roles : [],
+          targetIndustries: Array.isArray(profile.target_industries) ? profile.target_industries : [],
+          skills: Array.isArray(profile.skills) ? profile.skills : [],
+          bio: '',
+          linkedinUrl: '',
+          githubUrl: '',
+        });
       })
-      .catch((error) => setPreferenceError(errorMessage(error, 'Unable to load mentor matching preference.')));
+      .catch((error) => setPreferenceError(errorMessage(error, 'Unable to load student profile.')));
   }, []);
 
   async function updateSeekingMentor(next: boolean) {
     setSavingPreference(true);
     setPreferenceError('');
     try {
-      await studentsApi.updateMeProfile({ seeking_mentor: next });
+      await studentsApi.updateMeProfile({
+        cohort: form.rollNumber || 'Sept-2026',
+        program: form.degree,
+        academic_level: form.level,
+        seeking_mentor: next,
+      });
       setSeekingMentor(next);
     } catch (error) {
       setPreferenceError(errorMessage(error, 'Unable to update mentor matching preference.'));
@@ -90,11 +141,33 @@ export default function StudentProfile() {
     setAiSuggestions(null);
   }
 
-  function handleSave(e: React.FormEvent) {
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    saveStudentProfile(form);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setSaving(true);
+    setSaveError('');
+    try {
+      await studentsApi.updateMeProfile({
+        cohort: form.rollNumber || 'Sept-2026',
+        program: form.degree,
+        academic_level: form.level,
+        skills: form.skills,
+        career_interests: form.careerGoal
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        target_roles: form.targetRoles,
+        target_industries: form.targetIndustries,
+        preferred_domains: form.targetIndustries,
+        mentoring_needs: form.mentoringNeeds,
+        seeking_mentor: seekingMentor,
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      setSaveError(errorMessage(error, 'Failed to save student profile.'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -340,13 +413,18 @@ export default function StudentProfile() {
           </div>
         </div>
 
+        {saveError && (
+          <p className="text-xs text-red-600 dark:text-red-400 text-right">{saveError}</p>
+        )}
+
         <div className="flex justify-end">
           <button
             type="submit"
-            className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer"
+            disabled={saving}
+            className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Save size={16} />
-            {saved ? 'Preferences Saved' : 'Save & Update Profile'}
+            {saving ? 'Saving...' : saved ? 'Preferences Saved' : 'Save & Update Profile'}
           </button>
         </div>
       </form>

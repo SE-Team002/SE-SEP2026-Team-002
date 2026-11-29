@@ -1,107 +1,143 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { X, Search, Bell } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
-import { sharedSkillCount, useStudentProfile } from '@/mock/studentProfile';
-import { topMentorMatches } from '@/utils/mentorMatch';
+import { X, Search, Sparkles } from 'lucide-react';
 import {
-  discoveryMentors,
-  submitMentorshipRequest,
-  useFlowRequests,
-  useNotifyMentorIds,
-  toggleMentorNotify,
-  type DiscoveryMentor,
-} from '@/mock/mentorshipFlow';
+  studentsApi,
+  type BackendMentorshipRequest,
+  type SuggestedMentorItem,
+} from '@/api/students';
 import { cn } from '@/utils/cn';
 
-const ALL_SKILLS = Array.from(new Set(discoveryMentors.flatMap((mentor) => mentor.skills))).sort();
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
+}
 
 export default function MentorDiscovery() {
-  const { user } = useAuth();
-  const profile = useStudentProfile();
-  const requests = useFlowRequests();
-  const notifyIds = useNotifyMentorIds();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [mentors, setMentors] = useState<SuggestedMentorItem[]>([]);
+  const [studentSkills, setStudentSkills] = useState<string[]>([]);
+  const [requests, setRequests] = useState<BackendMentorshipRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [query, setQuery] = useState('');
-  const [activeMentor, setActiveMentor] = useState<DiscoveryMentor | null>(null);
+  const [activeMentor, setActiveMentor] = useState<SuggestedMentorItem | null>(null);
   const [problemStatement, setProblemStatement] = useState('');
-  const [careerGoal, setCareerGoal] = useState(profile.careerGoal);
-  const [goalDraft, setGoalDraft] = useState(profile.careerGoal);
-  const [goalTouched, setGoalTouched] = useState(false);
+  const [careerGoal, setCareerGoal] = useState('');
   const [expectedOutcome, setExpectedOutcome] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!goalTouched) setGoalDraft(profile.careerGoal);
-  }, [profile.careerGoal, goalTouched]);
+  async function refreshData() {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [suggested, profile, myReqs] = await Promise.all([
+        studentsApi.getMeSuggestedMentors(50),
+        studentsApi.getMeProfile().catch(() => null),
+        studentsApi.getMeRequests().catch(() => []),
+      ]);
+      setMentors(suggested);
+      setRequests(myReqs);
+      if (profile) {
+        setStudentSkills(Array.isArray(profile.skills) ? profile.skills : []);
+        if (Array.isArray(profile.career_interests) && profile.career_interests.length > 0) {
+          setCareerGoal((prev) => prev || profile.career_interests.join(', '));
+        }
+      }
+    } catch (error) {
+      setLoadError(errorMessage(error, 'Unable to load mentors from backend.'));
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  const suggestions = useMemo(
-    () => topMentorMatches(goalDraft, profile.skills, 3),
-    [goalDraft, profile.skills],
+  useEffect(() => {
+    refreshData();
+  }, []);
+
+  const allSkills = useMemo(
+    () => Array.from(new Set(mentors.flatMap((m) => m.skills || []))).sort(),
+    [mentors],
   );
-  const noStrongFit = suggestions.length > 0 && suggestions.every((match) => match.fit !== 'Strong');
+
+  const topSuggestions = useMemo(() => mentors.slice(0, 3), [mentors]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return discoveryMentors.filter((mentor) => {
-      const skillMatch = selectedSkills.length === 0 || selectedSkills.every((skill) => mentor.skills.includes(skill));
-      const textMatch = !needle || [mentor.name, mentor.role, mentor.company, mentor.industry, ...mentor.skills]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle);
+    return mentors.filter((mentor) => {
+      const mSkills = mentor.skills || [];
+      const skillMatch =
+        selectedSkills.length === 0 ||
+        selectedSkills.every((skill) => mSkills.includes(skill));
+      const textMatch =
+        !needle ||
+        [
+          mentor.display_name,
+          mentor.current_role || '',
+          mentor.company || '',
+          mentor.industry || '',
+          ...mSkills,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(needle);
       return skillMatch && textMatch;
     });
-  }, [query, selectedSkills]);
+  }, [mentors, query, selectedSkills]);
 
-  const ranked = useMemo(() => {
-    return [...filtered].sort((a, b) => sharedSkillCount(b.skills, profile.skills) - sharedSkillCount(a.skills, profile.skills));
-  }, [filtered, profile.skills]);
-  const bestMatchId = ranked.length > 0 && sharedSkillCount(ranked[0].skills, profile.skills) > 0 ? ranked[0].id : null;
-
-  const myRequests = requests.filter((request) => request.studentName === (user?.name || 'Aman Sagar'));
-
-  function openRequest(mentor: DiscoveryMentor, goalOverride?: string) {
+  function openRequest(mentor: SuggestedMentorItem) {
     setActiveMentor(mentor);
     setSubmittedId(null);
+    setSubmitError('');
     setProblemStatement('');
-    setCareerGoal((goalOverride ?? goalDraft).trim() || profile.careerGoal);
     setExpectedOutcome('');
   }
 
   useEffect(() => {
     const requestId = searchParams.get('request');
-    if (!requestId) return;
-    const mentor = discoveryMentors.find((item) => item.id === requestId);
+    if (!requestId || mentors.length === 0) return;
+    const mentor = mentors.find((item) => item.id === requestId);
     if (mentor) openRequest(mentor);
     const next = new URLSearchParams(searchParams);
     next.delete('request');
     setSearchParams(next, { replace: true });
-    // Open once when Guide links here with ?request=
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, mentors]);
 
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!activeMentor) return;
-    const created = submitMentorshipRequest({
-      studentName: user?.name || 'Aman Sagar',
-      studentRoll: '23F3001369',
-      degree: `${profile.degree}, ${profile.level}`,
-      mentorId: activeMentor.id,
-      mentorName: activeMentor.name,
-      mentorRole: activeMentor.role,
-      mentorCompany: activeMentor.company,
-      problemStatement: problemStatement.trim(),
-      careerGoal: careerGoal.trim(),
-      expectedOutcome: expectedOutcome.trim(),
-      skills: activeMentor.skills,
-    });
-    setSubmittedId(created.id);
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const created = await studentsApi.sendMeRequest({
+        mentor_id: activeMentor.id,
+        problem_statement: problemStatement.trim(),
+        career_goal: careerGoal.trim(),
+        expected_outcome: expectedOutcome.trim(),
+        requested_skills: activeMentor.shared_skills?.length
+          ? activeMentor.shared_skills
+          : activeMentor.skills?.slice(0, 3) || [],
+      });
+      setSubmittedId(created.id);
+      await refreshData();
+    } catch (error) {
+      setSubmitError(errorMessage(error, 'Failed to submit mentorship request.'));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function existingRequest(mentorId: string) {
-    return requests.find((request) => request.mentorId === mentorId && request.studentName === (user?.name || 'Aman Sagar') && request.status !== 'rejected');
+  function existingOpenRequest(mentorId: string) {
+    return requests.find(
+      (r) =>
+        r.mentor_id === mentorId &&
+        r.status !== 'declined' &&
+        r.status !== 'cancelled',
+    );
   }
 
   return (
@@ -109,195 +145,179 @@ export default function MentorDiscovery() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Mentor Discovery</h1>
         <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-          Describe the help you want. Three alumni are ranked on this device, then you can still browse the full list.
+          Ranked live using skill overlap, availability, career goals, and semantic cosine similarity.
         </p>
       </div>
 
-      <section className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
-          <h2 className="font-bold text-base tracking-tight">Suggested for your goal</h2>
-          <p className="text-[11px] text-black/40 dark:text-white/40">On this device</p>
-        </div>
-        <label className="block">
-          <span className="label">What do you want help with?</span>
-          <textarea
-            value={goalDraft}
-            rows={2}
-            onChange={(event) => {
-              setGoalTouched(true);
-              setGoalDraft(event.target.value);
-            }}
-            className="input resize-none text-sm leading-relaxed"
-            placeholder="Example: I want to become an ML engineer at a product company"
-          />
-        </label>
-        {noStrongFit && (
-          <p className="text-xs text-black/60 dark:text-white/60">
-            No strong fit in this pool. Edit the goal, or request a partial match.
-          </p>
-        )}
-        <div className="grid lg:grid-cols-3 gap-4">
-          {suggestions.map((match) => {
-            const sent = existingRequest(match.mentor.id);
-            return (
-              <article key={match.mentor.id} className="card p-5 space-y-3 flex flex-col">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-bold text-sm">{match.mentor.name}</h3>
-                    <p className="text-[11px] text-black/50 dark:text-white/50">{match.mentor.role} · {match.mentor.company}</p>
-                  </div>
-                  <span className={match.fit === 'Strong' ? 'badge-emerald text-[10px]' : match.fit === 'Partial' ? 'badge-yellow text-[10px]' : 'badge-black text-[10px]'}>
-                    {match.fit}
-                  </span>
-                </div>
-                {match.sharedSkills.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {match.sharedSkills.slice(0, 3).map((skill) => (
-                      <span key={skill} className="badge-emerald px-2 py-0.5 text-[10px]">{skill}</span>
-                    ))}
-                  </div>
-                )}
-                <p className="text-sm leading-relaxed text-black/75 dark:text-white/75">{match.reason}</p>
-                <button
-                  type="button"
-                  disabled={Boolean(sent) || !match.open}
-                  onClick={() => openRequest(match.mentor, goalDraft)}
-                  className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
-                >
-                  {sent ? 'Request sent' : !match.open ? 'Not accepting' : 'Request this mentor'}
-                </button>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      <div className="card p-4 space-y-3">
-        <div className="relative">
-          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, company, or skill"
-            className="input pl-9 text-xs"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedSkills([])}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-semibold cursor-pointer',
-              selectedSkills.length === 0 ? 'bg-emerald-600 text-white' : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10'
-            )}
-          >
-            All skills
-          </button>
-          {ALL_SKILLS.map((skill) => {
-            const active = selectedSkills.includes(skill);
-            return (
-              <button
-                key={skill}
-                type="button"
-                onClick={() => setSelectedSkills((prev) => (prev.includes(skill) ? prev.filter((item) => item !== skill) : [...prev, skill]))}
-                className={cn(
-                  'rounded-full px-3 py-1 text-xs font-semibold cursor-pointer border',
-                  active
-                    ? 'bg-yellow-400 text-black border-yellow-300'
-                    : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
-                )}
-              >
-                {skill}
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-black/40 dark:text-white/40">
-          {ranked.length} mentor{ranked.length === 1 ? '' : 's'} · ranked by overlap with {profile.skills.slice(0, 3).join(', ')}
-        </p>
-      </div>
-
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {ranked.map((mentor) => {
-          const sent = existingRequest(mentor.id);
-          const atCapacity = !mentor.isAvailable || mentor.activeMenteeCount >= mentor.maxMentees;
-          const overlap = sharedSkillCount(mentor.skills, profile.skills);
-          const isBest = mentor.id === bestMatchId;
-          const watching = notifyIds.includes(mentor.id);
-          return (
-            <article key={mentor.id} className="card p-5 space-y-3 hover-lift flex flex-col">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-black flex items-center justify-center font-bold shrink-0">
-                    {mentor.name.charAt(0)}
-                  </div>
-                  <div>
-                    <h2 className="font-bold text-sm">{mentor.name}</h2>
-                    <p className="text-[11px] text-black/50 dark:text-white/50">{mentor.role} · {mentor.company}</p>
-                    {isBest && <span className="badge-yellow text-[10px] mt-1 inline-flex">Best match</span>}
-                  </div>
-                </div>
-                <span className={mentor.isAvailable && !atCapacity ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
-                  {mentor.isAvailable && !atCapacity ? 'Open' : 'At capacity'}
-                </span>
-              </div>
-              <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
-              <div className="flex flex-wrap gap-1.5">
-                {mentor.skills.map((skill) => {
-                  const shared = profile.skills.some((item) => item.toLowerCase() === skill.toLowerCase());
-                  return (
-                    <span key={skill} className={`${shared ? 'badge-yellow' : 'badge-emerald'} px-2 py-0.5 text-[10px]`}>{skill}</span>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
-                {overlap} shared skill{overlap === 1 ? '' : 's'} · Class of {mentor.graduationYear} · {mentor.activeMenteeCount}/{mentor.maxMentees} mentees
-              </p>
-              {atCapacity ? (
-                <button
-                  type="button"
-                  onClick={() => toggleMentorNotify(mentor.id)}
-                  className={`text-xs py-2 mt-auto flex items-center justify-center gap-1.5 cursor-pointer ${watching ? 'btn-secondary' : 'btn-primary'}`}
-                >
-                  <Bell size={13} />
-                  {watching ? 'You’ll be notified' : 'Notify me'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={Boolean(sent)}
-                  onClick={() => openRequest(mentor)}
-                  className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
-                >
-                  {sent ? 'Request sent' : 'Request mentorship'}
-                </button>
-              )}
-            </article>
-          );
-        })}
-      </div>
-
-      {ranked.length === 0 && (
-        <div className="card p-10 text-center text-xs text-black/50 dark:text-white/50">
-          No mentors match those skills. Clear a filter to see the full pool.
+      {loadError && (
+        <div className="card p-4 border-red-500/30 text-xs text-red-600 dark:text-red-400">
+          {loadError}
         </div>
       )}
 
-      {myRequests.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="font-bold text-base">Your requests</h2>
-          {myRequests.map((request) => (
-            <div key={request.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <p className="font-bold text-sm">{request.mentorName}</p>
-                <p className="text-xs text-black/50 dark:text-white/50">{request.careerGoal}</p>
-              </div>
-              <span className={request.status === 'approved' ? 'badge-emerald' : request.status === 'rejected' ? 'badge-black' : 'badge-yellow'}>
-                {request.status === 'admin_review' ? 'Awaiting admin' : request.status === 'pending' ? 'With mentor' : request.status}
-              </span>
-            </div>
-          ))}
+      {loading ? (
+        <div className="card p-10 text-center text-xs text-black/50 dark:text-white/50">
+          Loading mentor recommendations...
         </div>
+      ) : (
+        <>
+          {topSuggestions.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-end justify-between gap-3">
+                <h2 className="font-bold text-base tracking-tight flex items-center gap-1.5">
+                  <Sparkles size={16} className="text-emerald-500" />
+                  Top Suggested Mentors
+                </h2>
+                <p className="text-[11px] text-black/40 dark:text-white/40">Hybrid AI + Rule Score</p>
+              </div>
+              <div className="grid lg:grid-cols-3 gap-4">
+                {topSuggestions.map((mentor) => {
+                  const sent = existingOpenRequest(mentor.id) || mentor.has_open_request;
+                  return (
+                    <article key={mentor.id} className="card p-5 flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold text-sm">{mentor.display_name}</h3>
+                          <p className="text-[11px] text-black/50 dark:text-white/50">
+                            {mentor.current_role} · {mentor.company}
+                          </p>
+                        </div>
+                        <span className="badge-emerald text-[10px] shrink-0">
+                          {mentor.match_percent}% match
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-black/60 dark:text-white/60 font-mono">
+                        Cosine: {(mentor.cosine_similarity ?? 0).toFixed(2)} · Shared skills: {mentor.shared_skill_count} · Slots: {mentor.remaining_request_slots}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={Boolean(sent) || !mentor.is_open}
+                        onClick={() => openRequest(mentor)}
+                        className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
+                      >
+                        {sent ? 'Request sent' : mentor.is_open ? 'Request mentorship' : 'Inbox full'}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <div className="card p-4 space-y-3">
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name, role, company, or skill..."
+                className="input pl-9 text-xs"
+              />
+            </div>
+            {allSkills.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {allSkills.map((skill) => {
+                  const active = selectedSkills.includes(skill);
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() =>
+                        setSelectedSkills((prev) =>
+                          prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill],
+                        )
+                      }
+                      className={cn(
+                        'rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer',
+                        active
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-black/5 dark:bg-white/5 text-black/70 dark:text-white/70 hover:bg-black/10 dark:hover:bg-white/10',
+                      )}
+                    >
+                      {skill}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filtered.map((mentor, idx) => {
+              const sent = existingOpenRequest(mentor.id) || mentor.has_open_request;
+              return (
+                <article key={mentor.id} className="card p-5 flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-black flex items-center justify-center font-bold shrink-0">
+                        {mentor.display_name.charAt(0)}
+                      </div>
+                      <div>
+                        <h2 className="font-bold text-sm">{mentor.display_name}</h2>
+                        <p className="text-[11px] text-black/50 dark:text-white/50">
+                          {mentor.current_role} · {mentor.company}
+                        </p>
+                        {idx === 0 && mentor.match_score > 0 && (
+                          <span className="badge-yellow text-[10px] mt-1 inline-flex">Best match</span>
+                        )}
+                      </div>
+                    </div>
+                    <span className={mentor.is_open ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                      {mentor.is_open ? 'Open' : mentor.is_inbox_frozen ? 'Inbox full' : 'At capacity'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">
+                    {mentor.bio || `${mentor.industry || 'Industry'} mentor`}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(mentor.skills || []).map((skill) => {
+                      const shared = studentSkills.some((item) => item.toLowerCase() === skill.toLowerCase());
+                      return (
+                        <span key={skill} className={`${shared ? 'badge-yellow' : 'badge-emerald'} px-2 py-0.5 text-[10px]`}>
+                          {skill}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
+                    {mentor.shared_skill_count} shared · cos {(mentor.cosine_similarity ?? 0).toFixed(2)} · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
+                  </p>
+                  <button
+                    type="button"
+                    disabled={Boolean(sent) || !mentor.is_open}
+                    onClick={() => openRequest(mentor)}
+                    className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
+                  >
+                    {sent ? 'Request sent' : mentor.is_open ? 'Request mentorship' : 'Unavailable'}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+
+          {filtered.length === 0 && (
+            <div className="card p-10 text-center text-xs text-black/50 dark:text-white/50">
+              No mentors match those filters. Clear a filter to see all available mentors.
+            </div>
+          )}
+
+          {requests.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="font-bold text-base">Your requests</h2>
+              {requests.map((request) => (
+                <div key={request.id} className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-sm">{request.mentor?.display_name || request.mentor_id}</p>
+                    <p className="text-xs text-black/50 dark:text-white/50">{request.career_goal || request.problem_statement}</p>
+                  </div>
+                  <span className={request.status === 'accepted' ? 'badge-emerald' : request.status === 'declined' ? 'badge-black' : 'badge-yellow'}>
+                    {request.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {activeMentor && (
@@ -311,16 +331,16 @@ export default function MentorDiscovery() {
               <X size={18} />
             </button>
             <div>
-              <h2 className="text-lg font-bold tracking-tight pr-6">Request {activeMentor.name}</h2>
+              <h2 className="text-lg font-bold tracking-tight pr-6">Request {activeMentor.display_name}</h2>
               <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                {activeMentor.role} at {activeMentor.company}. The mentor reviews this before administration approves the match.
+                {activeMentor.current_role} at {activeMentor.company}. Accepting this request activates your mentorship immediately.
               </p>
             </div>
 
             {submittedId ? (
               <div className="space-y-3">
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Request saved locally. It now appears in the mentor inbox.
+                  Request submitted to PostgreSQL! It is now in the mentor&apos;s inbox.
                 </p>
                 <button type="button" onClick={() => setActiveMentor(null)} className="btn-primary w-full py-2 text-xs">
                   Close
@@ -328,6 +348,9 @@ export default function MentorDiscovery() {
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+                {submitError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">{submitError}</p>
+                )}
                 <div>
                   <label className="label">Problem statement *</label>
                   <textarea
@@ -355,8 +378,12 @@ export default function MentorDiscovery() {
                   />
                 </div>
                 <div className="flex gap-2 pt-1">
-                  <button type="submit" className="btn-primary flex-1 py-2 text-xs font-bold">Submit request</button>
-                  <button type="button" onClick={() => setActiveMentor(null)} className="btn-secondary py-2 text-xs">Cancel</button>
+                  <button type="submit" disabled={submitting} className="btn-primary flex-1 py-2 text-xs font-bold disabled:opacity-50">
+                    {submitting ? 'Submitting...' : 'Submit request'}
+                  </button>
+                  <button type="button" onClick={() => setActiveMentor(null)} className="btn-secondary py-2 text-xs">
+                    Cancel
+                  </button>
                 </div>
               </form>
             )}
