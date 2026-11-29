@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { User } from '@/types';
+import type { User, UserRole } from '@/types';
 
 export interface LoginPayload {
   email: string;
@@ -11,18 +11,55 @@ export interface LoginResponse {
   user: User;
 }
 
+interface BackendUser {
+  id: string;
+  display_name?: string;
+  name?: string;
+  email: string;
+  role: UserRole;
+  created_at?: string;
+  avatar_url?: string;
+}
+
+interface BackendTokenResponse {
+  token?: string;
+  access_token?: string;
+  user: BackendUser;
+}
+
+function normalizeUser(user: BackendUser): User {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.display_name || user.name || user.email,
+    role: user.role,
+    createdAt: user.created_at || '',
+    avatarUrl: user.avatar_url,
+  };
+}
+
 export const authApi = {
-  login: (payload: LoginPayload) =>
-    apiClient.post<LoginResponse>('/auth/login', payload).then((r) => r.data),
+  login: (payload: LoginPayload): Promise<LoginResponse> =>
+    apiClient.post<BackendTokenResponse>('/auth/login', payload).then((r) => ({
+      token: r.data.token || r.data.access_token || '',
+      user: normalizeUser(r.data.user),
+    })),
 
   register: (payload: {
     name: string;
     email: string;
     password: string;
     role: 'student' | 'mentor';
-  }) => apiClient.post<LoginResponse>('/auth/register', payload).then((r) => r.data),
+  }): Promise<LoginResponse> =>
+    apiClient.post<BackendTokenResponse>('/auth/register', payload).then((r) => ({
+      token: r.data.token || r.data.access_token || '',
+      user: normalizeUser(r.data.user),
+    })),
 
   logout: () => apiClient.post('/auth/logout').then((r) => r.data),
 
-  me: () => apiClient.get<User>('/auth/me').then((r) => r.data),
+  me: (): Promise<User> =>
+    apiClient.get<{ user?: BackendUser } & BackendUser>('/auth/me').then((r) =>
+      normalizeUser(r.data.user || (r.data as BackendUser))
+    ),
 };

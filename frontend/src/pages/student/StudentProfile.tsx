@@ -1,11 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
 import { getStudentProfile, saveStudentProfile, type StudentProfileForm } from '@/mock/studentProfile';
+import { studentsApi } from '@/api/students';
 
 const degreeOptions = ['BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
 const levelOptions = ['Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Consumer Tech', 'Healthcare'];
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
+
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
+}
 
 export default function StudentProfile() {
   const [form, setForm] = useState<StudentProfileForm>(() => getStudentProfile());
@@ -13,6 +19,31 @@ export default function StudentProfile() {
   const [saved, setSaved] = useState(false);
   const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
   const [aiSuggestions, setAiSuggestions] = useState<string | null>(null);
+  const [seekingMentor, setSeekingMentor] = useState(true);
+  const [savingPreference, setSavingPreference] = useState(false);
+  const [preferenceError, setPreferenceError] = useState('');
+
+  useEffect(() => {
+    studentsApi
+      .getMeProfile()
+      .then((profile) => {
+        if (profile) setSeekingMentor(Boolean(profile.seeking_mentor));
+      })
+      .catch((error) => setPreferenceError(errorMessage(error, 'Unable to load mentor matching preference.')));
+  }, []);
+
+  async function updateSeekingMentor(next: boolean) {
+    setSavingPreference(true);
+    setPreferenceError('');
+    try {
+      await studentsApi.updateMeProfile({ seeking_mentor: next });
+      setSeekingMentor(next);
+    } catch (error) {
+      setPreferenceError(errorMessage(error, 'Unable to update mentor matching preference.'));
+    } finally {
+      setSavingPreference(false);
+    }
+  }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -109,6 +140,30 @@ export default function StudentProfile() {
               </select>
             </div>
           </div>
+        </div>
+
+        <div className="card p-6 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-bold text-black dark:text-white text-base">Mentor Matching</h2>
+            <p className="text-black/50 dark:text-white/50 text-xs mt-1">
+              Opt in to be considered for admin batch allotment. Opting out skips your profile in automatic matching.
+            </p>
+            {preferenceError && (
+              <p className="text-xs text-red-600 dark:text-red-400 mt-2">{preferenceError}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => updateSeekingMentor(!seekingMentor)}
+            disabled={savingPreference}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+              seekingMentor
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 text-black dark:text-white'
+            }`}
+          >
+            {savingPreference ? 'Saving…' : seekingMentor ? 'Opted In' : 'Opted Out'}
+          </button>
         </div>
 
         {/* ══ Career Goals & AI Goal Clarification ══ */}

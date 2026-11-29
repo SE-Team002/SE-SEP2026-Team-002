@@ -1,110 +1,193 @@
-import { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { messagesApi } from '@/api/messages';
+import type { Message } from '@/types';
 
-interface ChatMessage {
-  id: string;
-  senderName: string;
-  content: string;
-  sentAt: string;
-  isOwn: boolean;
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
 }
 
-const mockMessages: ChatMessage[] = [
-  { id: '1', senderName: 'Rahul Verma', content: 'Hi! Looking forward to our mentoring journey. What specific areas would you like to focus on first?', sentAt: '10:00 AM', isOwn: false },
-  { id: '2', senderName: 'Me', content: 'Hi Rahul! I want to start with building an end-to-end ML project to add to my portfolio.', sentAt: '10:05 AM', isOwn: true },
-  { id: '3', senderName: 'Rahul Verma', content: "Great! I'd suggest a recommendation system project — it covers deep learning and real-time serving.", sentAt: '10:08 AM', isOwn: false },
-  { id: '4', senderName: 'Me', content: "That sounds perfect! Should I use PyTorch or TensorFlow?", sentAt: '10:10 AM', isOwn: true },
-  { id: '5', senderName: 'Rahul Verma', content: "PyTorch is great for production. Let's review the architecture in our Friday sync!", sentAt: '10:13 AM', isOwn: false },
-];
+function formatTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 export default function StudentMessages() {
-  const [messages, setMessages] = useState(mockMessages);
+  const { user } = useAuth();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [relationshipId, setRelationshipId] = useState<string | null>(null);
+  const [peerName, setPeerName] = useState('Mentor');
+  const [peerDetail, setPeerDetail] = useState('Active mentorship');
   const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    messagesApi
+      .getStudentMentorship()
+      .then((data) => {
+        if (!active) return;
+        if (!data.mentorship || !data.mentor) {
+          setNotice('No active mentorship assigned yet. Messages are available after allotment.');
+          return;
+        }
+
+        setRelationshipId(data.mentorship.id);
+        setPeerName(data.mentor.display_name || 'Mentor');
+        setPeerDetail(
+          [data.mentor.current_role, data.mentor.company].filter(Boolean).join(' • ') ||
+            'Active mentorship'
+        );
+
+        return messagesApi.getMessages(data.mentorship.id).then((items) => {
+          if (!active) return;
+          setMessages(items);
+          messagesApi.markRead(data.mentorship!.id).catch(() => undefined);
+        });
+      })
+      .catch((err) => {
+        if (active) setError(errorMessage(err, 'Unable to load the conversation.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  function sendMessage(e: React.FormEvent) {
+  async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim()) return;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: Date.now().toString(),
-        senderName: 'Me',
-        content: input.trim(),
-        sentAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isOwn: true,
-      },
-    ]);
-    setInput('');
+    const body = input.trim();
+    if (!body || !relationshipId || sending) return;
+
+    setSending(true);
+    setError('');
+    try {
+      const message = await messagesApi.sendMessage(relationshipId, body);
+      setMessages((prev) => [...prev, message]);
+      setInput('');
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to send the message.'));
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
     <div className="card p-0 flex flex-col h-[calc(100vh-120px)] overflow-hidden m-6 text-black dark:text-white">
-      {/* ══ Header ══ */}
       <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white text-sm bg-emerald-600 shadow-[0_2px_8px_rgba(5,150,105,0.4)]">
-            RV
+            {peerName.charAt(0)}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-bold text-black dark:text-white text-sm">Rahul Verma</h2>
+              <h2 className="font-bold text-black dark:text-white text-sm">{peerName}</h2>
               <span className="badge-emerald text-[10px]">Mentor</span>
             </div>
-            <p className="text-xs text-black/50 dark:text-white/50">Google • ML Engineer (IITM BS Alum)</p>
+            <p className="text-xs text-black/50 dark:text-white/50">{peerDetail}</p>
           </div>
         </div>
       </div>
 
-      {/* ══ Messages Feed ══ */}
+      {error && (
+        <div className="mx-5 mt-4 px-3 py-2 rounded-lg text-xs bg-red-500/10 text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="mx-5 mt-4 px-3 py-2 rounded-lg text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+          {notice}
+        </div>
+      )}
+
       <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
         <div className="flex justify-center">
-          <span className="badge-black text-[10px]">Today</span>
+          <span className="badge-black text-[10px]">Conversation</span>
         </div>
 
-        {messages.map((msg) => (
-          <div key={msg.id} className={`flex gap-2.5 ${msg.isOwn ? 'flex-row-reverse' : ''}`}>
-            {!msg.isOwn && (
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-white shadow-xs">
-                {msg.senderName.charAt(0)}
+        {loading ? (
+          <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
+            Loading conversation...
+          </p>
+        ) : messages.length === 0 ? (
+          <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
+            No messages yet. Start the conversation.
+          </p>
+        ) : (
+          messages.map((msg) => {
+            const isOwn = msg.sender_id === user?.id;
+            const senderName = isOwn ? 'You' : msg.sender?.display_name || peerName;
+            return (
+              <div key={msg.id} className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
+                {!isOwn && (
+                  <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-white shadow-xs">
+                    {senderName.charAt(0)}
+                  </div>
+                )}
+                <div className={`max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
+                  <div
+                    className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
+                      isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
+                    }`}
+                  >
+                    {msg.body}
+                    {msg.attachment_url && (
+                      <a
+                        href={msg.attachment_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block mt-1 underline"
+                      >
+                        {msg.attachment_name || 'Attachment'}
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
+                    {formatTime(msg.sent_at)}
+                  </p>
+                </div>
               </div>
-            )}
-            <div className={`max-w-[70%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
-              <div
-                className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
-                  msg.isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
-                }`}
-              >
-                {msg.content}
-              </div>
-              <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
-                {msg.sentAt}
-              </p>
-            </div>
-          </div>
-        ))}
+            );
+          })
+        )}
         <div ref={bottomRef} />
       </div>
 
-      {/* ══ Input Bar ══ */}
-      <form onSubmit={sendMessage} className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2">
+      <form
+        onSubmit={sendMessage}
+        className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2"
+      >
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Type a message..."
+          placeholder={relationshipId ? 'Type a message...' : 'Messaging unavailable'}
+          disabled={!relationshipId || sending}
           className="input flex-1 text-xs"
         />
         <button
           type="submit"
-          className="btn-primary py-2 px-4 flex items-center gap-1.5 text-xs font-bold shadow-xs cursor-pointer"
+          disabled={!relationshipId || sending || !input.trim()}
+          className="btn-primary py-2 px-4 flex items-center gap-1.5 text-xs font-bold shadow-xs cursor-pointer disabled:opacity-40"
         >
           <Send size={13} />
-          <span>Send</span>
+          <span>{sending ? 'Sending...' : 'Send'}</span>
         </button>
       </form>
     </div>
