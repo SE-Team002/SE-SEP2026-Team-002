@@ -203,6 +203,34 @@ paths:
                   timestamp: {type: string, format: date-time}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Service liveness alias
+      description: Alias of `/health` returning Flask process liveness metadata.
+      operationId: getHealthLiveAlias
+      security: []
+      x-api-id: API-001
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Service process is healthy.
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Database readiness alias
+      description: Alias of `/health/db` verifying PostgreSQL connectivity with `SELECT 1`.
+      operationId: getHealthReadyAlias
+      security: []
+      x-api-id: API-002
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Database connection is ready.
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
   /auth/register:
     post:
       tags: [Authentication]

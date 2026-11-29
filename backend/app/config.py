@@ -16,7 +16,7 @@ class Config:
 
     SECRET_KEY = os.getenv(
         "SECRET_KEY",
-        "mentorlink-default-fallback-secret"
+        "mentorlink-default-fallback-secret-key-32b"
     )
 
     # JWT Configuration
@@ -67,8 +67,8 @@ class TestingConfig(Config):
 
     TESTING = True
     DEBUG = True
-    SECRET_KEY = "testing-secret-key"
-    JWT_SECRET_KEY = "testing-jwt-secret-key"
+    SECRET_KEY = "testing-secret-key-at-least-32-bytes-long"
+    JWT_SECRET_KEY = "testing-jwt-secret-key-at-least-32-bytes-long"
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"

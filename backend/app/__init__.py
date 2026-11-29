@@ -83,6 +83,13 @@ def create_app(config_object=None):
     # --------------------------------------------------
     setup_logging(app)
 
+    jwt_secret_bytes = len(str(app.config["JWT_SECRET_KEY"]).encode("utf-8"))
+    if jwt_secret_bytes < 32:
+        app.logger.warning(
+            "JWT_SECRET_KEY is %d bytes; RFC 7518 recommends at least 32 bytes for HS256.",
+            jwt_secret_bytes,
+        )
+
     # --------------------------------------------------
     # 2b. Request correlation id
     # --------------------------------------------------
@@ -179,6 +186,11 @@ def create_app(config_object=None):
     # 10. Expose routes under /api/v1 as well as /api
     # --------------------------------------------------
     app.wsgi_app = _V1AliasMiddleware(app.wsgi_app)
+
+    if not app.config.get("TESTING"):
+        from app.services.embeddings import warmup_embedding_model_async
+
+        warmup_embedding_model_async(logger=app.logger)
 
     app.logger.info(
         "MentorLink Flask backend successfully initialized."

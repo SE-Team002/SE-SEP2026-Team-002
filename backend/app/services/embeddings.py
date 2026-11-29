@@ -1,6 +1,7 @@
 """Profile embedding generation (all-MiniLM-L6-v2) and cosine similarity helpers."""
 
 import hashlib
+import logging
 import math
 import re
 import threading
@@ -12,33 +13,68 @@ EMBEDDING_DIM = 384
 
 _MODEL = None
 _MODEL_LOAD_FAILED = False
+_MODEL_WARMING = False
 _MODEL_LOCK = threading.Lock()
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_DEFAULT_LOGGER = logging.getLogger(__name__)
 
 
-def _get_model():
-    """Lazy-load SentenceTransformer once (thread-safe) outside TESTING mode."""
-    global _MODEL, _MODEL_LOAD_FAILED
-    if _MODEL is not None:
-        return _MODEL
-    if _MODEL_LOAD_FAILED:
-        return None
-    if has_app_context() and current_app.config.get("TESTING"):
-        return None
-
+def _load_model_sync(logger=None):
+    """Load SentenceTransformer under lock."""
+    global _MODEL, _MODEL_LOAD_FAILED, _MODEL_WARMING
+    log = logger or _DEFAULT_LOGGER
     with _MODEL_LOCK:
         if _MODEL is not None:
+            _MODEL_WARMING = False
             return _MODEL
         if _MODEL_LOAD_FAILED:
+            _MODEL_WARMING = False
             return None
         try:
             from sentence_transformers import SentenceTransformer
 
+            log.info("Loading embedding model %s...", MODEL_NAME)
             _MODEL = SentenceTransformer(MODEL_NAME)
+            log.info("Embedding model %s loaded and ready.", MODEL_NAME)
             return _MODEL
-        except Exception:
+        except Exception as exc:
             _MODEL_LOAD_FAILED = True
+            log.warning("Failed to load embedding model %s; using fallback: %s", MODEL_NAME, exc)
             return None
+        finally:
+            _MODEL_WARMING = False
+
+
+def warmup_embedding_model_async(logger=None):
+    """Preload SentenceTransformer in a background daemon thread so requests never block."""
+    global _MODEL_WARMING
+    if _MODEL is not None or _MODEL_LOAD_FAILED or _MODEL_WARMING:
+        return
+    if has_app_context() and current_app.config.get("TESTING"):
+        return
+
+    _MODEL_WARMING = True
+    log = logger or _DEFAULT_LOGGER
+    log.info("Starting background preload for embedding model %s.", MODEL_NAME)
+    thread = threading.Thread(
+        target=_load_model_sync,
+        args=(log,),
+        name="embedding-model-warmup",
+        daemon=True,
+    )
+    thread.start()
+
+
+def _get_model():
+    """Return loaded SentenceTransformer, or None while background warmup / TESTING is active."""
+    if _MODEL is not None:
+        return _MODEL
+    if _MODEL_LOAD_FAILED or _MODEL_WARMING:
+        return None
+    if has_app_context() and current_app.config.get("TESTING"):
+        return None
+
+    return _load_model_sync()
 
 
 def _fallback_embedding(text):

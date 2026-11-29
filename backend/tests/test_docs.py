@@ -29,6 +29,8 @@ def test_openapi_json_is_served(client):
     assert "/openapi.json" in spec["paths"]
     assert "/mentors" in spec["paths"]
     assert "/admin/mentorship-requests" in spec["paths"]
+    for health_path in ("/health", "/health/live", "/health/db", "/health/ready"):
+        assert health_path in spec["paths"]
 
 
 def test_swagger_ui_is_served(client):

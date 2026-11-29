@@ -890,3 +890,17 @@ def test_api_019_batch_allotment_respects_seeking_mentor_capacity_and_dry_run(cl
     assert rerun.get_json()["data"]["matched_count"] == 0
     assert rerun.get_json()["data"]["skipped_not_seeking_count"] == 1
 
+
+def test_embedding_does_not_block_during_background_warmup(monkeypatch):
+    """Issue #13: compute_embedding returns non-blocking 384-dim fallback while model warmup is active."""
+    import app.services.embeddings as emb
+
+    monkeypatch.setattr(emb, "_MODEL", None)
+    monkeypatch.setattr(emb, "_MODEL_LOAD_FAILED", False)
+    monkeypatch.setattr(emb, "_MODEL_WARMING", True)
+
+    vec = emb.compute_embedding("Python Machine Learning NLP")
+    assert isinstance(vec, list)
+    assert len(vec) == 384
+
+
