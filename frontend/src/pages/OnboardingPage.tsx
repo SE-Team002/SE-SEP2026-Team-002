@@ -30,6 +30,7 @@ export default function OnboardingPage() {
   const mainRef = useRef<HTMLElement>(null);
   const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
   const [isHovered, setIsHovered] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   function handleMouseMove(e: React.MouseEvent) {
     if (!mainRef.current) return;
@@ -174,9 +175,15 @@ export default function OnboardingPage() {
     );
   }
 
-  function handleCompleteAndGoDashboard() {
-    loginDemo(role);
-    navigate(portalHome(role));
+  async function handleCompleteAndGoDashboard() {
+    setAuthError('');
+    try {
+      await loginDemo(role);
+      navigate(portalHome(role));
+    } catch (err) {
+      const authError = err as { response?: { data?: { message?: string } }; message?: string };
+      setAuthError(authError.response?.data?.message || authError.message || 'Sign in failed.');
+    }
   }
 
   return (
@@ -705,6 +712,10 @@ export default function OnboardingPage() {
                     </p>
                   </div>
                 )
+              )}
+
+              {authError && (
+                <p className="text-xs text-red-600 dark:text-red-400 text-center">{authError}</p>
               )}
 
               {allotmentStatus === 'allotted' ? (

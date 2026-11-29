@@ -1,34 +1,18 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
-import type { User, AuthState, UserRole } from '@/types';
+import type { User, AuthState } from '@/types';
 import { authApi } from '@/api/auth';
 
-export const DEMO_USERS: Record<'student' | 'mentor' | 'admin', User> = {
-  student: {
-    id: 'student-1',
-    name: 'Aman Sagar',
-    email: '23f3001369@ds.study.iitm.ac.in',
-    role: 'student',
-    createdAt: '2026-09-01',
-  },
-  mentor: {
-    id: 'mentor-1',
-    name: 'Rahul Verma',
-    email: 'rahul.verma@alumni.iitm.ac.in',
-    role: 'mentor',
-    createdAt: '2026-08-15',
-  },
-  admin: {
-    id: 'admin-1',
-    name: 'IITM Administrator',
-    email: 'admin@mentorlink.iitm.ac.in',
-    role: 'admin',
-    createdAt: '2026-08-01',
-  },
+type DemoRole = 'student' | 'mentor' | 'admin';
+
+const DEMO_CREDENTIALS: Record<DemoRole, { email: string; password: string }> = {
+  student: { email: 'student2@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'mentor2@mentorlink.local', password: 'DemoPass123' },
+  admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
 };
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>;
-  loginDemo: (role: 'student' | 'mentor' | 'admin') => void;
+  loginDemo: (role: DemoRole) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: User) => void;
 }
@@ -77,21 +61,10 @@ const initialState: AuthState = {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // On mount, if real token exists (non-demo), verify with backend
   useEffect(() => {
     const token = localStorage.getItem('mentorlink_token');
     if (!token) {
       dispatch({ type: 'CLEAR_AUTH' });
-      return;
-    }
-
-    if (token.startsWith('demo-token-')) {
-      // Keep demo session
-      const demoRole = token.replace('demo-token-', '') as 'student' | 'mentor' | 'admin';
-      const user = DEMO_USERS[demoRole] || savedUser;
-      if (user) {
-        dispatch({ type: 'SET_AUTH', payload: { user, token } });
-      }
       return;
     }
 
@@ -102,44 +75,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'SET_AUTH', payload: { user, token } });
       })
       .catch(() => {
-        // Only clear if not in demo mode
         localStorage.removeItem('mentorlink_token');
         localStorage.removeItem('mentorlink_user');
         dispatch({ type: 'CLEAR_AUTH' });
       });
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    dispatch({ type: 'SET_LOADING', payload: true });
-    try {
-      const { token, user } = await authApi.login({ email, password });
-      localStorage.setItem('mentorlink_token', token);
-      localStorage.setItem('mentorlink_user', JSON.stringify(user));
-      dispatch({ type: 'SET_AUTH', payload: { user, token } });
-    } catch (err) {
-      // If backend is offline, check if matching a mock email
-      const lower = email.toLowerCase();
-      if (lower.includes('mentor') || lower.includes('alumni')) {
-        loginDemo('mentor');
-        return;
-      } else if (lower.includes('admin')) {
-        loginDemo('admin');
-        return;
-      } else if (lower.includes('student') || lower.includes('ds.study') || lower.includes('iitm')) {
-        loginDemo('student');
-        return;
-      }
-      throw err;
-    }
-  }, []);
-
-  const loginDemo = useCallback((role: 'student' | 'mentor' | 'admin') => {
-    const user = DEMO_USERS[role];
-    const token = `demo-token-${role}`;
+  const storeSession = useCallback(({ token, user }: { token: string; user: User }) => {
     localStorage.setItem('mentorlink_token', token);
     localStorage.setItem('mentorlink_user', JSON.stringify(user));
     dispatch({ type: 'SET_AUTH', payload: { user, token } });
   }, []);
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem('mentorlink_token');
+    localStorage.removeItem('mentorlink_user');
+    dispatch({ type: 'CLEAR_AUTH' });
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    dispatch({ type: 'SET_LOADING', payload: true });
+    try {
+      const session = await authApi.login({ email, password });
+      storeSession(session);
+    } catch (err) {
+      clearSession();
+      throw err;
+    } finally {
+      dispatch({ type: 'SET_LOADING', payload: false });
+    }
+  }, [clearSession, storeSession]);
+
+  const loginDemo = useCallback(async (role: DemoRole) => {
+    dispatch({ type: 'SET_LOADING', payload: true });
+    try {
+      const session = await authApi.login(DEMO_CREDENTIALS[role]);
+      storeSession(session);
+    } catch (err) {
+      clearSession();
+      throw err;
+    } finally {
+      dispatch({ type: 'SET_LOADING', payload: false });
+    }
+  }, [clearSession, storeSession]);
 
   const logout = useCallback(async () => {
     try {
