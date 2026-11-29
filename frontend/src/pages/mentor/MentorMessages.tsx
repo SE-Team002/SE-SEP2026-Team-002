@@ -1,229 +1,333 @@
-import { useState, useRef, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import { Send, Search, Target, ArrowLeft, CheckCircle2 } from 'lucide-react';
-import {
-  getAssignedMentees,
-  AssignedMentee,
-  sendMenteeMessage,
-} from '@/mock/mentorData';
+import { useEffect, useRef, useState } from 'react';
+import { Search, Send, MessageSquare } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { messagesApi } from '@/api/messages';
+import type { PersonBrief } from '@/api/messages';
+import type { Message } from '@/types';
+
+interface MenteeChat {
+  relationshipId: string;
+  student: PersonBrief;
+  connectionStatus: string;
+  messages: Message[];
+  avatarColor: string;
+}
+
+const AVATAR_COLORS = [
+  'bg-emerald-600',
+  'bg-cyan-600',
+  'bg-indigo-600',
+  'bg-amber-600',
+  'bg-pink-600',
+];
+
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
+}
+
+function formatTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 export default function MentorMessages() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [mentees, setMentees] = useState<AssignedMentee[]>([]);
-  const [selectedMenteeId, setSelectedMenteeId] = useState<string>('m-1');
-  const [searchQuery, setSearchQuery] = useState('');
+  const { user } = useAuth();
+  const [chats, setChats] = useState<MenteeChat[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Initialize and load mentees
   useEffect(() => {
-    const list = getAssignedMentees();
-    setMentees(list);
+    let active = true;
 
-    const queryMentee = searchParams.get('mentee');
-    if (queryMentee && list.some((m) => m.id === queryMentee)) {
-      setSelectedMenteeId(queryMentee);
-    } else if (list.length > 0) {
-      setSelectedMenteeId(list[0].id);
+    messagesApi
+      .getMentorMentees()
+      .then(async (mentees) => {
+        const loaded = await Promise.all(
+          mentees.map(async (item, index) => {
+            let items: Message[] = [];
+            try {
+              items = await messagesApi.getMessages(item.relationship.id);
+            } catch {
+              items = [];
+            }
+            return {
+              relationshipId: item.relationship.id,
+              student: item.student,
+              connectionStatus: item.connection_status,
+              messages: items,
+              avatarColor: AVATAR_COLORS[index % AVATAR_COLORS.length],
+            };
+          })
+        );
+
+        if (!active) return;
+        setChats(loaded);
+        if (loaded.length > 0) {
+          setSelectedId(loaded[0].relationshipId);
+        } else {
+          setNotice('No mentees assigned yet. Conversations appear after allotment.');
+        }
+      })
+      .catch((err) => {
+        if (active) setError(errorMessage(err, 'Unable to load conversations.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedChat = chats.find((chat) => chat.relationshipId === selectedId) || null;
+
+  useEffect(() => {
+    if (!selectedChat) {
+      setMessages([]);
+      return;
     }
-  }, [searchParams]);
-
-  const activeMentee = mentees.find((m) => m.id === selectedMenteeId) || mentees[0];
-
-  useEffect(() => {
+    setMessages(selectedChat.messages);
+    messagesApi.markRead(selectedChat.relationshipId).catch(() => undefined);
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeMentee?.messages]);
+  }, [selectedChat]);
 
-  function handleSelectMentee(id: string) {
-    setSelectedMenteeId(id);
-    setSearchParams({ mentee: id });
-  }
+  const filteredChats = chats.filter((chat) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    return [chat.student.display_name, chat.student.email, chat.student.cohort]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(query);
+  });
 
-  function handleSendMessage(e: React.FormEvent) {
+  async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() || !activeMentee) return;
+    const body = input.trim();
+    if (!body || !selectedChat || sending) return;
 
-    sendMenteeMessage(activeMentee.id, input.trim());
-    setMentees(getAssignedMentees());
-    setInput('');
+    setSending(true);
+    setError('');
+    try {
+      const message = await messagesApi.sendMessage(selectedChat.relationshipId, body);
+      setMessages((prev) => [...prev, message]);
+      setChats((prev) =>
+        prev.map((chat) =>
+          chat.relationshipId === selectedChat.relationshipId
+            ? { ...chat, messages: [...chat.messages, message] }
+            : chat
+        )
+      );
+      setInput('');
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to send the message.'));
+    } finally {
+      setSending(false);
+    }
   }
 
-  const filteredMentees = mentees.filter((m) =>
-    m.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    m.degree.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    m.roll.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const studentName = selectedChat?.student.display_name || 'Mentee';
+  const studentMeta = selectedChat?.student.cohort || selectedChat?.student.email || 'Assigned mentee';
+  const lastMessage = selectedChat?.messages[selectedChat.messages.length - 1] || null;
 
   return (
-    <div className="card p-0 flex flex-col md:flex-row h-[calc(100vh-120px)] overflow-hidden m-4 sm:m-6 text-black dark:text-white">
-      {/* ═════════════════════════════════════════════════════════════════════
-          LEFT SIDEBAR: MENTEE CONVERSATIONS LIST
-          ═════════════════════════════════════════════════════════════════════ */}
-      <aside className="w-full md:w-80 lg:w-96 border-b md:border-b-0 md:border-r border-black/10 dark:border-white/10 flex flex-col shrink-0 bg-black/5 dark:bg-white/[0.02]">
-        {/* Search & Header */}
-        <div className="p-4 border-b border-black/10 dark:border-white/10 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-sm text-black dark:text-white">Mentee Chats</h2>
-            <span className="badge-emerald text-[10px] font-mono">
-              {mentees.length} Active
-            </span>
+    <div className="card p-0 flex flex-col h-[calc(100vh-120px)] overflow-hidden m-6 text-black dark:text-white">
+      <div className="flex flex-1 min-h-0">
+        <aside className="w-[300px] shrink-0 border-r border-black/10 dark:border-white/10 flex flex-col bg-black/5 dark:bg-white/5">
+          <div className="p-4 border-b border-black/10 dark:border-white/10">
+            <h1 className="text-lg font-black tracking-tight text-black dark:text-white">Messages</h1>
+            <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+              Conversations with your mentees
+            </p>
+            <div className="relative mt-3">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search mentees..."
+                className="input w-full pl-9 text-xs"
+              />
+            </div>
           </div>
 
-          <div className="relative">
-            <Search size={13} className="absolute left-3 top-2.5 text-black/40 dark:text-white/40" />
-            <input
-              type="text"
-              placeholder="Search mentee or roll..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="input pl-8 py-1.5 text-xs w-full"
-            />
-          </div>
-        </div>
-
-        {/* Mentee List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-black/5 dark:divide-white/5">
-          {filteredMentees.map((mentee) => {
-            const isSelected = mentee.id === selectedMenteeId;
-            const lastMsg = mentee.messages[mentee.messages.length - 1];
-
-            return (
-              <button
-                key={mentee.id}
-                type="button"
-                onClick={() => handleSelectMentee(mentee.id)}
-                className={`w-full p-3.5 text-left transition-all flex items-start gap-3 cursor-pointer ${
-                  isSelected
-                    ? 'bg-emerald-500/15 border-l-4 border-emerald-500'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5'
-                }`}
-              >
-                <div className="relative shrink-0">
-                  <div className={`w-10 h-10 rounded-xl ${mentee.avatarColor} text-white font-bold flex items-center justify-center text-xs shadow-xs`}>
-                    {mentee.initial}
-                  </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-black" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <p className={`text-xs font-bold truncate ${isSelected ? 'text-emerald-700 dark:text-emerald-300' : 'text-black dark:text-white'}`}>
-                      {mentee.studentName}
-                    </p>
-                    <span className="text-[10px] text-black/40 dark:text-white/40 font-mono shrink-0 ml-1">
-                      {lastMsg?.sentAt || 'Today'}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-black/50 dark:text-white/50 truncate">
-                    {mentee.degree.split('in ')[1] || mentee.degree}
-                  </p>
-
-                  <p className="text-[11px] text-black/70 dark:text-white/70 truncate mt-1 italic">
-                    {lastMsg ? `${lastMsg.isOwn ? 'You: ' : ''}${lastMsg.content}` : 'No messages yet'}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-
-          {filteredMentees.length === 0 && (
-            <div className="p-6 text-center text-xs text-black/40 dark:text-white/40">
-              No mentees match your search.
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* ═════════════════════════════════════════════════════════════════════
-          RIGHT CANVAS: ACTIVE CONVERSATION THREAD
-          ═════════════════════════════════════════════════════════════════════ */}
-      <section className="flex-1 flex flex-col min-w-0 bg-transparent">
-        {/* Chat Header */}
-        <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-9 h-9 rounded-xl ${activeMentee?.avatarColor} text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-xs`}>
-              {activeMentee?.initial}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="font-bold text-black dark:text-white text-sm truncate">
-                  {activeMentee?.studentName}
-                </h2>
-                <span className="badge-emerald text-[9px] font-mono">
-                  {activeMentee?.roll}
-                </span>
-              </div>
-              <p className="text-xs text-black/50 dark:text-white/50 truncate">
-                {activeMentee?.degree} &bull; {activeMentee?.term}
+          <div className="flex-1 overflow-y-auto">
+            {loading ? (
+              <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
+                Loading mentees...
               </p>
-            </div>
+            ) : filteredChats.length === 0 ? (
+              <p className="text-center text-xs text-black/40 dark:text-white/40 py-8 px-4">
+                {notice || 'No mentees found.'}
+              </p>
+            ) : (
+              filteredChats.map((chat) => {
+                const preview = chat.messages[chat.messages.length - 1];
+                const isActive = chat.relationshipId === selectedId;
+                return (
+                  <button
+                    key={chat.relationshipId}
+                    onClick={() => setSelectedId(chat.relationshipId)}
+                    className={`w-full text-left p-3.5 flex gap-3 border-b border-black/10 dark:border-white/10 transition-colors cursor-pointer ${
+                      isActive ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-sm shrink-0 ${chat.avatarColor}`}
+                    >
+                      {chat.student.display_name.charAt(0)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-black dark:text-white text-sm truncate">
+                          {chat.student.display_name}
+                        </h3>
+                        {preview && (
+                          <span className="text-[10px] text-black/40 dark:text-white/40 font-mono shrink-0">
+                            {formatTime(preview.sent_at)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-black/40 dark:text-white/40 truncate mt-0.5">
+                        {chat.student.cohort || chat.student.email}
+                      </p>
+                      <p className="text-xs text-black/60 dark:text-white/60 truncate mt-1">
+                        {preview ? preview.body : 'No messages yet'}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
+        </aside>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <Link
-              to="/dashboard/mentor/dashboard"
-              className="btn-secondary py-1.5 px-3 text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Target size={13} className="text-emerald-500" />
-              <span>Allotted Tasks</span>
-            </Link>
-          </div>
-        </div>
+        <main className="flex-1 flex flex-col min-w-0">
+          {selectedChat ? (
+            <>
+              <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white text-sm ${selectedChat.avatarColor}`}
+                  >
+                    {studentName.charAt(0)}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-bold text-black dark:text-white text-sm">{studentName}</h2>
+                      <span className="badge-black text-[10px]">Mentee</span>
+                    </div>
+                    <p className="text-xs text-black/50 dark:text-white/50">{studentMeta}</p>
+                  </div>
+                </div>
+              </div>
 
-        {/* Messages Feed */}
-        <div className="chat-thread flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
-          <div className="flex justify-center">
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-black/50 dark:text-white/50">
-              Active Mentorship Session
-            </span>
-          </div>
-
-          {activeMentee?.messages.map((msg) => (
-            <div key={msg.id} className={`flex gap-2.5 ${msg.isOwn ? 'flex-row-reverse' : ''}`}>
-              {!msg.isOwn && (
-                <div className={`w-7 h-7 rounded-lg ${activeMentee.avatarColor} text-white flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 shadow-xs`}>
-                  {activeMentee.initial}
+              {error && (
+                <div className="mx-5 mt-4 px-3 py-2 rounded-lg text-xs bg-red-500/10 text-red-700 dark:text-red-300">
+                  {error}
                 </div>
               )}
-              <div className={`max-w-[75%] sm:max-w-[70%] ${msg.isOwn ? 'items-end flex flex-col' : ''}`}>
-                <div
-                  className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
-                    msg.isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
-                  }`}
-                >
-                  {msg.content}
-                </div>
-                <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
-                  {msg.sentAt}
-                </p>
-              </div>
-            </div>
-          ))}
-          <div ref={bottomRef} />
-        </div>
 
-        {/* Input Bar */}
-        <form onSubmit={handleSendMessage} className="p-3 sm:p-4 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={`Message ${activeMentee?.studentName.split(' ')[0]}...`}
-              className="input flex-1 py-2 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim()}
-              className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <span>Send</span>
-              <Send size={13} />
-            </button>
-          </div>
-        </form>
-      </section>
+              <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
+                <div className="flex justify-center">
+                  <span className="badge-black text-[10px]">Conversation</span>
+                </div>
+
+                {messages.length === 0 ? (
+                  <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
+                    No messages yet. Start the conversation.
+                  </p>
+                ) : (
+                  messages.map((msg) => {
+                    const isOwn = msg.sender_id === user?.id;
+                    const senderName = isOwn ? 'You' : msg.sender?.display_name || studentName;
+                    return (
+                      <div key={msg.id} className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
+                        {!isOwn && (
+                          <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-white shadow-xs">
+                            {senderName.charAt(0)}
+                          </div>
+                        )}
+                        <div className={`max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
+                          <div
+                            className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
+                              isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
+                            }`}
+                          >
+                            {msg.body}
+                            {msg.attachment_url && (
+                              <a
+                                href={msg.attachment_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block mt-1 underline"
+                              >
+                                {msg.attachment_name || 'Attachment'}
+                              </a>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
+                            {formatTime(msg.sent_at)}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              <form
+                onSubmit={handleSend}
+                className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={`Message ${studentName.split(' ')[0]}...`}
+                  className="input flex-1 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={sending || !input.trim()}
+                  className="btn-primary py-2 px-4 flex items-center gap-1.5 text-xs font-bold shadow-xs cursor-pointer disabled:opacity-40"
+                >
+                  <Send size={13} />
+                  <span>{sending ? 'Sending...' : 'Send'}</span>
+                </button>
+              </form>
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-black/40 dark:text-white/40">
+              {error ? (
+                <p className="text-xs max-w-xs text-center">{error}</p>
+              ) : (
+                <>
+                  <MessageSquare size={36} strokeWidth={1.5} />
+                  <p className="text-xs">
+                    {loading ? 'Loading conversations...' : notice || 'Select a conversation to start messaging.'}
+                  </p>
+                  {lastMessage && <p className="text-[10px] font-mono">{lastMessage.body}</p>}
+                </>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

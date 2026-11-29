@@ -155,12 +155,21 @@ export interface ProgressReport {
 // Message (async, private)
 export interface Message {
   id: string;
-  relationshipId: string;
-  senderId: string;
-  senderName: string;
-  content: string;
-  sentAt: string;
-  isRead: boolean;
+  relationship_id: string;
+  sender_id: string;
+  body: string;
+  sent_at: string;
+  read_at?: string | null;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
+  file_type?: string | null;
+  file_size?: number | null;
+  sender?: {
+    id: string;
+    display_name: string;
+    email: string;
+    role: string;
+  };
 }
 
 // Admin Dashboard Stats (Tertiary Oversight)
