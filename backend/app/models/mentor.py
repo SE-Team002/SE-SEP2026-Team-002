@@ -40,6 +40,7 @@ class MentorProfile(db.Model):
     active_mentee_count = db.Column(db.Integer, default=0)
     preferred_communication = db.Column(db.String(50), default='async_messaging')
     is_verified = db.Column(db.Boolean, default=True)
+    embedding = db.Column(db.JSON, nullable=True)
     
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

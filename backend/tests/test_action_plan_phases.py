@@ -631,3 +631,262 @@ def test_inbox_freezes_when_pending_requests_fill_empty_slots_and_unfreezes_on_d
     # Student 3 can now submit a new request
     r3 = client.post("/api/v1/students/me/mentorship-requests", headers=s3_headers, json=req_body)
     assert r3.status_code == 201
+
+
+def test_cosine_similarity_ranking_and_seeking_mentor_flag(client, app):
+    """Part 1: Student seeking_mentor flag and cosine_similarity in suggested-mentors."""
+    with app.app_context():
+        admin = User(
+            email="cos.admin@test.local",
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            display_name="Cos Admin",
+            role="admin",
+            account_status="active",
+        )
+        db.session.add(admin)
+        db.session.commit()
+    admin_headers = _bearer(client, "cos.admin@test.local", ADMIN_PASSWORD)
+
+    # Register a student and create profile (seeking_mentor defaults to True)
+    _register(client, "cos.student@study.iitm.ac.in", role="student", display_name="Cos Student")
+    s_headers = _bearer(client, "cos.student@study.iitm.ac.in")
+    prof_resp = client.put(
+        "/api/v1/students/me/profile",
+        headers=s_headers,
+        json={
+            "cohort": "Sept-2026",
+            "academic_level": "Diploma",
+            "program": "BS in Data Science & Applications",
+            "skills": ["Machine Learning", "Python"],
+            "career_interests": ["NLP", "Deep Learning"],
+            "target_roles": ["ML Engineer"],
+            "preferred_domains": ["Technology"],
+            "bio": "Become an ML Engineer working on NLP and deep learning.",
+        },
+    )
+    assert prof_resp.status_code == 201
+    assert prof_resp.get_json()["profile"]["seeking_mentor"] is True
+
+    # Toggle seeking_mentor to False, then back to True
+    toggle_off = client.put(
+        "/api/v1/students/me/profile",
+        headers=s_headers,
+        json={"seeking_mentor": False},
+    )
+    assert toggle_off.status_code == 200
+    assert toggle_off.get_json()["profile"]["seeking_mentor"] is False
+
+    toggle_on = client.put(
+        "/api/v1/students/me/profile",
+        headers=s_headers,
+        json={"seeking_mentor": True},
+    )
+    assert toggle_on.status_code == 200
+    assert toggle_on.get_json()["profile"]["seeking_mentor"] is True
+
+    # Onboard two mentors via admin API (triggers embedding computation)
+    m_close = client.post(
+        "/api/v1/admin/mentors",
+        headers=admin_headers,
+        json={
+            "email": "cos.ml.mentor@example.com",
+            "password": PASSWORD,
+            "display_name": "ML Mentor",
+            "current_role": "ML Engineer",
+            "company": "AI Labs",
+            "industry": "Technology",
+            "years_experience": 5,
+            "skills": ["Machine Learning", "Python", "NLP"],
+            "specializations": ["Deep Learning", "NLP"],
+            "bio": "ML Engineer working on NLP and deep learning.",
+            "max_mentees": 2,
+        },
+    )
+    assert m_close.status_code == 201, m_close.get_json()
+    m_close_id = m_close.get_json()["data"]["mentor"]["id"]
+
+    m_far = client.post(
+        "/api/v1/admin/mentors",
+        headers=admin_headers,
+        json={
+            "email": "cos.fin.mentor@example.com",
+            "password": PASSWORD,
+            "display_name": "Finance Mentor",
+            "current_role": "Equity Analyst",
+            "company": "Capital Corp",
+            "industry": "Finance",
+            "years_experience": 5,
+            "skills": ["Valuation", "Accounting"],
+            "specializations": ["Corporate Finance"],
+            "bio": "Equity research and corporate finance advisor.",
+            "max_mentees": 2,
+        },
+    )
+    assert m_far.status_code == 201, m_far.get_json()
+    m_far_id = m_far.get_json()["data"]["mentor"]["id"]
+
+    # Check suggested-mentors includes cosine_similarity in match_breakdown and scoring_weights
+    sugg_resp = client.get("/api/v1/students/me/suggested-mentors", headers=s_headers)
+    assert sugg_resp.status_code == 200
+    sugg_data = sugg_resp.get_json()["data"]
+    assert "cosine_similarity" in sugg_data["scoring_weights"]
+
+    mentors = {m["id"]: m for m in sugg_data["mentors"]}
+    assert m_close_id in mentors and m_far_id in mentors
+    assert "cosine_similarity" in mentors[m_close_id]["match_breakdown"]
+    assert mentors[m_close_id]["match_score"] > mentors[m_far_id]["match_score"]
+
+
+def test_api_019_batch_allotment_respects_seeking_mentor_capacity_and_dry_run(client, app):
+    """Part 2 (API-019): POST /api/v1/admin/allotments/run matches seeking students, skips opt-outs, respects capacity."""
+    with app.app_context():
+        admin = User(
+            email="batch.admin@test.local",
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            display_name="Batch Admin",
+            role="admin",
+            account_status="active",
+        )
+        db.session.add(admin)
+        db.session.commit()
+    admin_headers = _bearer(client, "batch.admin@test.local", ADMIN_PASSWORD)
+
+    # Non-admin student cannot run batch allotment
+    _register(client, "batch.s1@study.iitm.ac.in", role="student", display_name="ML Student")
+    s1_headers = _bearer(client, "batch.s1@study.iitm.ac.in")
+    assert client.post("/api/v1/admin/allotments/run", headers=s1_headers, json={}).status_code == 403
+
+    # Student 1: seeking_mentor=True, ML/NLP profile
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=s1_headers,
+        json={
+            "cohort": "Sept-2026",
+            "academic_level": "Diploma",
+            "program": "BS in Data Science & Applications",
+            "skills": ["Machine Learning", "Python"],
+            "career_interests": ["NLP", "Deep Learning"],
+            "target_roles": ["ML Engineer"],
+            "preferred_domains": ["Technology"],
+            "seeking_mentor": True,
+        },
+    ).status_code == 201
+
+    # Student 2: seeking_mentor=False (should NOT be allotted!)
+    _register(client, "batch.s2@study.iitm.ac.in", role="student", display_name="OptOut Student")
+    s2_headers = _bearer(client, "batch.s2@study.iitm.ac.in")
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=s2_headers,
+        json={
+            "cohort": "Sept-2026",
+            "academic_level": "Diploma",
+            "program": "BS in Data Science & Applications",
+            "skills": ["Python"],
+            "seeking_mentor": False,
+        },
+    ).status_code == 201
+
+    # Student 3: seeking_mentor=True, Finance profile
+    _register(client, "batch.s3@study.iitm.ac.in", role="student", display_name="Fin Student")
+    s3_headers = _bearer(client, "batch.s3@study.iitm.ac.in")
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=s3_headers,
+        json={
+            "cohort": "Sept-2026",
+            "academic_level": "Diploma",
+            "program": "BS in Data Science & Applications",
+            "skills": ["Valuation", "Accounting"],
+            "career_interests": ["Corporate Finance"],
+            "target_roles": ["Equity Analyst"],
+            "preferred_domains": ["Finance"],
+            "seeking_mentor": True,
+        },
+    ).status_code == 201
+
+    # Mentor 1 (ML, max_mentees=1)
+    m_ml = client.post(
+        "/api/v1/admin/mentors",
+        headers=admin_headers,
+        json={
+            "email": "batch.ml.mentor@example.com",
+            "password": PASSWORD,
+            "display_name": "Batch ML Mentor",
+            "current_role": "ML Engineer",
+            "company": "AI Labs",
+            "industry": "Technology",
+            "skills": ["Machine Learning", "Python", "NLP"],
+            "specializations": ["Deep Learning", "NLP"],
+            "max_mentees": 1,
+        },
+    )
+    assert m_ml.status_code == 201
+    m_ml_id = m_ml.get_json()["data"]["mentor"]["id"]
+
+    # Mentor 2 (Finance, max_mentees=1)
+    m_fin = client.post(
+        "/api/v1/admin/mentors",
+        headers=admin_headers,
+        json={
+            "email": "batch.fin.mentor@example.com",
+            "password": PASSWORD,
+            "display_name": "Batch Fin Mentor",
+            "current_role": "Equity Analyst",
+            "company": "Capital Corp",
+            "industry": "Finance",
+            "skills": ["Valuation", "Accounting"],
+            "specializations": ["Corporate Finance"],
+            "max_mentees": 1,
+        },
+    )
+    assert m_fin.status_code == 201
+    m_fin_id = m_fin.get_json()["data"]["mentor"]["id"]
+
+    # 1) Dry run should propose 2 matches, skip 1 opt-out, and NOT write to DB
+    dry_resp = client.post(
+        "/api/v1/admin/allotments/run",
+        headers=admin_headers,
+        json={"dry_run": True},
+    )
+    assert dry_resp.status_code == 200
+    dry_data = dry_resp.get_json()["data"]
+    assert dry_data["dry_run"] is True
+    assert dry_data["matched_count"] == 2
+    assert dry_data["skipped_not_seeking_count"] == 1
+    assert all(a["relationship_id"] is None for a in dry_data["allotments"])
+
+    # 2) Live run commits the 2 matches and skips the opt-out student
+    run_resp = client.post(
+        "/api/v1/admin/allotments/run",
+        headers=admin_headers,
+        json={"dry_run": False},
+    )
+    assert run_resp.status_code == 200
+    run_data = run_resp.get_json()["data"]
+    assert run_data["dry_run"] is False
+    assert run_data["matched_count"] == 2
+    assert run_data["skipped_not_seeking_count"] == 1
+
+    s1_id = _uid(app, "batch.s1@study.iitm.ac.in")
+    s2_id = _uid(app, "batch.s2@study.iitm.ac.in")
+    s3_id = _uid(app, "batch.s3@study.iitm.ac.in")
+
+    pair_by_student = {a["student_id"]: a["mentor_id"] for a in run_data["allotments"]}
+    assert pair_by_student[s1_id] == m_ml_id
+    assert pair_by_student[s3_id] == m_fin_id
+    assert s2_id not in pair_by_student
+
+    # Verify DB state: s1 & s3 have active relationships, s2 does not
+    import uuid
+    with app.app_context():
+        assert MentorshipRelationship.query.filter_by(student_id=uuid.UUID(s1_id), status="active").count() == 1
+        assert MentorshipRelationship.query.filter_by(student_id=uuid.UUID(s3_id), status="active").count() == 1
+        assert MentorshipRelationship.query.filter_by(student_id=uuid.UUID(s2_id)).count() == 0
+
+    # 3) Re-running immediately should match 0 (all seeking students are already matched)
+    rerun = client.post("/api/v1/admin/allotments/run", headers=admin_headers, json={})
+    assert rerun.status_code == 200
+    assert rerun.get_json()["data"]["matched_count"] == 0
+    assert rerun.get_json()["data"]["skipped_not_seeking_count"] == 1
+

@@ -28,6 +28,8 @@ class StudentProfile(db.Model):
     resume_url = db.Column(db.String(500))
     
     has_active_mentor = db.Column(db.Boolean, default=False)
+    seeking_mentor = db.Column(db.Boolean, default=True, nullable=False)
+    embedding = db.Column(db.JSON, nullable=True)
     profile_updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     def to_dict(self):
@@ -46,6 +48,7 @@ class StudentProfile(db.Model):
             'mentoring_needs': self.mentoring_needs,
             'resume_url': self.resume_url,
             'has_active_mentor': self.has_active_mentor,
+            'seeking_mentor': True if self.seeking_mentor is None else bool(self.seeking_mentor),
             'profile_updated_at': (
                 self.profile_updated_at.isoformat()
                 if self.profile_updated_at else None

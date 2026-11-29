@@ -36,6 +36,15 @@ class MentorshipRequest(db.Model):
 
 class MentorshipRelationship(db.Model):
     __tablename__ = 'mentorship_relationships'
+    __table_args__ = (
+        db.Index(
+            'uq_active_student_mentorship',
+            'student_id',
+            unique=True,
+            sqlite_where=db.text("status = 'active'"),
+            postgresql_where=db.text("status = 'active'"),
+        ),
+    )
 
     id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     request_id = db.Column(UUID(as_uuid=True), db.ForeignKey('mentorship_requests.id', ondelete='SET NULL'))

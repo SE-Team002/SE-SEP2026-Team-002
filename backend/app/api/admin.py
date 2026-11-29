@@ -20,6 +20,8 @@ from app.models.relationship import (
 )
 from app.models.session import MentorshipSession
 from app.models.user import User
+from app.services.embeddings import build_mentor_profile_text, compute_embedding
+from app.services.matching import run_batch_allotment
 from app.services.mentorship import (
     mentor_brief,
     progress_brief,
@@ -420,6 +422,7 @@ def onboard_mentor():
         preferred_communication=data.get("preferred_communication") or "async_messaging",
         is_verified=bool(data.get("is_verified", True)),
     )
+    profile.embedding = compute_embedding(build_mentor_profile_text(profile))
     db.session.add(profile)
 
     record_audit(
@@ -523,6 +526,9 @@ def _update_mentor(user, data):
                 400,
             )
         profile.max_mentees = max_mentees
+
+    if profile is not None and profile_fields:
+        profile.embedding = compute_embedding(build_mentor_profile_text(profile))
 
     record_audit(
         "admin.mentor.update",
@@ -989,3 +995,46 @@ def export_csv():
             "Content-Disposition": f"attachment; filename={filename}",
         },
     )
+
+
+# ----------------------------------------------------------
+# POST /api/v1/admin/allotments/run (API-019)
+# ----------------------------------------------------------
+
+@api_bp.route("/admin/allotments/run", methods=["POST"])
+@roles_required("admin")
+def run_allotments():
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    elif not isinstance(data, dict):
+        return error("Request body must be a JSON object.", 400)
+
+    dry_run = data.get("dry_run", False)
+    if not isinstance(dry_run, bool):
+        return error("dry_run must be a boolean.", 400)
+
+    min_score = data.get("min_score", 0.0)
+    if isinstance(min_score, bool) or not isinstance(min_score, (int, float)) or min_score < 0:
+        return error("min_score must be a non-negative number.", 400)
+
+    student_ids = None
+    if "student_ids" in data and data["student_ids"] is not None:
+        if not isinstance(data["student_ids"], list):
+            return error("student_ids must be a list of UUIDs.", 400)
+        parsed_ids = []
+        for raw_id in data["student_ids"]:
+            parsed = parse_uuid(raw_id)
+            if parsed is None:
+                return error(f"Invalid student UUID: {raw_id}", 400)
+            parsed_ids.append(parsed)
+        student_ids = parsed_ids
+
+    result = run_batch_allotment(
+        actor=current_user(),
+        dry_run=dry_run,
+        min_score=float(min_score),
+        student_ids=student_ids,
+    )
+    msg = "Batch allotment dry run completed." if dry_run else "Batch allotment completed."
+    return success(data=result, message=msg)

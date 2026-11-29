@@ -11,6 +11,7 @@ from app.api import api_bp
 from app.extensions import db
 from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.user import User
+from app.services.matching import score_student_mentor_pair
 from app.services.mentorship import (
     mentor_brief,
     mentorship_request_brief,
@@ -133,50 +134,16 @@ def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_
     if profile is None:
         return None
 
-    student_skills = {
-        value.lower()
-        for value in ((student_profile.skills or []) if student_profile else [])
-        if isinstance(value, str)
-    }
-    student_slots = [
-        value for value in ((student_profile.preferred_slots or []) if student_profile else [])
-        if isinstance(value, str) and value.strip()
-    ]
-    student_goal_terms = _tokenize_terms(
-        (
-            list(student_profile.career_interests or [])
-            + list(student_profile.target_roles or [])
-            + list(student_profile.preferred_domains or [])
-            + ([student_profile.mentoring_needs] if student_profile.mentoring_needs else [])
-        )
-        if student_profile
-        else []
-    )
-
     data = mentor_brief(user)
     empty_slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
     remaining_request_slots = max(empty_slots - pending_inbox_count, 0)
     is_inbox_frozen = empty_slots > 0 and remaining_request_slots == 0
-    shared = [
-        skill for skill in (profile.skills or [])
-        if isinstance(skill, str) and skill.lower() in student_skills
-    ]
-    available_slots = data.get("available_slots") or []
-    matched_slots = [
-        slot for slot in available_slots if _slot_matches(slot, student_slots)
-    ] if student_slots else []
 
-    mentor_goal_terms = _tokenize_terms(
-        list(profile.specializations or [])
-        + [profile.current_role, profile.industry, profile.degree_track, profile.bio]
+    scores = score_student_mentor_pair(
+        student_profile,
+        profile,
+        available_slots=data.get("available_slots") or [],
     )
-    goal_overlap = len(student_goal_terms & mentor_goal_terms)
-
-    skill_overlap = len(shared)
-    slot_overlap = len(matched_slots)
-    match_score = (skill_overlap * 3) + (slot_overlap * 2) + (goal_overlap * 2)
-    match_percent = min(99, 50 + match_score * 4) if match_score > 0 else 50
-
     open_request = open_requests.get(str(user.id))
 
     data.update(
@@ -186,18 +153,7 @@ def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_
             "remaining_request_slots": remaining_request_slots,
             "is_inbox_frozen": is_inbox_frozen,
             "is_open": bool(profile.is_available and remaining_request_slots > 0),
-            "shared_skills": shared,
-            "shared_skill_count": skill_overlap,
-            "matched_slots": matched_slots,
-            "slot_match_count": slot_overlap,
-            "goal_match_count": goal_overlap,
-            "match_score": match_score,
-            "match_percent": match_percent,
-            "match_breakdown": {
-                "skills_overlap": skill_overlap,
-                "slot_overlap": slot_overlap,
-                "goal_overlap": goal_overlap,
-            },
+            **scores,
             "has_open_request": open_request is not None,
             "open_request_id": str(open_request.id) if open_request else None,
             "open_request_status": (
@@ -357,7 +313,8 @@ def suggested_mentors():
 
     ranked.sort(
         key=lambda item: (
-            -int(item.get("match_score") or 0),
+            -float(item.get("match_score") or 0),
+            -float(item.get("cosine_similarity") or 0),
             -int(item.get("shared_skill_count") or 0),
             -int(item.get("slot_match_count") or 0),
             (item.get("display_name") or "").lower(),
@@ -383,6 +340,7 @@ def suggested_mentors():
                 "skills_overlap": 3,
                 "slot_overlap": 2,
                 "goal_overlap": 2,
+                "cosine_similarity": 5,
             },
         }
     )

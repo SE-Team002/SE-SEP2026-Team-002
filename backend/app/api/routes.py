@@ -12,6 +12,11 @@ from flask_jwt_extended import (
 from app.api import api_bp
 from app.extensions import db
 from app.models.token_blocklist import TokenBlocklist
+from app.services.embeddings import (
+    build_mentor_profile_text,
+    build_student_profile_text,
+    compute_embedding,
+)
 from app.models.student import StudentProfile
 from app.models.mentor import MentorProfile
 from app.utils.audit import record_audit
@@ -53,7 +58,8 @@ def create_or_update_student_profile(user_id, data):
         "preferred_slots",
         "mentoring_needs",
         "resume_url",
-        "has_active_mentor"
+        "has_active_mentor",
+        "seeking_mentor",
     }
 
     # Validate UUID
@@ -105,18 +111,19 @@ def create_or_update_student_profile(user_id, data):
                     "message": "resume_url must be a string up to 500 characters"
                 }, 400
 
-        # Boolean field
-        if field == "has_active_mentor":
+        # Boolean fields
+        if field in {"has_active_mentor", "seeking_mentor"}:
             if not isinstance(value, bool):
                 return {
                     "status": "error",
-                    "message": "has_active_mentor must be boolean"
+                    "message": f"{field} must be boolean"
                 }, 400
 
         setattr(profile, field, value)
 
-    # Update timestamp
+    # Update timestamp & embedding
     profile.profile_updated_at = datetime.now(timezone.utc)
+    profile.embedding = compute_embedding(build_student_profile_text(profile))
 
     try:
         db.session.add(profile)
@@ -428,6 +435,8 @@ def create_or_update_mentor_profile(user_id, data):
         cleaned_slots = [s.strip() for s in data["available_slots"] if s.strip()]
         existing_avail = profile.availability if isinstance(profile.availability, dict) else {}
         profile.availability = {**existing_avail, "slots": cleaned_slots}
+
+    profile.embedding = compute_embedding(build_mentor_profile_text(profile))
 
     try:
         db.session.add(profile)
