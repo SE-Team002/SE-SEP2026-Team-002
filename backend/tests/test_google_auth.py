@@ -1,0 +1,122 @@
+import time
+
+import pytest
+
+from app.api import auth as auth_module
+from app.models.user import User
+
+
+def claims(email="student@iitm.ac.in", hd="iitm.ac.in", name="Test Student"):
+    return {
+        "aud": "test-client-id",
+        "iss": "https://accounts.google.com",
+        "email": email,
+        "email_verified": True,
+        "hd": hd,
+        "name": name,
+        "exp": int(time.time()) + 600,
+    }
+
+
+@pytest.fixture
+def google_app(app):
+    app.config["GOOGLE_CLIENT_ID"] = "test-client-id"
+    app.config["GOOGLE_ALLOWED_DOMAIN"] = "iitm.ac.in"
+    return app
+
+
+def stub_verify(monkeypatch, value):
+    if isinstance(value, Exception):
+        def verify(_id_token, _client_id):
+            raise value
+    else:
+        def verify(_id_token, _client_id):
+            return value
+
+    monkeypatch.setattr(auth_module, "verify_google_id_token", verify)
+
+
+def test_google_config_reports_client_and_domain(google_app, client):
+    response = client.get("/api/auth/google/config")
+    body = response.get_json()
+
+    assert response.status_code == 200
+    assert body["enabled"] is True
+    assert body["client_id"] == "test-client-id"
+    assert body["allowed_domain"] == "iitm.ac.in"
+
+
+def test_google_auth_requires_server_configuration(app, client):
+    app.config["GOOGLE_CLIENT_ID"] = ""
+    response = client.post("/api/auth/google", json={"id_token": "anything"})
+
+    assert response.status_code == 503
+    assert response.get_json()["success"] is False
+
+
+def test_google_signup_creates_active_user_and_token(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims())
+
+    response = client.post(
+        "/api/auth/google",
+        json={"id_token": "valid-google-token", "role": "mentor"},
+    )
+    body = response.get_json()
+
+    assert response.status_code == 200, body
+    assert body["success"] is True
+    assert body["is_new_user"] is True
+    assert body["user"]["email"] == "student@iitm.ac.in"
+    assert body["user"]["role"] == "mentor"
+    assert body["access_token"]
+
+    with google_app.app_context():
+        user = User.query.filter_by(email="student@iitm.ac.in").one()
+        assert auth_module.get_enum_value(user.account_status) == "active"
+
+
+def test_google_signin_uses_existing_account(google_app, client, monkeypatch):
+    register = client.post(
+        "/api/auth/register",
+        json={
+            "email": "student@iitm.ac.in",
+            "password": "TestPass123",
+            "display_name": "Existing Student",
+            "role": "student",
+        },
+    )
+    assert register.status_code == 201, register.get_json()
+
+    stub_verify(monkeypatch, claims())
+    response = client.post(
+        "/api/auth/google",
+        json={"id_token": "valid-google-token", "role": "mentor"},
+    )
+    body = response.get_json()
+
+    assert response.status_code == 200, body
+    assert body["is_new_user"] is False
+    assert body["user"]["role"] == "student"
+    assert body["user"]["display_name"] == "Existing Student"
+
+
+def test_google_auth_rejects_external_domain(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims(email="user@gmail.com", hd="gmail.com"))
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    body = response.get_json()
+
+    assert response.status_code == 403
+    assert "iitm.ac.in" in body["message"]
+
+    with google_app.app_context():
+        assert User.query.filter_by(email="user@gmail.com").first() is None
+
+
+def test_google_auth_rejects_invalid_token(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, auth_module.GoogleTokenError("Google ID token is invalid or expired."))
+
+    response = client.post("/api/auth/google", json={"id_token": "bad-token"})
+
+    assert response.status_code == 401
+    assert response.get_json()["message"] == "Google ID token is invalid or expired."

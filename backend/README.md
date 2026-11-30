@@ -39,6 +39,15 @@ To connect to your PostgreSQL instance, update `DATABASE_URL` in `.env`:
 DATABASE_URL=postgresql+psycopg2://<user>:<password>@localhost:5432/mentorlink_db
 ```
 
+For Google sign-in/sign-up, create a Web OAuth client ID in Google Cloud Console → APIs & Services → Credentials. Add `http://localhost:5173` as an authorized JavaScript origin, then set these values in `.env`:
+
+```env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_ALLOWED_DOMAIN=iitm.ac.in
+```
+
+The frontend reads the public client ID from `GET /api/auth/google/config`. No Google client secret is required for the ID-token flow.
+
 ### 4. Apply Migrations and Run the Development Server
 
 ```bash

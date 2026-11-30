@@ -23,7 +23,7 @@ const stepIndexMap: Record<OnboardingStep, number> = {
 };
 
 export default function OnboardingPage() {
-  const { loginDemo } = useAuth();
+  const { user, token, loginDemo } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -47,10 +47,10 @@ export default function OnboardingPage() {
   }
 
   const [step, setStep] = useState<OnboardingStep>('role');
-  const [role, setRole] = useState<Role>('student');
+  const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
   const [googleAccount, setGoogleAccount] = useState({
-    name: 'Aman Sagar',
-    email: '23f3001369@ds.study.iitm.ac.in',
+    name: user?.name || 'Aman Sagar',
+    email: user?.email || '23f3001369@ds.study.iitm.ac.in',
   });
 
   // Verification state
@@ -178,6 +178,10 @@ export default function OnboardingPage() {
   async function handleCompleteAndGoDashboard() {
     setAuthError('');
     try {
+      if (user && token) {
+        navigate(portalHome(user.role));
+        return;
+      }
       await loginDemo(role);
       navigate(portalHome(role));
     } catch (err) {

@@ -11,6 +11,11 @@ export interface LoginResponse {
   user: User;
 }
 
+export interface GoogleLoginResponse extends LoginResponse {
+  isNewUser: boolean;
+  accountStatus?: string;
+}
+
 interface BackendUser {
   id: string;
   display_name?: string;
@@ -55,6 +60,22 @@ export const authApi = {
       token: r.data.token || r.data.access_token || '',
       user: normalizeUser(r.data.user),
     })),
+
+  google: (
+    idToken: string,
+    role?: 'student' | 'mentor',
+  ): Promise<GoogleLoginResponse> =>
+    apiClient
+      .post<BackendTokenResponse & { is_new_user?: boolean; account_status?: string }>('/auth/google', {
+        id_token: idToken,
+        role,
+      })
+      .then((r) => ({
+        token: r.data.token || r.data.access_token || '',
+        user: normalizeUser(r.data.user),
+        isNewUser: Boolean(r.data.is_new_user),
+        accountStatus: r.data.account_status,
+      })),
 
   logout: () => apiClient.post('/auth/logout').then((r) => r.data),
 

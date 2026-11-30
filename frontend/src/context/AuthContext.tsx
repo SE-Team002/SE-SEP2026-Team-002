@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
 import type { User, AuthState } from '@/types';
-import { authApi } from '@/api/auth';
+import { authApi, type GoogleLoginResponse } from '@/api/auth';
 
 type DemoRole = 'student' | 'mentor' | 'admin';
 
@@ -13,6 +13,7 @@ const DEMO_CREDENTIALS: Record<DemoRole, { email: string; password: string }> = 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>;
   loginDemo: (role: DemoRole) => Promise<void>;
+  loginWithGoogle: (idToken: string, role?: 'student' | 'mentor') => Promise<GoogleLoginResponse>;
   logout: () => Promise<void>;
   setUser: (user: User) => void;
 }
@@ -119,6 +120,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearSession, storeSession]);
 
+  const loginWithGoogle = useCallback(
+    async (idToken: string, role?: 'student' | 'mentor') => {
+      dispatch({ type: 'SET_LOADING', payload: true });
+      try {
+        const session = await authApi.google(idToken, role);
+        storeSession(session);
+        return session;
+      } catch (err) {
+        clearSession();
+        throw err;
+      } finally {
+        dispatch({ type: 'SET_LOADING', payload: false });
+      }
+    },
+    [clearSession, storeSession],
+  );
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -136,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [state.token]);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginDemo, logout, setUser }}>
+    <AuthContext.Provider value={{ ...state, login, loginDemo, loginWithGoogle, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

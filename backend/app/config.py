@@ -26,6 +26,9 @@ class Config:
     JWT_TOKEN_LOCATION = ["headers"]
     JWT_HEADER_TYPE = "Bearer"
 
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_ALLOWED_DOMAIN = os.getenv("GOOGLE_ALLOWED_DOMAIN", "iitm.ac.in")
+
     PORT = int(os.getenv("PORT", 8000))
     DEBUG = False
     TESTING = False

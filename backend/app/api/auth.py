@@ -6,9 +6,10 @@ for Student and Mentor.
 """
 
 import re
+import secrets
 import uuid
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, current_app, request, jsonify
 from werkzeug.security import (
     generate_password_hash,
     check_password_hash
@@ -25,6 +26,7 @@ from flask_jwt_extended import (
 from app.extensions import db
 from app.models.user import User
 from app.services.profiles import user_completeness
+from app.services.google_auth import GoogleTokenError, verify_google_id_token
 from app.utils.audit import record_audit
 
 
@@ -287,6 +289,157 @@ def login_user():
         return jsonify({
             "success": False,
             "message": "Internal server error during login."
+        }), 500
+
+
+# ==========================================================
+# GOOGLE IDENTITY SERVICES CONFIG
+# GET /api/auth/google/config
+# ==========================================================
+
+@auth_bp.route("/google/config", methods=["GET"])
+def google_auth_config():
+    client_id = str(current_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+
+    return jsonify({
+        "success": True,
+        "enabled": bool(client_id),
+        "client_id": client_id or None,
+        "allowed_domain": current_app.config.get("GOOGLE_ALLOWED_DOMAIN") or None,
+    }), 200
+
+
+# ==========================================================
+# GOOGLE SIGN IN / SIGN UP
+# POST /api/auth/google
+# ==========================================================
+
+@auth_bp.route("/google", methods=["POST"])
+def google_auth():
+    client_id = str(current_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
+
+    if not client_id:
+        return jsonify({
+            "success": False,
+            "message": "Google sign-in is not configured on the server.",
+        }), 503
+
+    try:
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "message": "A valid JSON request body is required."
+            }), 400
+
+        id_token = str(data.get("id_token") or "").strip()
+        if not id_token:
+            return jsonify({
+                "success": False,
+                "message": "Google ID token is required."
+            }), 400
+
+        role = str(data.get("role") or "student").strip().lower()
+        if role not in ["student", "mentor"]:
+            return jsonify({
+                "success": False,
+                "message": "Allowed Google sign-up roles are student and mentor."
+            }), 400
+
+        claims = verify_google_id_token(id_token, client_id)
+
+        email = str(claims.get("email") or "").strip().lower()
+        hosted_domain = str(claims.get("hd") or "").strip().lower()
+        allowed_domain = str(current_app.config.get("GOOGLE_ALLOWED_DOMAIN") or "").strip().lower()
+
+        if not email:
+            return jsonify({
+                "success": False,
+                "message": "Google account email is unavailable."
+            }), 401
+
+        if allowed_domain and (
+            not email.endswith(f"@{allowed_domain}") or hosted_domain != allowed_domain
+        ):
+            return jsonify({
+                "success": False,
+                "message": f"Only verified {allowed_domain} Google accounts are allowed."
+            }), 403
+
+        user = User.query.filter_by(email=email).first()
+        is_new_user = False
+
+        if not user:
+            display_name = str(claims.get("name") or email.split("@")[0]).strip()[:150]
+            user = User(
+                email=email,
+                password_hash=generate_password_hash(secrets.token_urlsafe(32)),
+                display_name=display_name,
+                role=role,
+                account_status="active",
+            )
+            db.session.add(user)
+            db.session.flush()
+            is_new_user = True
+
+        role = get_enum_value(user.role)
+        status = get_enum_value(user.account_status)
+
+        if role not in ["student", "mentor", "admin"]:
+            return jsonify({
+                "success": False,
+                "message": "This account does not have platform access."
+            }), 403
+
+        if status != "active":
+            return jsonify({
+                "success": False,
+                "message": "Your account is not active.",
+                "account_status": status
+            }), 403
+
+        access_token = create_access_token(
+            identity=str(user.id),
+            additional_claims={
+                "role": role,
+                "email": user.email,
+                "provider": "google",
+            }
+        )
+        refresh_token = create_refresh_token(identity=str(user.id))
+
+        record_audit(
+            "auth.google_register" if is_new_user else "auth.google_login",
+            actor=user,
+            entity_type="user",
+            entity_id=user.id,
+            details={"role": role, "email": email},
+        )
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Google authentication successful.",
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "Bearer",
+            "user": user.to_dict(),
+            "is_new_user": is_new_user,
+        }), 200
+
+    except GoogleTokenError as exc:
+        db.session.rollback()
+        return jsonify({
+            "success": False,
+            "message": str(exc),
+        }), 401
+
+    except Exception:
+        db.session.rollback()
+        return jsonify({
+            "success": False,
+            "message": "Internal server error during Google authentication."
         }), 500
 
 
