@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowUp, Sparkles, X } from 'lucide-react';
 import { studentsApi, type SuggestedMentorItem } from '@/api/students';
 
@@ -24,6 +24,8 @@ export default function MentorAssistant() {
   const [pending, setPending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([OPENING]);
   const scroller = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  const onMessagesPage = location.pathname.includes('/messages');
 
   useEffect(() => {
     if (!open) return;
@@ -90,14 +92,14 @@ export default function MentorAssistant() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-5 right-5 z-40 btn-primary rounded-full px-4 py-2.5 text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer"
+        className={`fixed ${onMessagesPage ? 'top-20 right-5' : 'bottom-5 right-5'} z-40 btn-primary rounded-full px-4 py-2.5 text-xs font-bold shadow-lg flex items-center gap-2 cursor-pointer`}
       >
         <Sparkles size={14} />
         {open ? 'Close Guide' : 'Mentor Guide'}
       </button>
 
       {open && (
-        <div className="fixed bottom-16 right-5 z-40 w-[340px] max-w-[calc(100vw-2.5rem)] card p-4 shadow-2xl flex flex-col gap-3 max-h-[70vh]">
+        <div className={`fixed ${onMessagesPage ? 'top-36 right-5' : 'bottom-16 right-5'} z-40 w-[340px] max-w-[calc(100vw-2.5rem)] card p-4 shadow-2xl flex flex-col gap-3 max-h-[70vh]`}>
           <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
             <div className="flex items-center gap-2">
               <Sparkles size={15} className="text-emerald-500" />

@@ -9,8 +9,8 @@ import {
 import BrandMark from '@/components/common/BrandMark';
 
 const DEMO_CREDENTIALS: Record<'student' | 'mentor' | 'admin', { email: string; password: string }> = {
-  student: { email: 'student@mentorlink.local', password: 'DemoPass123' },
-  mentor: { email: 'mentor@mentorlink.local', password: 'DemoPass123' },
+  student: { email: 'student2@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'mentor2@mentorlink.local', password: 'DemoPass123' },
   admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
 };
 
