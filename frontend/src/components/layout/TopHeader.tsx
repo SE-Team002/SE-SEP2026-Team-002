@@ -11,11 +11,11 @@ interface TopHeaderProps {
 }
 
 export default function TopHeader({
-  portalTitle = 'MentorLink',
+  portalTitle: _portalTitle = 'MentorLink',
   searchPlaceholder = 'Search task (⌘F)',
 }: TopHeaderProps) {
   const { user } = useAuth();
-  const { isDark, toggleTheme, setTheme } = useTheme();
+  const { isDark, setTheme } = useTheme();
   const messagesPath = user?.role === 'mentor' ? '/dashboard/mentor/messages' : user?.role === 'student' ? '/dashboard/student/messages' : '/dashboard/admin/connections';
 
   return (

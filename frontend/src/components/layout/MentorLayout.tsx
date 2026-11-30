@@ -13,7 +13,7 @@ const menuItems = [
 ];
 
 export default function MentorLayout() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">

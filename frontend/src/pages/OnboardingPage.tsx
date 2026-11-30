@@ -7,7 +7,7 @@ import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
 import {
-  GraduationCap, CheckCircle2, ShieldCheck, ArrowRight, ArrowLeft,
+  GraduationCap, CheckCircle2, ArrowRight, ArrowLeft,
   Briefcase, Loader2, ChevronRight, Sun, Moon
 } from 'lucide-react';
 
