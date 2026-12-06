@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, Check, X } from 'lucide-react';
 import { cn } from '@/utils/cn';
-import { adminApi, type BatchAllotmentResult } from '@/api/admin';
+import { adminApi } from '@/api/admin';
 import type { BackendMentorshipRequest } from '@/api/students';
 
 type FilterId = 'all' | 'submitted' | 'accepted' | 'declined';
@@ -17,89 +16,29 @@ export default function AdminMatchApprovals() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<FilterId>('all');
 
-  const [runningPreview, setRunningPreview] = useState(false);
-  const [executingAllotment, setExecutingAllotment] = useState(false);
-  const [previewResult, setPreviewResult] = useState<BatchAllotmentResult | null>(null);
-  const [allotmentMessage, setAllotmentMessage] = useState('');
-
-  async function loadRequests() {
+  useEffect(() => {
     setLoading(true);
     setError('');
-    try {
-      const items = await adminApi.getMentorshipRequests();
-      setRequests(items);
-    } catch (err) {
-      setError(errorMessage(err, 'Unable to load mentorship requests.'));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadRequests();
+    adminApi
+      .getMentorshipRequests()
+      .then((items) => setRequests(items))
+      .catch((err) => setError(errorMessage(err, 'Unable to load mentorship requests.')))
+      .finally(() => setLoading(false));
   }, []);
-
-  async function handlePreviewAllotment() {
-    setRunningPreview(true);
-    setError('');
-    setAllotmentMessage('');
-    try {
-      const res = await adminApi.runAllotments({ dry_run: true });
-      setPreviewResult(res);
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to preview recommendations.'));
-    } finally {
-      setRunningPreview(false);
-    }
-  }
-
-  async function handleConfirmAllotment() {
-    setExecutingAllotment(true);
-    setError('');
-    try {
-      const res = await adminApi.runAllotments({ dry_run: false });
-      setPreviewResult(null);
-      setAllotmentMessage(
-        `Recommended matches: ${res.matched_count} ready, ${res.skipped_not_seeking_count} not looking for a mentor, ${res.unmatched_count} without a match.`,
-      );
-      await loadRequests();
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to approve matches.'));
-    } finally {
-      setExecutingAllotment(false);
-    }
-  }
 
   const visible = requests.filter((r) => (filter === 'all' ? true : r.status === filter));
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Approve Recommendations</h1>
-          <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Review mentorship requests and approve recommended matches for students looking for a mentor.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={runningPreview}
-          onClick={handlePreviewAllotment}
-          className="btn-primary text-xs py-2.5 px-4 flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
-        >
-          <Sparkles size={14} />
-          {runningPreview ? 'Finding matches...' : 'Preview matches'}
-        </button>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Match Review</h1>
+        <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
+          Review mentorship requests and mentor decisions across the platform.
+        </p>
       </div>
 
       {error && (
         <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>
-      )}
-
-      {allotmentMessage && (
-        <div className="card p-4 text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-2">
-          <Check size={14} /> {allotmentMessage}
-        </div>
       )}
 
       <div className="card p-2 flex flex-wrap gap-1.5">
@@ -184,60 +123,6 @@ export default function AdminMatchApprovals() {
           </table>
         </div>
       </div>
-
-      {previewResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-2xl p-6 relative space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <button
-              type="button"
-              onClick={() => setPreviewResult(null)}
-              className="absolute right-4 top-4 text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white"
-            >
-              <X size={18} />
-            </button>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight pr-6">Recommended Matches</h2>
-              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                {previewResult.matched_count} suggested matches · {previewResult.skipped_not_seeking_count} opted out · {previewResult.unmatched_count} without a match
-              </p>
-            </div>
-
-            {previewResult.allotments.length === 0 ? (
-              <p className="text-xs text-black/60 dark:text-white/60 py-4">
-                No matches to suggest right now.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {previewResult.allotments.map((pair) => (
-                  <div key={`${pair.student_id}-${pair.mentor_id}`} className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <p className="font-bold">{pair.student_name} → {pair.mentor_name}</p>
-                      <p className="text-black/50 dark:text-white/50 font-mono text-[11px]">
-                        Shared skills: {pair.match_breakdown.skills_overlap} · Shared goals: {pair.match_breakdown.goal_overlap} · Match fit: {pair.cosine_similarity.toFixed(3)}
-                      </p>
-                    </div>
-                    <span className="badge-emerald text-[10px] font-mono">Match fit: {pair.match_score}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setPreviewResult(null)} className="btn-secondary text-xs py-2 px-4">
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={executingAllotment || previewResult.matched_count === 0}
-                onClick={handleConfirmAllotment}
-                className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
-              >
-                {executingAllotment ? 'Approving...' : `Approve Matches (${previewResult.matched_count})`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

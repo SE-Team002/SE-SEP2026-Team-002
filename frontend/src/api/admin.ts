@@ -1,35 +1,6 @@
 import { apiClient } from './client';
 import type { BackendMentorshipRequest } from './students';
 
-export interface BatchAllotmentPair {
-  relationship_id: string | null;
-  student_id: string;
-  student_name: string;
-  mentor_id: string;
-  mentor_name: string;
-  match_score: number;
-  cosine_similarity: number;
-  match_breakdown: {
-    skills_overlap: number;
-    slot_overlap: number;
-    goal_overlap: number;
-    cosine_similarity: number;
-  };
-}
-
-export interface BatchAllotmentResult {
-  dry_run: boolean;
-  matched_count: number;
-  unmatched_count: number;
-  skipped_not_seeking_count: number;
-  allotments: BatchAllotmentPair[];
-  unmatched_students: Array<{
-    student_id: string;
-    display_name: string;
-    reason: string;
-  }>;
-}
-
 export interface AdminParticipant {
   id: string;
   display_name: string;
@@ -95,11 +66,6 @@ export const adminApi = {
         { params },
       )
       .then((r) => r.data.data.requests || []),
-
-  runAllotments: (payload?: { dry_run?: boolean; min_score?: number; student_ids?: string[] }): Promise<BatchAllotmentResult> =>
-    apiClient
-      .post<{ data: BatchAllotmentResult }>('/v1/admin/allotments/run', payload || {})
-      .then((r) => r.data.data),
 
   getAllUsers: (params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
     apiClient
