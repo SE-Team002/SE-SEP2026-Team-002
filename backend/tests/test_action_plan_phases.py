@@ -265,8 +265,12 @@ def test_phase3_resume_and_chat_file_uploads_with_access_control(client, app, tm
 
     _register(client, "other_s@test.local", role="student", display_name="Other Student")
     other_student_headers = _bearer(client, "other_s@test.local")
-    assert client.get(resume_url, headers=mentor_headers).status_code == 200
-    assert client.get(resume_url, headers=other_student_headers).status_code == 403
+    mentor_resume = client.get(resume_url, headers=mentor_headers)
+    assert mentor_resume.status_code == 200
+    mentor_resume.close()
+    other_resume = client.get(resume_url, headers=other_student_headers)
+    assert other_resume.status_code == 403
+    other_resume.close()
 
     chat_upload = client.post(
         f"/api/v1/mentorships/{rel_id}/attachments",
@@ -282,8 +286,12 @@ def test_phase3_resume_and_chat_file_uploads_with_access_control(client, app, tm
     assert msg_data["attachment_name"] == "diagram.png"
     att_url = msg_data["attachment_url"]
 
-    assert client.get(att_url, headers=mentor_headers).status_code == 200
-    assert client.get(att_url, headers=admin_headers).status_code == 403
+    mentor_attachment = client.get(att_url, headers=mentor_headers)
+    assert mentor_attachment.status_code == 200
+    mentor_attachment.close()
+    admin_attachment = client.get(att_url, headers=admin_headers)
+    assert admin_attachment.status_code == 403
+    admin_attachment.close()
 
 
 def test_phase4_progress_reports_and_admin_visibility(client, app):
