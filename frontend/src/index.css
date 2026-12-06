@@ -8,107 +8,26 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     min-height: 100vh;
-    overflow-x: hidden;
     position: relative;
     transition: background-color 0.25s ease, color 0.25s ease;
   }
 
-  /* Dark mode background: deep pitch canvas with clean blueprint dots */
   html.dark, html.dark body {
     background-color: #08090c;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
     background-size: 24px 24px;
     background-attachment: fixed;
     color: #ffffff;
     color-scheme: dark;
   }
 
-  /* Light mode background: elegant subtle gradient hue canvas (Mint / Sage + Warm Ivory) */
   html:not(.dark), html:not(.dark) body, html.light, html.light body {
-    background-color: #f4f7f4;
-    background-image:
-      radial-gradient(circle at 12% 10%, rgba(5, 150, 105, 0.11) 0%, transparent 45%),
-      radial-gradient(circle at 88% 16%, rgba(234, 179, 8, 0.09) 0%, transparent 40%),
-      radial-gradient(circle at 82% 82%, rgba(234, 179, 8, 0.08) 0%, transparent 45%),
-      radial-gradient(circle at 18% 85%, rgba(16, 185, 129, 0.09) 0%, transparent 45%),
-      radial-gradient(circle at 50% 50%, rgba(5, 150, 105, 0.05) 0%, transparent 55%),
-      linear-gradient(135deg, #eef5f1 0%, #faf8f5 40%, #f4f8f4 70%, #edf5f0 100%),
-      radial-gradient(rgba(0, 0, 0, 0.045) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+    background-color: #f5f7f5;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.035) 1px, transparent 1px);
+    background-size: 24px 24px;
     background-attachment: fixed;
     color: #09090b;
     color-scheme: light;
-  }
-
-  /* Atmospheric ambient light orbs */
-  body::before {
-    content: '';
-    position: fixed;
-    top: -8%;
-    left: 18%;
-    width: 52vw;
-    height: 52vw;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(5, 150, 105, 0.14) 0%, rgba(5, 150, 105, 0.02) 55%, transparent 75%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(85px);
-    transition: opacity 0.3s ease;
-  }
-
-  body::after {
-    content: '';
-    position: fixed;
-    bottom: -10%;
-    right: 12%;
-    width: 48vw;
-    height: 48vw;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(234, 179, 8, 0.09) 0%, rgba(234, 179, 8, 0.01) 55%, transparent 75%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(85px);
-    transition: opacity 0.3s ease;
-  }
-
-  /* Dark mode: very very light, selectively placed ambient tints (Emerald top-left, Yellow bottom-right) */
-  html.dark body::before {
-    content: '';
-    position: fixed;
-    top: -12%;
-    left: 14%;
-    width: 44vw;
-    height: 44vw;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(5, 150, 105, 0.07) 0%, rgba(5, 150, 105, 0.015) 50%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(100px);
-  }
-
-  html.dark body::after {
-    content: '';
-    position: fixed;
-    bottom: -12%;
-    right: 10%;
-    width: 40vw;
-    height: 40vw;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(234, 179, 8, 0.05) 0%, rgba(234, 179, 8, 0.01) 50%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(100px);
-  }
-
-  /* Light mode: continuous gradient hue orbs */
-  html:not(.dark) body::before, html.light body::before {
-    background: radial-gradient(circle, rgba(5, 150, 105, 0.18) 0%, rgba(16, 185, 129, 0.07) 45%, transparent 70%);
-    filter: blur(85px);
-  }
-
-  html:not(.dark) body::after, html.light body::after {
-    background: radial-gradient(circle, rgba(234, 179, 8, 0.14) 0%, rgba(245, 158, 11, 0.05) 45%, transparent 70%);
-    filter: blur(85px);
   }
 
   #root {
@@ -146,65 +65,52 @@
     @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all duration-150 focus:outline-none disabled:opacity-40 select-none cursor-pointer;
   }
 
-  /* Emerald Button: Solid vibrant emerald */
   .btn-primary {
     @apply btn text-white;
     background: #059669;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 16px rgba(5, 150, 105, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 1px 2px rgba(5, 150, 105, 0.2);
   }
   .btn-primary:hover {
     background: #047857;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(5, 150, 105, 0.45);
+    box-shadow: 0 2px 5px rgba(5, 150, 105, 0.25);
   }
 
-  /* Yellow Button: Solid vibrant yellow */
   .btn-yellow, .btn-saffron {
     @apply btn text-black;
     background: #eab308;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    box-shadow: 0 4px 16px rgba(234, 179, 8, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 1px 2px rgba(234, 179, 8, 0.18);
   }
   .btn-yellow:hover, .btn-saffron:hover {
     background: #ca8a04;
-    transform: translateY(-1px);
   }
 
-  /* Secondary Button */
   .btn-secondary {
     @apply btn;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
   }
 
-  /* Ghost Button */
   .btn-ghost {
     @apply btn;
     background: transparent;
   }
 
-  /* Inputs */
   .input {
     @apply w-full rounded-xl px-3.5 py-2 text-xs focus:outline-none disabled:opacity-40;
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
     transition: border-color 0.2s, box-shadow 0.2s, background 0.2s, color 0.2s;
   }
   .input:focus {
     border-color: #059669 !important;
-    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.35) !important;
+    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2) !important;
   }
 
   .label {
     @apply block text-xs font-bold mb-1 uppercase tracking-wider;
   }
 
-  /* Badges */
   .badge {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
-    backdrop-filter: blur(12px);
   }
 
   .badge-emerald, .badge-green, .badge-blue, .badge-purple, .badge-chrome {
@@ -212,42 +118,37 @@
     background: #059669;
     color: #ffffff !important;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.3);
   }
 
   .badge-yellow, .badge-orange, .badge-saffron, .badge-crimson {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
     background: #eab308;
     color: #000000 !important;
-    box-shadow: 0 2px 8px rgba(234, 179, 8, 0.25);
   }
 
   .badge-black, .badge-neutral {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
-    backdrop-filter: blur(12px);
   }
 
   .badge-white {
     @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold select-none;
   }
 
-  /* Active Navigation Pill: Solid Emerald with White Text */
   .nav-active {
     background: #059669 !important;
     color: #ffffff !important;
     font-weight: 700;
     border-radius: 0.75rem;
-    box-shadow: 0 4px 20px rgba(5, 150, 105, 0.45) !important;
+    box-shadow: 0 1px 3px rgba(5, 150, 105, 0.25) !important;
   }
   .nav-active svg {
     color: #ffffff !important;
   }
 
-  /* Time Tracker Card Dark Container */
   .tracker-card {
-    background: linear-gradient(145deg, #022c22 0%, #053b2e 50%, #064e3b 100%) !important;
-    border: 1px solid rgba(16, 185, 129, 0.35) !important;
-    box-shadow: 0 12px 40px -4px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.15) !important;
+    background: #123a29 !important;
+    border: 1px solid rgba(16, 185, 129, 0.25) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
     color: #ffffff !important;
   }
 }
@@ -255,13 +156,13 @@
 /* ═══════════════════════════════════════════════════════════════════
    LIGHT MODE ARCHITECTURE (html.light, html:not(.dark))
    Totally isolated — Zero interference with Dark Mode.
-   Guarantees clean, elevated white cards floating on gradient hue canvas.
+   Guarantees clean, elevated white cards on a neutral canvas.
    ═══════════════════════════════════════════════════════════════════ */
 
 /* 1. Global Light Canvas & Base Typography */
 html:not(.dark),
 html.light {
-  background-color: #f4f7f4;
+  background-color: #f5f7f5;
   color: #09090b !important;
   color-scheme: light;
 }
@@ -294,17 +195,12 @@ html.light .label {
   color: rgba(9, 9, 11, 0.85) !important;
 }
 
-/* 2. Glass Surfaces in Light Mode: Clean Elevated White Cards on Gradient Hue */
+/* 2. Surfaces in Light Mode: Clean Elevated White Cards on Neutral Canvas */
 html:not(.dark) .card,
 html.light .card {
-  background: rgba(255, 255, 255, 0.90) !important;
-  backdrop-filter: blur(24px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-  border: 1px solid rgba(0, 0, 0, 0.07) !important;
-  box-shadow:
-    0 4px 20px -2px rgba(0, 0, 0, 0.05),
-    0 2px 6px -1px rgba(0, 0, 0, 0.02),
-    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
   color: #09090b !important;
 }
 
@@ -312,90 +208,67 @@ html:not(.dark) .card:hover,
 html.light .card:hover,
 html:not(.dark) .hover-lift:hover,
 html.light .hover-lift:hover {
-  box-shadow:
-    0 12px 32px -4px rgba(0, 0, 0, 0.08),
-    0 4px 12px -2px rgba(0, 0, 0, 0.03),
-    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07) !important;
   border-color: rgba(5, 150, 105, 0.25) !important;
 }
 
 html:not(.dark) .card-dark,
 html.light .card-dark {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border: 1px solid rgba(5, 150, 105, 0.35) !important;
-  box-shadow: 0 6px 24px rgba(5, 150, 105, 0.10), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(5, 150, 105, 0.25) !important;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.08) !important;
   color: #09090b !important;
 }
 
-/* Glossy green chrome. Dark keeps the forest panel; light uses a pale gloss. */
 .gloss-green {
   overflow: hidden;
-  background: linear-gradient(180deg, #3d6d54 0%, #2d5337 46%, #23442c 100%) !important;
+  background: #2d5337 !important;
   color: #ffffff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 10px 18px rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 .gloss-green:not(.fixed) {
   position: relative;
 }
-.gloss-green::before {
-  content: '';
-  position: absolute;
-  z-index: 0;
-  top: -1.75rem;
-  left: 18%;
-  width: 11rem;
-  height: 3.5rem;
-  border-radius: 9999px;
-  pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 72%);
-}
 html:not(.dark) .gloss-green,
 html.light .gloss-green {
-  background: linear-gradient(180deg, #fbfffd 0%, #e7f6ee 50%, #d4efe2 100%) !important;
+  background: #e7f6ee !important;
   color: #143026 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 12px 18px rgba(255, 255, 255, 0.55), 0 10px 28px rgba(45, 83, 55, 0.1) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
   border-color: rgba(45, 83, 55, 0.16) !important;
-}
-html:not(.dark) .gloss-green::before,
-html.light .gloss-green::before {
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 42%, transparent 72%);
 }
 html:not(.dark) .gloss-green h2,
 html.light .gloss-green h2 {
   color: #143026 !important;
 }
 
-/* Chat bubbles. Light mode uses a pale glossy green so text stays readable on the mint page. */
 .chat-thread {
-  background: linear-gradient(180deg, rgba(231, 246, 238, 0.9) 0%, rgba(255, 255, 255, 0.35) 100%);
+  background: #f2f7f4;
 }
 .chat-bubble-own,
 .chat-bubble-other {
   color: #123026 !important;
   border: 1px solid rgba(45, 83, 55, 0.18);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .chat-bubble-own {
-  background: linear-gradient(180deg, #f7fffb 0%, #c5ead6 48%, #a9dfc4 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 18px rgba(45, 83, 55, 0.12);
+  background: #c5ead6;
 }
 .chat-bubble-other {
-  background: linear-gradient(180deg, #ffffff 0%, #eef8f3 100%);
-  box-shadow: inset 0 1px 0 #ffffff, 0 4px 14px rgba(45, 83, 55, 0.08);
+  background: #ffffff;
 }
 html.dark .chat-thread {
   background: transparent;
 }
 html.dark .chat-bubble-own {
-  background: linear-gradient(180deg, #34d399 0%, #059669 55%, #047857 100%);
+  background: #047857;
   color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 18px rgba(5, 150, 105, 0.35);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 html.dark .chat-bubble-other {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
 }
 
 /* Glass Sidebar: Botanical Artwork Canvas with Translucent Glass Controls */
@@ -406,61 +279,22 @@ html.dark .chat-bubble-other {
   overflow: hidden;
 }
 
-/* Sidebar Emerald Canvas Background with Continuous Gradient */
 html.dark .sidebar-emerald-canvas {
-  background: linear-gradient(180deg,
-    #2D5337 0%,
-    #274b30 20%,
-    #214229 40%,
-    #1b3722 60%,
-    #162c1b 80%,
-    #142417 100%
-  ) !important;
+  background: #1b3722 !important;
 }
 
 html:not(.dark) .sidebar-emerald-canvas,
 html.light .sidebar-emerald-canvas {
-  background: linear-gradient(180deg,
-    #f6f9f7 0%,
-    #e7f2ea 15%,
-    #cee3d3 32%,
-    #a3cca0 50%,
-    #639a70 68%,
-    #2D5337 84%,
-    #142418 100%
-  ) !important;
+  background: linear-gradient(180deg, #f6f9f7 0%, #2d5337 100%) !important;
 }
 
-/* Sidebar Botanical Illustration Layer with Ultra-Smooth Mask Fade */
 .sidebar-illustration-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(
-    to top,
-    #000000 0%,
-    #000000 35%,
-    rgba(0, 0, 0, 0.95) 45%,
-    rgba(0, 0, 0, 0.75) 58%,
-    rgba(0, 0, 0, 0.45) 70%,
-    rgba(0, 0, 0, 0.20) 80%,
-    rgba(0, 0, 0, 0.05) 86%,
-    rgba(0, 0, 0, 0) 92%,
-    rgba(0, 0, 0, 0) 100%
-  );
-  mask-image: linear-gradient(
-    to top,
-    #000000 0%,
-    #000000 35%,
-    rgba(0, 0, 0, 0.95) 45%,
-    rgba(0, 0, 0, 0.75) 58%,
-    rgba(0, 0, 0, 0.45) 70%,
-    rgba(0, 0, 0, 0.20) 80%,
-    rgba(0, 0, 0, 0.05) 86%,
-    rgba(0, 0, 0, 0) 92%,
-    rgba(0, 0, 0, 0) 100%
-  );
+  -webkit-mask-image: linear-gradient(to top, #000000 0%, #000000 55%, transparent 92%);
+  mask-image: linear-gradient(to top, #000000 0%, #000000 55%, transparent 92%);
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
@@ -482,14 +316,8 @@ html.light .glass-sidebar a:not(.nav-active):hover {
   background-color: rgba(45, 83, 55, 0.12) !important;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   AUTH & ONBOARDING: 80% ARTWORK / 20% DOTTED GRID & SWIRLY CURSOR HUE
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* Dotted Grid Canvas (Auth Pages) */
 .dotted-grid-canvas {
   position: relative;
-  overflow: hidden;
   background-size: 20px 20px !important;
   transition: background-color 0.25s ease;
 }
@@ -497,91 +325,31 @@ html.light .glass-sidebar a:not(.nav-active):hover {
 html:not(.dark) .dotted-grid-canvas,
 html.light .dotted-grid-canvas {
   background-color: #f6f9f7 !important;
-  background-image: radial-gradient(rgba(45, 83, 55, 0.14) 1.25px, transparent 1.25px) !important;
+  background-image: radial-gradient(rgba(45, 83, 55, 0.1) 1px, transparent 1px) !important;
 }
 
 html.dark .dotted-grid-canvas {
   background-color: #08090c !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1.25px, transparent 1.25px) !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) !important;
 }
 
-/* Very Light Swirly Hue following cursor */
-@keyframes swirly-hue-spin {
-  0% {
-    transform: translate(-50%, -50%) rotate(0deg) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) rotate(180deg) scale(1.08);
-  }
-  100% {
-    transform: translate(-50%, -50%) rotate(360deg) scale(1);
-  }
-}
-
-.swirly-cursor-hue {
-  position: absolute;
-  pointer-events: none;
-  width: 4800px;
-  height: 4800px;
-  border-radius: 50%;
-  filter: blur(80px);
-  will-change: transform;
-  animation: swirly-hue-spin 24s linear infinite;
-  z-index: 1;
-  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 25%, transparent 70%);
-  mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 25%, transparent 70%);
-  transition: opacity 0.3s ease, left 0.08s ease-out, top 0.08s ease-out;
-}
-
-/* Light mode: darker, richer swirly hue with #2D5337, #315A3F, and #CDA873 */
-html:not(.dark) .swirly-cursor-hue,
-html.light .swirly-cursor-hue {
-  background: conic-gradient(
-    from 0deg,
-    rgba(45, 83, 55, 0.42) 0deg,
-    rgba(205, 168, 115, 0.36) 75deg,
-    rgba(49, 90, 63, 0.40) 150deg,
-    rgba(45, 83, 55, 0.48) 225deg,
-    rgba(205, 168, 115, 0.34) 300deg,
-    rgba(45, 83, 55, 0.42) 360deg
-  ) !important;
-}
-
-/* Dark mode: luminous, deep botanical swirly hue with #2D5337, #315A3F, and #CDA873 */
-html.dark .swirly-cursor-hue {
-  background: conic-gradient(
-    from 0deg,
-    rgba(45, 83, 55, 0.38) 0deg,
-    rgba(205, 168, 115, 0.26) 80deg,
-    rgba(49, 90, 63, 0.32) 160deg,
-    rgba(205, 168, 115, 0.22) 260deg,
-    rgba(45, 83, 55, 0.38) 360deg
-  ) !important;
-}
-
-/* Hazy Frosted Glass Card Panel */
 .hazy-glass-card {
   position: relative;
-  border-radius: 1.5rem;
-  transition: all 0.2s ease;
+  border-radius: 1.25rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Translucent frosted card in light mode */
 html:not(.dark) .hazy-glass-card,
 html.light .hazy-glass-card {
-  background: rgba(255, 255, 255, 0.38) !important;
-  border: 1px solid rgba(45, 83, 55, 0.18) !important;
-  box-shadow: 0 8px 32px -8px rgba(45, 83, 55, 0.08) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  background: #ffffff !important;
+  border: 1px solid rgba(45, 83, 55, 0.14) !important;
+  box-shadow: 0 2px 8px rgba(45, 83, 55, 0.06) !important;
 }
 
 html.dark .hazy-glass-card {
-  background: rgba(18, 24, 20, 0.60) !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
-  box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.55), 0 0 20px rgba(45, 83, 55, 0.12) !important;
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  background: #101510 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
 }
 
 /* Hazy Muted Typography */
@@ -620,24 +388,19 @@ html.dark .hazy-label {
   color: rgba(205, 168, 115, 0.65) !important;
 }
 
-/* Hazy Frosted Interactive Controls */
 .hazy-control {
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 html:not(.dark) .hazy-control,
 html.light .hazy-control {
-  background: rgba(255, 255, 255, 0.78) !important;
+  background: #ffffff !important;
   border: 1px solid rgba(45, 83, 55, 0.14) !important;
   color: rgba(26, 38, 30, 0.85) !important;
 }
 html:not(.dark) .hazy-control:hover,
 html.light .hazy-control:hover {
-  background: #ffffff !important;
-  border-color: rgba(49, 90, 63, 0.35) !important;
-  box-shadow: 0 4px 12px rgba(45, 83, 55, 0.08) !important;
-  transform: translateY(-1px);
+  border-color: rgba(49, 90, 63, 0.3) !important;
+  box-shadow: 0 1px 4px rgba(45, 83, 55, 0.08) !important;
 }
 
 html.dark .hazy-control {
@@ -646,18 +409,16 @@ html.dark .hazy-control {
   color: rgba(235, 242, 237, 0.85) !important;
 }
 html.dark .hazy-control:hover {
-  background: rgba(255, 255, 255, 0.10) !important;
-  border-color: rgba(205, 168, 115, 0.35) !important;
-  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(205, 168, 115, 0.3) !important;
 }
 
-/* Inputs in Light Mode */
 html:not(.dark) .input,
 html.light .input {
   background: #ffffff !important;
   border: 1px solid rgba(9, 9, 11, 0.18) !important;
   color: #09090b !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: none !important;
 }
 html:not(.dark) .input::placeholder,
 html.light .input::placeholder,
@@ -666,19 +427,16 @@ html.light [class*="placeholder-"]::placeholder {
   color: rgba(9, 9, 11, 0.45) !important;
 }
 
-/* Secondary Button in Light Mode */
 html:not(.dark) .btn-secondary,
 html.light .btn-secondary {
   color: #09090b !important;
-  background: rgba(255, 255, 255, 0.9) !important;
+  background: #ffffff !important;
   border: 1px solid rgba(9, 9, 11, 0.18) !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
 }
 html:not(.dark) .btn-secondary:hover,
 html.light .btn-secondary:hover {
-  background: #ffffff !important;
   border-color: rgba(9, 9, 11, 0.28) !important;
-  transform: translateY(-1px);
 }
 
 /* Ghost Button in Light Mode */
@@ -823,7 +581,7 @@ html.light table tbody tr:hover {
 /* ═══════════════════════════════════════════════════════════════════
    DARK MODE ARCHITECTURE (html.dark)
    Totally isolated — Zero interference with Light Mode.
-   Guarantees a rich, luminous, frosted glass aesthetic across all surfaces.
+   Guarantees a clean, consistent dark aesthetic across all surfaces.
    ═══════════════════════════════════════════════════════════════════ */
 
 html.dark {
@@ -855,76 +613,50 @@ html.dark .label {
   color: rgba(255, 255, 255, 0.8) !important;
 }
 
-/* 1. Luminous Glass Cards & Panels in Dark Mode */
 html.dark .card,
 html.dark .stat-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.025) 100%) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow:
-    0 12px 36px 0 rgba(0, 0, 0, 0.45),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.02) !important;
+  background: #12151a !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
   color: #ffffff !important;
 }
 
 html.dark .card:hover,
 html.dark .hover-lift:hover {
-  border-color: rgba(255, 255, 255, 0.24) !important;
-  box-shadow:
-    0 20px 48px -8px rgba(0, 0, 0, 0.7),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
 }
 
 html.dark .card-dark {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  box-shadow:
-    0 16px 44px -4px rgba(0, 0, 0, 0.6),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.2) !important;
+  background: #15191f !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4) !important;
   color: #ffffff !important;
 }
 
-/* 2. Glass Modals, Popovers & Dialog Overlays in Dark Mode */
 html.dark .fixed.inset-0,
 html.dark [role="dialog"],
 html.dark .modal-glass-backdrop {
-  background-color: rgba(0, 0, 0, 0.52) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  background-color: rgba(0, 0, 0, 0.65) !important;
 }
 
 html.dark .fixed.inset-0 .card,
 html.dark .modal-glass {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%) !important;
-  backdrop-filter: blur(36px) saturate(210%) !important;
-  -webkit-backdrop-filter: blur(36px) saturate(210%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  box-shadow:
-    0 32px 80px -12px rgba(0, 0, 0, 0.85),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.30),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.04) !important;
+  background: #161a20 !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
 }
 
-/* 3. Inset Glass Panels & Micro-Surfaces in Dark Mode */
 html.dark .bg-white\/5 {
   background-color: rgba(255, 255, 255, 0.045) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
 }
 
 html.dark .bg-white\/10 {
   background-color: rgba(255, 255, 255, 0.075) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: none !important;
 }
 
 html.dark .hover\:bg-white\/5:hover {
@@ -948,24 +680,21 @@ html.dark .border-white\/5 {
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-/* 4. Form Inputs & Textareas in Dark Mode */
 html.dark .input,
 html.dark textarea,
 html.dark select {
   background: rgba(255, 255, 255, 0.05) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
   border: 1px solid rgba(255, 255, 255, 0.13) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
   color: #ffffff !important;
 }
 
 html.dark .input:focus,
 html.dark textarea:focus,
 html.dark select:focus {
-  background: rgba(255, 255, 255, 0.085) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
   border-color: #059669 !important;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.25) !important;
 }
 
 html.dark select option {
@@ -978,11 +707,10 @@ html.dark textarea::placeholder {
   color: rgba(255, 255, 255, 0.42) !important;
 }
 
-/* 5. Glass Sidebar & Header in Dark Mode */
 html.dark .glass-sidebar {
   background: transparent !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
-  box-shadow: 1px 0 0 0 rgba(255, 255, 255, 0.02) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
   color: #ffffff !important;
 }
 
@@ -1001,21 +729,16 @@ html.dark .glass-sidebar a:not(.nav-active):hover {
   border-radius: 9999px !important;
 }
 
-/* 6. Buttons & Badges in Dark Mode */
 html.dark .btn-secondary {
   color: #ffffff !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.035) 100%) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  background: rgba(255, 255, 255, 0.07) !important;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.3) !important;
+  box-shadow: none !important;
 }
 
 html.dark .btn-secondary:hover {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
   border-color: rgba(255, 255, 255, 0.25) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 16px rgba(0, 0, 0, 0.4) !important;
-  transform: translateY(-1px);
 }
 
 html.dark .btn-ghost {
@@ -1024,20 +747,14 @@ html.dark .btn-ghost {
 
 html.dark .badge:not(.badge-emerald):not(.badge-green):not(.badge-yellow):not(.badge-saffron):not(.badge-white) {
   background: rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
   color: #ffffff !important;
 }
 
 html.dark .badge-black,
 html.dark .badge-neutral {
   background: rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(14px) !important;
-  -webkit-backdrop-filter: blur(14px) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
   color: #ffffff !important;
 }
 
@@ -1046,12 +763,9 @@ html.dark .badge-white {
   color: #000000 !important;
 }
 
-/* 7. Glass Tables in Dark Mode */
 html.dark table thead {
   background-color: rgba(255, 255, 255, 0.045) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
 html.dark table th {
@@ -1104,10 +818,10 @@ html.dark .striped-bar {
 
 .card.bg-emerald-600,
 div.bg-emerald-600.rounded-2xl {
-  background: linear-gradient(145deg, #064e3b 0%, #047857 55%, #059669 100%) !important;
+  background: #047857 !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 10px 32px -4px rgba(5, 150, 105, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25) !important;
 }
 
 /* 2. Yellow Elements: ALWAYS BLACK TEXT in both modes */
@@ -1164,21 +878,28 @@ html.light ::-webkit-scrollbar-thumb {
   background: #059669 !important;
 }
 
-/* ── Hover Lift with Specular Glass Effect ── */
 .hover-lift {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .hover-lift:hover {
-  transform: translateY(-2px);
-  border-color: rgba(5, 150, 105, 0.4);
+  transform: translateY(-1px);
+  border-color: rgba(5, 150, 105, 0.35);
 }
 html.dark .hover-lift:hover {
-  border-color: rgba(255, 255, 255, 0.24) !important;
-  box-shadow: 0 16px 40px 0 rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
 }
 html:not(.dark) .hover-lift:hover,
 html.light .hover-lift:hover {
-  box-shadow: 0 8px 28px 0 rgba(0, 0, 0, 0.06), 0 0 16px rgba(5, 150, 105, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 textarea.input { resize: none; }

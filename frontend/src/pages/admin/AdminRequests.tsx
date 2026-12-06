@@ -21,7 +21,7 @@ export default function AdminRequests() {
       const list = await adminApi.getReallotmentRequests();
       setRequests(list);
     } catch (err) {
-      setError(errorMessage(err, 'Unable to load reallotment requests.'));
+      setError(errorMessage(err, 'Unable to load mentor change requests.'));
     } finally {
       setLoading(false);
     }
@@ -38,7 +38,7 @@ export default function AdminRequests() {
       await adminApi.approveReallotment(id, notes[id]?.trim());
       await loadRequests();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to approve reallotment.'));
+      setError(errorMessage(err, 'Failed to approve mentor change.'));
     } finally {
       setBusyId(null);
     }
@@ -56,7 +56,7 @@ export default function AdminRequests() {
       await adminApi.declineReallotment(id, reason);
       await loadRequests();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to decline reallotment.'));
+      setError(errorMessage(err, 'Failed to decline mentor change.'));
     } finally {
       setBusyId(null);
     }
@@ -65,19 +65,19 @@ export default function AdminRequests() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Reallotment Requests</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Mentor Change Requests</h1>
         <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-          Live mentor reassignment queue from `/api/v1/admin/reallotment-requests`
+          Review requests to change a student&apos;s mentor
         </p>
       </div>
 
       {error && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>}
 
       {loading ? (
-        <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">Loading reallotment requests...</div>
+        <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">Loading mentor change requests...</div>
       ) : requests.length === 0 ? (
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
-          No reallotment requests in the queue.
+          No mentor change requests in the queue.
         </div>
       ) : (
         <div className="space-y-4">
@@ -90,7 +90,7 @@ export default function AdminRequests() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-bold text-sm">{String(student.display_name || req.student_id || 'Student')}</p>
-                    <p className="text-black/60 dark:text-white/60 mt-0.5">{String(req.reason || 'Reallotment requested')}</p>
+                    <p className="text-black/60 dark:text-white/60 mt-0.5">{String(req.reason || 'Mentor change requested')}</p>
                   </div>
                   <span className={status === 'approved' ? 'badge-emerald' : status === 'declined' ? 'badge-black' : 'badge-yellow'}>
                     {status}
@@ -102,7 +102,7 @@ export default function AdminRequests() {
                     <input
                       value={notes[id] || ''}
                       onChange={(e) => setNotes((prev) => ({ ...prev, [id]: e.target.value }))}
-                      placeholder="Admin notes / decline reason (10+ chars)"
+                      placeholder="Add a note or reason for declining (at least 10 characters)"
                       className="input flex-1 text-xs"
                     />
                     <button

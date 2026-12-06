@@ -1,22 +1,4 @@
-import { CheckCircle2, Target, Briefcase, Sparkles, MessageSquare } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
-
-const mockAssignedStudents = [
-  {
-    id: 'alt-1',
-    studentName: 'Aman Sagar',
-    studentRoll: '23F3001369',
-    degree: 'BS Data Science, Level 3',
-    cgpa: 8.7,
-    problemStatement: 'Transitioning from DS coursework into an ML Engineering role; need guidance on building production-grade ML projects and cracking technical rounds.',
-    careerGoal: 'ML Engineer at a top product company',
-    targetSkills: ['Machine Learning', 'System Design', 'Python', 'TensorFlow'],
-    allottedOn: '2026-10-15',
-    matchScore: 96,
-    interactionStatus: 'Connection Verified • Active Interactions Ongoing',
-  },
-];
 
 export default function MentorRequests() {
   return (
@@ -30,72 +12,8 @@ export default function MentorRequests() {
 
       <IncomingRequestsPanel />
 
-      <div className="space-y-4">
-        {mockAssignedStudents.map((req) => (
-          <div key={req.id} className="card p-6 space-y-4 hover-lift">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-black text-base shrink-0 bg-yellow-400 shadow-xs">
-                  {req.studentName.charAt(0)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-black dark:text-white text-base tracking-tight">{req.studentName}</h3>
-                    <span className="text-xs text-black/50 dark:text-white/50 font-mono">({req.studentRoll})</span>
-                    <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
-                      <Sparkles size={10} /> {req.matchScore}% Skill Overlap
-                    </span>
-                  </div>
-                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                    {req.degree} • CGPA {req.cgpa}
-                  </p>
-                </div>
-              </div>
-
-              <span className="badge-emerald text-xs font-semibold shrink-0 self-start sm:self-auto flex items-center gap-1.5 py-1 px-3">
-                <CheckCircle2 size={13} className="text-white" />
-                Connection Active
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl space-y-2 text-xs bg-black/5 dark:bg-white/5 border border-yellow-500/30">
-              <div>
-                <span className="font-bold text-yellow-500 dark:text-yellow-400 flex items-center gap-1">
-                  <Target size={12} className="text-yellow-500 dark:text-yellow-400" /> Target Career Direction:
-                </span>
-                <p className="text-black/80 dark:text-white/80 mt-0.5">{req.careerGoal}</p>
-              </div>
-              <div className="pt-1">
-                <span className="font-bold text-black dark:text-white flex items-center gap-1">
-                  <Briefcase size={12} className="text-black/60 dark:text-white/60" /> Mentorship Need:
-                </span>
-                <p className="text-black/70 dark:text-white/70 mt-0.5">{req.problemStatement}</p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap gap-1.5">
-                {req.targetSkills.map((s) => (
-                  <span
-                    key={s}
-                    className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold"
-                  >
-                    {s}
-                  </span>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Link to="/dashboard/mentor/messages" className="btn-primary text-xs py-1.5 px-3.5 flex items-center gap-1.5 shadow-xs">
-                  <MessageSquare size={13} /> Message Mentee
-                </Link>
-                <Link to="/dashboard/mentor/mentees" className="btn-secondary text-xs py-1.5 px-3.5">
-                  View Sessions
-                </Link>
-              </div>
-            </div>
-          </div>
-        ))}
+      <div className="card p-6 text-xs text-black/50 dark:text-white/50">
+        No mentor requests right now.
       </div>
     </div>
   );

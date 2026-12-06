@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
@@ -8,7 +8,7 @@ import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
 import {
   GraduationCap, CheckCircle2, ArrowRight, ArrowLeft,
-  Briefcase, Loader2, ChevronRight, Sun, Moon
+  Briefcase, ChevronRight, Sun, Moon
 } from 'lucide-react';
 
 type OnboardingStep = 'role' | 'verify' | 'profile' | 'allotment';
@@ -27,35 +27,15 @@ export default function OnboardingPage() {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
-  const mainRef = useRef<HTMLElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
-  const [isHovered, setIsHovered] = useState(false);
   const [authError, setAuthError] = useState('');
-
-  function handleMouseMove(e: React.MouseEvent) {
-    if (!mainRef.current) return;
-    const rect = mainRef.current.getBoundingClientRect();
-    setMousePos({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
-  }
 
   const [step, setStep] = useState<OnboardingStep>('role');
   const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
-  const [googleAccount, setGoogleAccount] = useState({
-    name: user?.name || 'Aman Sagar',
-    email: user?.email || '23f3001369@ds.study.iitm.ac.in',
-  });
+  const googleAccount = {
+    name: user?.name || 'New user',
+    email: user?.email || 'Google account not connected',
+  };
 
-  // Verification state
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [, setVerificationPassed] = useState(false);
   const [studentLevel, setStudentLevel] = useState<StudentLevel>('degree_approaching_grad');
 
   // Student Profile fields
@@ -71,42 +51,9 @@ export default function OnboardingPage() {
   const [mentorCapacity, setMentorCapacity] = useState(1);
   const [mentorExpertise, setMentorExpertise] = useState<string[]>(['System Design', 'Production ML', 'Interview Prep']);
 
-  // Allotment Simulation state
-  const [allotmentStatus, setAllotmentStatus] = useState<'pending' | 'matching' | 'allotted'>('matching');
-  const [allottedMatch, setAllottedMatch] = useState<{ name: string; title: string; company: string; note: string } | null>(null);
-
-  // Switch role defaults
   function handleSelectRole(newRole: Role) {
     setRole(newRole);
-    if (newRole === 'student') {
-      setGoogleAccount({
-        name: 'Aman Sagar',
-        email: '23f3001369@ds.study.iitm.ac.in',
-      });
-    } else {
-      setGoogleAccount({
-        name: 'Rahul Verma',
-        email: 'rahul.verma@alumni.iitm.ac.in',
-      });
-    }
   }
-
-  // Trigger automated backend verification
-  function runBackendVerification() {
-    setIsVerifying(true);
-    setVerificationPassed(false);
-    setTimeout(() => {
-      setIsVerifying(false);
-      setVerificationPassed(true);
-    }, 1200);
-  }
-
-  // Auto-run verification on entering verify step
-  useEffect(() => {
-    if (step === 'verify') {
-      runBackendVerification();
-    }
-  }, [step]);
 
   // Handle Profile Submit -> Allotment step
   function handleProfileSubmit(e: React.FormEvent) {
@@ -135,26 +82,6 @@ export default function OnboardingPage() {
         .catch(() => {});
     }
     setStep('allotment');
-    setAllotmentStatus('matching');
-
-    setTimeout(() => {
-      if (role === 'student') {
-        setAllottedMatch({
-          name: 'Rahul Verma',
-          title: 'ML Engineer',
-          company: 'Google',
-          note: 'IITM BS Alum (Class of 2021) • Matches your ML & System Design preference',
-        });
-      } else {
-        setAllottedMatch({
-          name: 'Ananya Sharma',
-          title: 'BS in Data Science & Applications',
-          company: 'Term 9 (Approaching Graduation)',
-          note: `Allotted as 1 of your ${mentorCapacity} chosen mentee capacity`,
-        });
-      }
-      setAllotmentStatus('allotted');
-    }, 2200);
   }
 
   function toggleInterest(item: string) {
@@ -220,24 +147,7 @@ export default function OnboardingPage() {
         </div>
       </section>
 
-      {/* 40% Dotted Grid with Swirly Cursor Hue */}
-      <main
-        ref={mainRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={handleMouseLeave}
-        className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none"
-      >
-        {/* Swirly hue tracking cursor */}
-        <div
-          className="swirly-cursor-hue"
-          style={{
-            left: `${mousePos.x}px`,
-            top: `${mousePos.y}px`,
-            opacity: isHovered ? 1 : 0.75,
-          }}
-        />
-
+      <main className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
         {/* Top Navigation */}
         <div className="flex items-center justify-between mb-4 relative z-10">
           <Link
@@ -287,7 +197,7 @@ export default function OnboardingPage() {
                   : 'opacity-40 cursor-not-allowed text-black/30 dark:text-white/30'
               }`}
             >
-              2. Verify
+              2. Status
             </button>
             <ChevronRight size={12} className="hazy-subtitle shrink-0 opacity-40" />
             <button
@@ -362,13 +272,12 @@ export default function OnboardingPage() {
                 </button>
               </div>
 
-              {/* Google Identity Preview */}
               <div className="p-3.5 rounded-2xl hazy-control flex items-center justify-between">
                 <div>
                   <p className="text-xs font-semibold hazy-title">{googleAccount.name}</p>
                   <p className="text-[10px] hazy-subtitle font-mono">{googleAccount.email}</p>
                 </div>
-                <span className="badge-emerald text-[9px] font-mono">Google SSO</span>
+                <span className="badge-emerald text-[9px] font-mono">Account</span>
               </div>
 
               <button
@@ -387,50 +296,28 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {/* STEP 2: Academic Status Verification */}
+          {/* STEP 2: Academic Status */}
           {step === 'verify' && (
             <div className="hazy-glass-card p-5 sm:p-6 space-y-4 animate-in fade-in relative z-10">
               <div>
-                <h3 className="text-lg font-semibold hazy-title">Academic Status Verification</h3>
+                <h3 className="text-lg font-semibold hazy-title">Academic Status</h3>
                 <p className="text-xs hazy-subtitle mt-0.5">
-                  Checking official IITM BS degree records
+                  Confirm your academic level before continuing
                 </p>
               </div>
 
               <div className="p-4 rounded-2xl hazy-control space-y-2.5 text-xs">
-                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                  <CheckCircle2 size={14} className="shrink-0" />
-                  <span>Google Account: {googleAccount.email}</span>
-                </div>
+                <p className="hazy-subtitle">Google Account: {googleAccount.email}</p>
 
                 {role === 'student' ? (
-                  <>
-                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                      <CheckCircle2 size={14} className="shrink-0" />
-                      <span>IIT Madras BS Enrollment: Verified Active (Roll: 23F3001369)</span>
-                    </div>
-
-                    <div className="flex items-start gap-2 pt-1">
-                      {isVerifying ? (
-                        <Loader2 size={14} className="animate-spin text-yellow-500 shrink-0 mt-0.5" />
-                      ) : (
-                        <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <span className="font-semibold hazy-title">Academic Level:</span>
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
-                          {studentLevel === 'degree_approaching_grad'
-                            ? 'Approaching Graduation (Term 9) • Priority Allotment Qualified'
-                            : 'Foundation / Diploma Level • Academic Pacing Qualified'}
-                        </p>
-                      </div>
-                    </div>
-                  </>
+                  <p className="hazy-subtitle">
+                    Academic Level:{' '}
+                    {studentLevel === 'degree_approaching_grad'
+                      ? 'Approaching Graduation (Term 9)'
+                      : 'Foundation / Diploma Level'}
+                  </p>
                 ) : (
-                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                    <CheckCircle2 size={14} className="shrink-0" />
-                    <span>IIT Madras BS Alumni: Verified</span>
-                  </div>
+                  <p className="hazy-subtitle">IIT Madras BS Alumni</p>
                 )}
               </div>
 
@@ -473,7 +360,6 @@ export default function OnboardingPage() {
                 <button
                   type="button"
                   onClick={() => setStep('profile')}
-                  disabled={isVerifying}
                   className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
                 >
                   <span>Proceed</span>
@@ -693,44 +579,27 @@ export default function OnboardingPage() {
                   Registration Complete
                 </h3>
                 <p className="text-xs hazy-subtitle mt-1">
-                  Your profile has been saved. Your match has been assigned.
+                  Your profile has been saved.
                 </p>
               </div>
 
-              {allotmentStatus === 'matching' ? (
-                <div className="py-6 flex flex-col items-center justify-center space-y-2">
-                  <Loader2 size={24} className="animate-spin text-emerald-600 dark:text-emerald-400" />
-                  <p className="text-xs hazy-subtitle font-mono">
-                    Matching in progress...
-                  </p>
-                </div>
-              ) : (
-                allottedMatch && (
-                  <div className="p-4 rounded-xl hazy-control text-left space-y-1">
-                    <p className="text-xs font-semibold hazy-title">{allottedMatch.name}</p>
-                    <p className="text-[11px] hazy-subtitle">
-                      {allottedMatch.title} &bull; {allottedMatch.company}
-                    </p>
-                    <p className="text-[11px] hazy-subtitle italic pt-1">
-                      &ldquo;{allottedMatch.note}&rdquo;
-                    </p>
-                  </div>
-                )
-              )}
+              <div className="p-4 rounded-xl hazy-control py-6">
+                <p className="text-xs hazy-subtitle">
+                  Mentor allotment happens after your profile is reviewed.
+                </p>
+              </div>
 
               {authError && (
                 <p className="text-xs text-red-600 dark:text-red-400 text-center">{authError}</p>
               )}
 
-              {allotmentStatus === 'allotted' ? (
-                <button
-                  onClick={handleCompleteAndGoDashboard}
-                  className="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                >
-                  <span>Go to Dashboard</span>
-                  <ArrowRight size={14} />
-                </button>
-              ) : null}
+              <button
+                onClick={handleCompleteAndGoDashboard}
+                className="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <span>Go to Dashboard</span>
+                <ArrowRight size={14} />
+              </button>
 
               <div className="pt-2 text-center text-xs hazy-subtitle">
                 <Link to="/login" className="hover:underline">

@@ -47,7 +47,7 @@ export default function AdminMatchApprovals() {
       const res = await adminApi.runAllotments({ dry_run: true });
       setPreviewResult(res);
     } catch (err) {
-      setError(errorMessage(err, 'Failed to preview batch allotment.'));
+      setError(errorMessage(err, 'Failed to preview recommendations.'));
     } finally {
       setRunningPreview(false);
     }
@@ -60,11 +60,11 @@ export default function AdminMatchApprovals() {
       const res = await adminApi.runAllotments({ dry_run: false });
       setPreviewResult(null);
       setAllotmentMessage(
-        `Batch allotment completed: ${res.matched_count} matched, ${res.skipped_not_seeking_count} skipped (not seeking mentor), ${res.unmatched_count} unmatched.`,
+        `Recommended matches: ${res.matched_count} ready, ${res.skipped_not_seeking_count} not looking for a mentor, ${res.unmatched_count} without a match.`,
       );
       await loadRequests();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to execute batch allotment.'));
+      setError(errorMessage(err, 'Failed to approve matches.'));
     } finally {
       setExecutingAllotment(false);
     }
@@ -76,9 +76,9 @@ export default function AdminMatchApprovals() {
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Match Review &amp; Auto-Allotment</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Approve Recommendations</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Monitor mentorship requests and run AI + rule-based batch allotment (API-019) for seeking students.
+            Review mentorship requests and approve recommended matches for students looking for a mentor.
           </p>
         </div>
         <button
@@ -88,7 +88,7 @@ export default function AdminMatchApprovals() {
           className="btn-primary text-xs py-2.5 px-4 flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
         >
           <Sparkles size={14} />
-          {runningPreview ? 'Computing matches...' : 'Run Auto-Allotment'}
+          {runningPreview ? 'Finding matches...' : 'Preview matches'}
         </button>
       </div>
 
@@ -196,15 +196,15 @@ export default function AdminMatchApprovals() {
               <X size={18} />
             </button>
             <div>
-              <h2 className="text-lg font-bold tracking-tight pr-6">Auto-Allotment Dry-Run Preview</h2>
+              <h2 className="text-lg font-bold tracking-tight pr-6">Recommended Matches</h2>
               <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                {previewResult.matched_count} proposed matches · {previewResult.skipped_not_seeking_count} opted out (`seeking_mentor=false`) · {previewResult.unmatched_count} unmatched
+                {previewResult.matched_count} suggested matches · {previewResult.skipped_not_seeking_count} opted out · {previewResult.unmatched_count} without a match
               </p>
             </div>
 
             {previewResult.allotments.length === 0 ? (
               <p className="text-xs text-black/60 dark:text-white/60 py-4">
-                No eligible student-mentor pairs to allot right now.
+                No matches to suggest right now.
               </p>
             ) : (
               <div className="space-y-2">
@@ -213,10 +213,10 @@ export default function AdminMatchApprovals() {
                     <div>
                       <p className="font-bold">{pair.student_name} → {pair.mentor_name}</p>
                       <p className="text-black/50 dark:text-white/50 font-mono text-[11px]">
-                        Skills: {pair.match_breakdown.skills_overlap} · Goals: {pair.match_breakdown.goal_overlap} · Cosine: {pair.cosine_similarity.toFixed(3)}
+                        Shared skills: {pair.match_breakdown.skills_overlap} · Shared goals: {pair.match_breakdown.goal_overlap} · Match fit: {pair.cosine_similarity.toFixed(3)}
                       </p>
                     </div>
-                    <span className="badge-emerald text-[10px] font-mono">Score {pair.match_score}</span>
+                    <span className="badge-emerald text-[10px] font-mono">Match fit: {pair.match_score}</span>
                   </div>
                 ))}
               </div>
@@ -232,7 +232,7 @@ export default function AdminMatchApprovals() {
                 onClick={handleConfirmAllotment}
                 className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
               >
-                {executingAllotment ? 'Allotting...' : `Confirm & Allot (${previewResult.matched_count})`}
+                {executingAllotment ? 'Approving...' : `Approve Matches (${previewResult.matched_count})`}
               </button>
             </div>
           </div>

@@ -7,6 +7,7 @@ import {
   type SuggestedMentorItem,
 } from '@/api/students';
 import { cn } from '@/utils/cn';
+import MentorAssistant from '@/components/ai/MentorAssistant';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -49,7 +50,7 @@ export default function MentorDiscovery() {
         }
       }
     } catch (error) {
-      setLoadError(errorMessage(error, 'Unable to load mentors from backend.'));
+      setLoadError(errorMessage(error, 'Unable to load mentor recommendations.'));
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export default function MentorDiscovery() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Mentor Discovery</h1>
         <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-          Ranked live using skill overlap, availability, career goals, and semantic cosine similarity.
+          See live mentor recommendations based on your skills, career goals, and availability.
         </p>
       </div>
 
@@ -168,7 +169,7 @@ export default function MentorDiscovery() {
                   <Sparkles size={16} className="text-emerald-500" />
                   Top Suggested Mentors
                 </h2>
-                <p className="text-[11px] text-black/40 dark:text-white/40">Hybrid AI + Rule Score</p>
+                <p className="text-[11px] text-black/40 dark:text-white/40">Recommended for you</p>
               </div>
               <div className="grid lg:grid-cols-3 gap-4">
                 {topSuggestions.map((mentor) => {
@@ -187,7 +188,7 @@ export default function MentorDiscovery() {
                         </span>
                       </div>
                       <p className="text-[11px] text-black/60 dark:text-white/60 font-mono">
-                        Cosine: {(mentor.cosine_similarity ?? 0).toFixed(2)} · Shared skills: {mentor.shared_skill_count} · Slots: {mentor.remaining_request_slots}
+                        Match fit: {(mentor.cosine_similarity ?? 0).toFixed(2)} · Shared skills: {mentor.shared_skill_count} · Available slots: {mentor.remaining_request_slots}
                       </p>
                       <button
                         type="button"
@@ -280,7 +281,7 @@ export default function MentorDiscovery() {
                     })}
                   </div>
                   <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
-                    {mentor.shared_skill_count} shared · cos {(mentor.cosine_similarity ?? 0).toFixed(2)} · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
+                    {mentor.shared_skill_count} shared skills · Match fit: {(mentor.cosine_similarity ?? 0).toFixed(2)} · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
                   </p>
                   <button
                     type="button"
@@ -340,7 +341,7 @@ export default function MentorDiscovery() {
             {submittedId ? (
               <div className="space-y-3">
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Request submitted to PostgreSQL! It is now in the mentor&apos;s inbox.
+                  Request submitted! It is now in the mentor&apos;s inbox.
                 </p>
                 <button type="button" onClick={() => setActiveMentor(null)} className="btn-primary w-full py-2 text-xs">
                   Close
@@ -390,6 +391,8 @@ export default function MentorDiscovery() {
           </div>
         </div>
       )}
+
+      <MentorAssistant />
     </div>
   );
 }

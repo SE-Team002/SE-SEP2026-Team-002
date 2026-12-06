@@ -6,13 +6,13 @@ import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
 
 const menuItems = [
-  { to: '/dashboard/admin/dashboard',   icon: LayoutDashboard, label: 'Ecosystem', badge: undefined },
-  { to: '/dashboard/admin/matches',     icon: ClipboardCheck,  label: 'Match Review', badge: '1' },
-  { to: '/dashboard/admin/connections', icon: Network,         label: 'Allotments', badge: '466' },
-  { to: '/dashboard/admin/requests',    icon: RefreshCw,       label: 'Reallotments', badge: '3' },
-  { to: '/dashboard/admin/mentors',     icon: UserCheck,       label: 'Mentors Pool', badge: '932' },
-  { to: '/dashboard/admin/users',       icon: Users,           label: 'Users Directory', badge: undefined },
-  { to: '/dashboard/admin/reports#executive-summary', icon: BarChart3, label: 'Executive Reports', badge: undefined },
+  { to: '/dashboard/admin/dashboard', icon: LayoutDashboard, label: 'Ecosystem' },
+  { to: '/dashboard/admin/matches', icon: ClipboardCheck, label: 'Match Review' },
+  { to: '/dashboard/admin/connections', icon: Network, label: 'Allotments' },
+  { to: '/dashboard/admin/requests', icon: RefreshCw, label: 'Reallotments' },
+  { to: '/dashboard/admin/mentors', icon: UserCheck, label: 'Mentors Pool' },
+  { to: '/dashboard/admin/users', icon: Users, label: 'Users Directory' },
+  { to: '/dashboard/admin/reports#executive-summary', icon: BarChart3, label: 'Executive Reports' },
 ];
 
 export default function AdminLayout() {
@@ -43,9 +43,9 @@ export default function AdminLayout() {
         {/* Sidebar Interactive Content Layer */}
         <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
           {/* Brand */}
-          <div className="gloss-green flex items-center gap-2.5 px-6 py-5">
-            <BrandMark />
-            <span className="font-bold text-base tracking-tight">MentorLink</span>
+          <div className="gloss-green flex items-center gap-2.5 px-6 py-5 min-w-0">
+            <BrandMark className="h-10 w-14 shrink-0" />
+            <span className="font-bold text-base tracking-tight min-w-0 truncate">MentorLink</span>
           </div>
 
           {/* Navigation */}
@@ -56,28 +56,23 @@ export default function AdminLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                {menuItems.map(({ to, icon: Icon, label }) => (
                   <NavLink
                     key={to}
                     to={to}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
+                        'flex items-center px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
                           : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
                       )
                     }
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Icon size={16} />
-                      <span>{label}</span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon size={16} className="shrink-0" />
+                      <span className="truncate">{label}</span>
                     </div>
-                    {badge && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10">
-                        {badge}
-                      </span>
-                    )}
                   </NavLink>
                 ))}
               </nav>
@@ -91,14 +86,14 @@ export default function AdminLayout() {
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg bg-white/95 hover:bg-white text-emerald-950 border border-black/15 backdrop-blur-md dark:bg-black/40 dark:hover:bg-black/60 dark:text-white dark:border-white/20 hover:scale-[1.02]"
             >
               <LogOut size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Sign out</span>
+              <span className="truncate">Sign out</span>
             </button>
           </div>
         </div>
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader portalTitle="Admin" searchPlaceholder="Search ecosystem (⌘F)" />
+        <TopHeader />
         <main className="flex-1 overflow-y-auto">
           <Outlet />
         </main>

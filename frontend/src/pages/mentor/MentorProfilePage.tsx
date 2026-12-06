@@ -158,7 +158,7 @@ export default function MentorProfilePage() {
         <div>
           <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Profile & Preferences</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Alumni verification, guidance topics, and availability (Class Diagram: MentorProfile Entity)
+            Keep your profile complete with your alumni details, guidance topics, and availability
           </p>
         </div>
         {saved && (
@@ -175,7 +175,7 @@ export default function MentorProfilePage() {
           <div>
             <h2 className="font-bold text-black dark:text-white text-base">Mentoring Availability Status</h2>
             <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              When toggled off, automatic allotments are paused for new mentees.
+              When turned off, new mentees will not be matched with you.
             </p>
           </div>
           <button
@@ -186,7 +186,7 @@ export default function MentorProfilePage() {
             }`}
           >
             {form.isAvailable ? <ToggleRight size={32} className="text-emerald-600 dark:text-emerald-400" /> : <ToggleLeft size={32} />}
-            <span>{form.isAvailable ? 'Available for Allotment' : 'Paused'}</span>
+            <span>{form.isAvailable ? 'Available for matching' : 'Paused'}</span>
           </button>
         </div>
 
@@ -233,7 +233,7 @@ export default function MentorProfilePage() {
             ))}
           </div>
           <p className="text-[11px] text-black/40 dark:text-white/40">
-            {form.availableSlots.length} slot{form.availableSlots.length === 1 ? '' : 's'} selected · cap {form.weeklyStudentCap} student{form.weeklyStudentCap === 1 ? '' : 's'} / week
+            {form.availableSlots.length} slot{form.availableSlots.length === 1 ? '' : 's'} selected · up to {form.weeklyStudentCap} student{form.weeklyStudentCap === 1 ? '' : 's'} / week
           </p>
         </div>
 
@@ -299,7 +299,7 @@ export default function MentorProfilePage() {
               <input name="yearsExperience" type="number" min="0" value={form.yearsExperience} onChange={handleChange} className="input font-mono" />
             </div>
             <div>
-              <label className="label">Max Mentees at a Time (Capacity)</label>
+              <label className="label">Mentees at a time</label>
               <select name="maxMentees" value={form.maxMentees} onChange={handleChange} className="input font-mono">
                 <option value={1}>1 Mentee (Recommended)</option>
                 <option value={2}>2 Mentees</option>
@@ -307,9 +307,9 @@ export default function MentorProfilePage() {
               </select>
             </div>
             <div>
-              <label className="label">Preferred Communication Mode</label>
+              <label className="label">Preferred way to connect</label>
               <select name="preferredCommunication" value={form.preferredCommunication} onChange={handleChange} className="input">
-                <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Direct Async Messaging</option>
+                <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Messaging</option>
                 <option value="video_call" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Periodic Video Calls</option>
                 <option value="both" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Both</option>
               </select>
@@ -343,7 +343,7 @@ export default function MentorProfilePage() {
 
         {/* Skills */}
         <div className="card p-6 space-y-4">
-          <h2 className="font-bold text-black dark:text-white text-base">Skills Offered for Matching</h2>
+          <h2 className="font-bold text-black dark:text-white text-base">Skills you can help with</h2>
           <div className="flex flex-wrap gap-2 mb-2">
             {form.skills.map((skill) => (
               <span

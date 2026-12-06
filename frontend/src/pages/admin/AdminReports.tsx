@@ -35,7 +35,7 @@ export default function AdminReports() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Reports &amp; Analytics</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Live backend summary from `/api/v1/admin/reports/summary`
+            Up-to-date platform activity and participation
           </p>
         </div>
         <button type="button" onClick={handleExport} className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 shrink-0">

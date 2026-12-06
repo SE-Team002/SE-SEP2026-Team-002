@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '@/context/ThemeContext';
 import { Sun, Moon } from 'lucide-react';
@@ -11,9 +11,6 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
 
-  const mainRef = useRef<HTMLElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
-  const [isHovered, setIsHovered] = useState(false);
   const [role, setRole] = useState<'student' | 'mentor'>('student');
   const [googleError, setGoogleError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,20 +28,6 @@ export default function RegisterPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleMouseMove(e: React.MouseEvent) {
-    if (!mainRef.current) return;
-    const rect = mainRef.current.getBoundingClientRect();
-    setMousePos({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
   }
 
   return (
@@ -75,24 +58,8 @@ export default function RegisterPage() {
         </div>
       </section>
 
-      {/* 40% Dotted Grid with Swirly Cursor Hue */}
-      <main
-        ref={mainRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={handleMouseLeave}
-        className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none"
-      >
-        {/* Swirly hue tracking cursor */}
-        <div
-          className="swirly-cursor-hue"
-          style={{
-            left: `${mousePos.x}px`,
-            top: `${mousePos.y}px`,
-            opacity: isHovered ? 1 : 0.75,
-          }}
-        />
-
+      {/* 40% Dotted Grid */}
+      <main className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
         <div className="flex justify-end mb-4 relative z-10">
           <button
             type="button"

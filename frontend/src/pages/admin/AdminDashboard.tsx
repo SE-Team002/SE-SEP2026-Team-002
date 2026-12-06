@@ -39,9 +39,9 @@ export default function AdminDashboard() {
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Admin Oversight Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Admin Overview</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Live metrics from PostgreSQL (`mentorlink_db`)
+            Live platform activity at a glance
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -49,7 +49,7 @@ export default function AdminDashboard() {
             <Download size={14} /> Export CSV
           </button>
           <Link to="/dashboard/admin/approvals" className="btn-primary text-xs py-2 px-3 flex items-center gap-1.5">
-            <Sparkles size={14} /> Auto-Allotment
+            <Sparkles size={14} /> Approve matches
           </Link>
         </div>
       </div>

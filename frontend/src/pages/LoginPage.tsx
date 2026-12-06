@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
@@ -21,24 +21,6 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
-
-  const mainRef = useRef<HTMLElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
-  const [isHovered, setIsHovered] = useState(false);
-
-  function handleMouseMove(e: React.MouseEvent) {
-    if (!mainRef.current) return;
-    const rect = mainRef.current.getBoundingClientRect();
-    setMousePos({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
-  }
 
   async function handleDemoLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
     setLoading(true);
@@ -99,24 +81,8 @@ export default function LoginPage() {
         </div>
       </section>
 
-      {/* 40% Dotted Grid with Swirly Cursor Hue */}
-      <main
-        ref={mainRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={handleMouseLeave}
-        className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none"
-      >
-        {/* Swirly hue tracking cursor */}
-        <div
-          className="swirly-cursor-hue"
-          style={{
-            left: `${mousePos.x}px`,
-            top: `${mousePos.y}px`,
-            opacity: isHovered ? 1 : 0.75,
-          }}
-        />
-
+      {/* 40% Dotted Grid */}
+      <main className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
         {/* Top Bar */}
         <div className="flex justify-end mb-4 relative z-10">
           <button
@@ -129,7 +95,7 @@ export default function LoginPage() {
           </button>
         </div>
 
-        {/* Form Container: Hazy Frosted Glass Card */}
+        {/* Form Container */}
         <div className="my-auto max-w-sm w-full mx-auto hazy-glass-card p-6 sm:p-7 space-y-5 relative z-10">
           <div>
             <h2 className="text-xl sm:text-2xl font-semibold hazy-title tracking-tight">

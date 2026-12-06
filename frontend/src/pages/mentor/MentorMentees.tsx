@@ -22,7 +22,7 @@ export default function MentorMentees() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Assigned Mentees</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Live active mentorship relationships from PostgreSQL
+            Your current mentorship relationships
           </p>
         </div>
         <span className="badge-emerald text-xs px-3 py-1.5 font-semibold">
@@ -41,7 +41,7 @@ export default function MentorMentees() {
         </div>
       ) : mentees.length === 0 ? (
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
-          No active mentees assigned yet. Accept an incoming request or wait for admin batch allotment.
+          No active mentees assigned yet. Accept an incoming request or wait for a mentor match to be assigned.
         </div>
       ) : (
         <div className="grid md:grid-cols-2 gap-4">

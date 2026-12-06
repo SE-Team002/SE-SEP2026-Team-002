@@ -32,9 +32,9 @@ export default function AdminUsers() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Participants Directory</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Account Directory</h1>
         <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-          Live registered students, mentors, and admins from PostgreSQL
+          Browse registered students, mentors, and admins
         </p>
       </div>
 
@@ -60,7 +60,7 @@ export default function AdminUsers() {
             <Users size={20} />
           </div>
           <p className="text-2xl font-bold mt-3 font-mono tracking-tight">{users.length}</p>
-          <p className="text-xs text-black/50 dark:text-white/50">Total Users</p>
+          <p className="text-xs text-black/50 dark:text-white/50">Total Accounts</p>
         </div>
       </div>
 
@@ -104,13 +104,13 @@ export default function AdminUsers() {
               {loading ? (
                 <tr>
                   <td colSpan={4} className="px-5 py-8 text-center text-black/50 dark:text-white/50">
-                    Loading users...
+                    Loading accounts...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="px-5 py-8 text-center text-black/50 dark:text-white/50">
-                    No users match your filter.
+                    No accounts match your filter.
                   </td>
                 </tr>
               ) : (

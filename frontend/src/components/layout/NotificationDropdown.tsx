@@ -137,7 +137,7 @@ export default function NotificationDropdown() {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative shrink-0" ref={dropdownRef}>
       {/* Bell Trigger Button */}
       <button
         ref={buttonRef}
@@ -152,8 +152,8 @@ export default function NotificationDropdown() {
         }`}
       >
         <Bell size={15} />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#08090c] shadow-xs animate-in zoom-in-50">
+        {notifications.length > 0 && unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#08090c] shadow-xs">
             {unreadCount}
           </span>
         )}
@@ -163,12 +163,12 @@ export default function NotificationDropdown() {
         <div
           ref={panelRef}
           style={{ top: panelPos.top, right: panelPos.right }}
-          className="fixed z-[100] w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none"
+          className="fixed z-[100] w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none"
         >
           {/* Header */}
-          <div className="p-3.5 px-4 border-b border-black/10 dark:border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-sm tracking-tight text-black dark:text-white">
+          <div className="p-3.5 px-4 border-b border-black/10 dark:border-white/10 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="font-bold text-sm tracking-tight text-black dark:text-white truncate">
                 Notifications
               </h3>
               {unreadCount > 0 && (
@@ -202,7 +202,7 @@ export default function NotificationDropdown() {
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1 px-3 py-1.5 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02]">
+          <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02]">
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -294,7 +294,7 @@ export default function NotificationDropdown() {
           </div>
 
           {/* Footer */}
-          <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex items-center justify-between text-[11px]">
+          <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-1 text-[11px]">
             <span className="text-black/50 dark:text-white/50 text-[10px]">
               {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
             </span>

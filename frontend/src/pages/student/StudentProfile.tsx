@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Save, Plus, X, Sparkles, Check } from 'lucide-react';
+import { Save, Plus, X, Check } from 'lucide-react';
 import { studentsApi } from '@/api/students';
 
 interface StudentProfileForm {
@@ -48,8 +48,6 @@ export default function StudentProfile() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [isClarifyingGoal, setIsClarifyingGoal] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState<string | null>(null);
   const [seekingMentor, setSeekingMentor] = useState(true);
   const [savingPreference, setSavingPreference] = useState(false);
   const [preferenceError, setPreferenceError] = useState('');
@@ -118,27 +116,6 @@ export default function StudentProfile() {
 
   function removeSkill(skill: string) {
     setForm((prev) => ({ ...prev, skills: prev.skills.filter((s) => s !== skill) }));
-  }
-
-  function handleGenerateGoalSuggestions() {
-    setIsClarifyingGoal(true);
-    setTimeout(() => {
-      setIsClarifyingGoal(false);
-      setAiSuggestions(
-        'AI Structured Recommendations:\n' +
-        '• Suggested Refined Goal: "Targeting Mid-level ML Engineer roles focusing on scalable distributed inference, caching layers, and PyTorch model serving."\n' +
-        '• Recommended Key Topics: 1) System Design for ML, 2) Microservice Latency Optimization, 3) STAR Behavioral Strategy.'
-      );
-    }, 600);
-  }
-
-  function applyAiSuggestion() {
-    setForm((prev) => ({
-      ...prev,
-      careerGoal: 'Targeting Mid-level ML Engineer roles focusing on scalable distributed inference, caching layers, and PyTorch model serving.',
-      mentoringNeeds: 'System Design for ML, Microservice Latency Optimization, and STAR Behavioral Strategy.',
-    }));
-    setAiSuggestions(null);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -239,20 +216,9 @@ export default function StudentProfile() {
           </button>
         </div>
 
-        {/* ══ Career Goals & AI Goal Clarification ══ */}
+        {/* ══ Career Goals ══ */}
         <div className="card p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-black dark:text-white text-base">Career Objectives & Mentoring Needs</h2>
-            <button
-              type="button"
-              onClick={handleGenerateGoalSuggestions}
-              disabled={isClarifyingGoal}
-              className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5"
-            >
-              <Sparkles size={13} className="text-yellow-400" />
-              <span>{isClarifyingGoal ? 'Analyzing…' : 'AI Goal Clarification'}</span>
-            </button>
-          </div>
+          <h2 className="font-bold text-black dark:text-white text-base">Career Objectives & Mentoring Needs</h2>
 
           <div>
             <label className="label">Primary Career Goal Statement</label>
@@ -277,36 +243,6 @@ export default function StudentProfile() {
               placeholder="Questions or topics you need guidance on (system design, portfolio, interviews)…"
             />
           </div>
-
-          {/* AI Goal Suggestions Output Box */}
-          {aiSuggestions && (
-            <div className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 text-black dark:text-white border border-emerald-500/40 text-xs space-y-2.5 animate-fade-in backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <Sparkles size={14} /> AI Suggested Career Refinements
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setAiSuggestions(null)}
-                  className="text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <pre className="font-sans text-[11px] leading-relaxed whitespace-pre-wrap text-black/80 dark:text-white/80">
-                {aiSuggestions}
-              </pre>
-              <div className="flex justify-end pt-1">
-                <button
-                  type="button"
-                  onClick={applyAiSuggestion}
-                  className="btn-primary text-xs py-1 px-3 shadow-xs"
-                >
-                  Apply to Profile
-                </button>
-              </div>
-            </div>
-          )}
 
           <div>
             <label className="label">Target Job Roles</label>
