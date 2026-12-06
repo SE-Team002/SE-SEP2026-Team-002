@@ -113,6 +113,31 @@ def test_google_auth_rejects_external_domain(google_app, client, monkeypatch):
         assert User.query.filter_by(email="user@gmail.com").first() is None
 
 
+def test_google_auth_allows_iitm_subdomain(google_app, client, monkeypatch):
+    stub_verify(
+        monkeypatch,
+        claims(
+            email="student@ds.study.iitm.ac.in",
+            hd="ds.study.iitm.ac.in",
+            name="Subdomain Student",
+        ),
+    )
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    body = response.get_json()
+
+    assert response.status_code == 200, body
+    assert body["user"]["email"] == "student@ds.study.iitm.ac.in"
+
+
+def test_google_auth_rejects_lookalike_domain(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims(email="user@notiitm.ac.in", hd="notiitm.ac.in"))
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+
+    assert response.status_code == 403
+
+
 def test_google_auth_rejects_invalid_token(google_app, client, monkeypatch):
     stub_verify(monkeypatch, auth_module.GoogleTokenError("Google ID token is invalid or expired."))
 

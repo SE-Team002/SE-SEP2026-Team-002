@@ -71,6 +71,15 @@ def get_enum_value(value):
     ).lower()
 
 
+def domain_matches(domain, allowed_domain):
+    """Return True for the allowed domain or one of its subdomains."""
+    domain = str(domain or "").strip().lower()
+    allowed_domain = str(allowed_domain or "").strip().lower()
+    if not domain or not allowed_domain:
+        return False
+    return domain == allowed_domain or domain.endswith(f".{allowed_domain}")
+
+
 # ==========================================================
 # USER REGISTRATION
 # POST /api/auth/register
@@ -359,8 +368,11 @@ def google_auth():
                 "message": "Google account email is unavailable."
             }), 401
 
+        email_domain = email.rsplit("@", 1)[-1]
+
         if allowed_domain and (
-            not email.endswith(f"@{allowed_domain}") or hosted_domain != allowed_domain
+            not domain_matches(email_domain, allowed_domain)
+            or not domain_matches(hosted_domain, allowed_domain)
         ):
             return jsonify({
                 "success": False,
