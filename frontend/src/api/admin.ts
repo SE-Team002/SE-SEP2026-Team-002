@@ -1,6 +1,29 @@
 import { apiClient } from './client';
 import type { BackendMentorshipRequest } from './students';
 
+export interface HeatmapCell {
+  dayIndex: number;
+  weekIndex: number;
+  dayName: string;
+  date: string;
+  isoDate: string;
+  level: 0 | 1 | 2 | 3 | 4;
+  count: number;
+  meetingsCount: number;
+  messagesCount: number;
+}
+
+export interface DashboardActivityResponse {
+  year: number;
+  term: 'jan' | 'may' | 'sep';
+  type: 'all' | 'meetings' | 'messages';
+  role: 'all' | 'mentees' | 'mentors';
+  total_contributions: number;
+  mutual_sessions: number;
+  messages_count: number;
+  matrix: HeatmapCell[][];
+}
+
 export interface AdminParticipant {
   id: string;
   display_name: string;
@@ -112,6 +135,16 @@ export const adminApi = {
 
   getReportsSummary: () =>
     apiClient.get<{ data: Record<string, unknown> }>('/v1/admin/reports/summary').then((r) => r.data.data),
+
+  getDashboardActivity: (params: {
+    year: number;
+    term: 'jan' | 'may' | 'sep';
+    type: 'all' | 'meetings' | 'messages';
+    role: 'all' | 'mentees' | 'mentors';
+  }): Promise<DashboardActivityResponse> =>
+    apiClient
+      .get<{ data: DashboardActivityResponse }>('/v1/admin/dashboard/activity', { params })
+      .then((r) => r.data.data),
 
   exportCsv: () =>
     apiClient.get<Blob>('/v1/admin/reports/export', { responseType: 'blob' }).then((r) => r.data),

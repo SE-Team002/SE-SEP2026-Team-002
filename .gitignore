@@ -36,3 +36,6 @@ contex.md
 context.md
 rule.md
 
+# Local dummy data injector
+backend/seed_dummy_data.py
+

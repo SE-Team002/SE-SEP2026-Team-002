@@ -1,20 +1,96 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X } from 'lucide-react';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
+import { mentorshipsApi } from '@/api/mentorships';
+
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
+}
 
 export default function MentorMentees() {
   const [mentees, setMentees] = useState<MentorMenteeItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Schedule Session Modal
+  const [sessionRelId, setSessionRelId] = useState<string | null>(null);
+  const [topic, setTopic] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [savingSession, setSavingSession] = useState(false);
+
+  // Progress Update Modal
+  const [progressRelId, setProgressRelId] = useState<string | null>(null);
+  const [progressSummary, setProgressSummary] = useState('');
+  const [nextSteps, setNextSteps] = useState('');
+  const [savingProgress, setSavingProgress] = useState(false);
+
+  async function loadMentees() {
+    setLoading(true);
+    try {
+      const list = await mentorsApi.getMeMentees();
+      setMentees(list);
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to load mentees.'));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    mentorsApi
-      .getMeMentees()
-      .then((list) => setMentees(list))
-      .catch((err) => setError(err?.response?.data?.message || err?.message || 'Unable to load mentees.'))
-      .finally(() => setLoading(false));
+    loadMentees();
   }, []);
+
+  async function handleScheduleSession(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sessionRelId) return;
+    setSavingSession(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const isoDate = scheduledAt ? new Date(scheduledAt).toISOString() : new Date(Date.now() + 86400000).toISOString();
+      await mentorshipsApi.createSession(sessionRelId, {
+        topic: topic.trim(),
+        scheduled_at: isoDate,
+        duration_minutes: durationMinutes,
+      });
+      setSessionRelId(null);
+      setTopic('');
+      setScheduledAt('');
+      setSuccessMsg('Session scheduled successfully.');
+      await loadMentees();
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to schedule session.'));
+    } finally {
+      setSavingSession(false);
+    }
+  }
+
+  async function handleSubmitProgress(e: React.FormEvent) {
+    e.preventDefault();
+    if (!progressRelId) return;
+    setSavingProgress(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await mentorshipsApi.submitProgressUpdate(progressRelId, {
+        goal_title: progressSummary.trim().slice(0, 255),
+        milestone: nextSteps.trim() ? nextSteps.trim().slice(0, 255) : undefined,
+        notes: progressSummary.trim(),
+      });
+      setProgressRelId(null);
+      setProgressSummary('');
+      setNextSteps('');
+      setSuccessMsg('Progress update recorded.');
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to submit progress update.'));
+    } finally {
+      setSavingProgress(false);
+    }
+  }
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
@@ -22,7 +98,7 @@ export default function MentorMentees() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Assigned Mentees</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Your current mentorship relationships
+            Schedule sessions, record qualitative progress, and message active mentees
           </p>
         </div>
         <span className="badge-emerald text-xs px-3 py-1.5 font-semibold">
@@ -31,9 +107,8 @@ export default function MentorMentees() {
         </span>
       </div>
 
-      {error && (
-        <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>
-      )}
+      {error && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>}
+      {successMsg && <div className="card p-4 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">{successMsg}</div>}
 
       {loading ? (
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
@@ -41,7 +116,7 @@ export default function MentorMentees() {
         </div>
       ) : mentees.length === 0 ? (
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
-          No active mentees assigned yet. Accept an incoming request or wait for a mentor match to be assigned.
+          No active mentees assigned yet. Accept an incoming request to get started.
         </div>
       ) : (
         <div className="grid md:grid-cols-2 gap-4">
@@ -74,13 +149,28 @@ export default function MentorMentees() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between pt-2 border-t border-black/10 dark:border-white/10 text-xs">
-                  <span className="text-black/60 dark:text-white/60 flex items-center gap-1.5">
-                    <Calendar size={13} /> {summary.completed}/{summary.total} sessions completed
-                  </span>
+                <div className="text-xs text-black/60 dark:text-white/60 flex items-center gap-1.5">
+                  <Calendar size={13} /> {summary.completed}/{summary.total} sessions completed
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setSessionRelId(rel.id)}
+                    className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
+                  >
+                    <Plus size={13} /> Schedule Session
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProgressRelId(rel.id)}
+                    className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
+                  >
+                    <FileText size={13} /> Progress Update
+                  </button>
                   <Link
                     to="/dashboard/mentor/messages"
-                    className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
+                    className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto"
                   >
                     <MessageSquare size={13} /> Message
                   </Link>
@@ -88,6 +178,61 @@ export default function MentorMentees() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {sessionRelId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+            <button type="button" onClick={() => setSessionRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
+              <X size={18} />
+            </button>
+            <h2 className="text-lg font-bold">Schedule Mentorship Session</h2>
+            <form onSubmit={handleScheduleSession} className="space-y-3 text-xs">
+              <input required value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Session topic *" className="input" />
+              <input required type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="input" />
+              <input type="number" min={15} max={180} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} placeholder="Duration (minutes)" className="input" />
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setSessionRelId(null)} className="btn-secondary py-2 px-4">Cancel</button>
+                <button type="submit" disabled={savingSession} className="btn-primary py-2 px-4 disabled:opacity-50">
+                  {savingSession ? 'Scheduling...' : 'Schedule'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {progressRelId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+            <button type="button" onClick={() => setProgressRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
+              <X size={18} />
+            </button>
+            <h2 className="text-lg font-bold">Submit Qualitative Progress Update</h2>
+            <form onSubmit={handleSubmitProgress} className="space-y-3 text-xs">
+              <textarea
+                required
+                rows={3}
+                value={progressSummary}
+                onChange={(e) => setProgressSummary(e.target.value)}
+                placeholder="Qualitative progress summary (no numerical ratings) *"
+                className="input resize-none"
+              />
+              <input
+                value={nextSteps}
+                onChange={(e) => setNextSteps(e.target.value)}
+                placeholder="Recommended next steps (optional)"
+                className="input"
+              />
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setProgressRelId(null)} className="btn-secondary py-2 px-4">Cancel</button>
+                <button type="submit" disabled={savingProgress} className="btn-primary py-2 px-4 disabled:opacity-50">
+                  {savingProgress ? 'Saving...' : 'Submit Update'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
