@@ -52,30 +52,30 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white transition-colors duration-200">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white">
       {/* Artwork Showcase: 60% */}
-      <section className="relative w-full lg:w-[60%] min-h-[300px] lg:min-h-screen flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
+      <section className="relative w-full lg:w-[60%] min-h-[300px] lg:h-screen lg:sticky lg:top-0 shrink-0 flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
         <div className="absolute inset-0 z-0">
           <img
             src="/signin.jpg"
             alt="MentorLink"
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#142417]/90 via-[#142417]/30 to-[#142417]/50 dark:from-[#08090c]/90 dark:via-[#08090c]/30 dark:to-[#08090c]/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1c12]/95 via-[#102216]/55 to-[#102216]/65 dark:from-[#08090c]/95 dark:via-[#08090c]/45 dark:to-[#08090c]/60" />
         </div>
 
         {/* Brand */}
         <div className="relative z-10 flex items-center gap-3">
           <BrandMark className="h-12 w-16" />
-          <span className="font-bold text-white text-xl tracking-tight">MentorLink</span>
+          <span className="font-bold hero-white text-xl tracking-tight">MentorLink</span>
         </div>
 
         {/* Minimal Tagline */}
         <div className="relative z-10 max-w-xl">
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
+          <h1 className="text-3xl sm:text-5xl font-extrabold hero-white tracking-tight leading-tight">
             Cultivating Growth.
           </h1>
-          <p className="text-sm sm:text-base text-white/80 mt-2 font-medium">
+          <p className="text-sm sm:text-base hero-white-muted mt-2 font-medium">
             IIT Madras BS Degree Mentoring Ecosystem
           </p>
         </div>
@@ -157,7 +157,7 @@ export default function LoginPage() {
         </div>
 
         {/* Subtle Bottom Note */}
-        <div className="text-center text-[10px] hazy-subtitle opacity-75 relative z-10 pt-3">
+        <div className="text-center text-[11px] hazy-subtitle relative z-10 pt-3">
           IIT Madras BS Mentoring
         </div>
       </main>

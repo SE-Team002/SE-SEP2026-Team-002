@@ -9,7 +9,7 @@
     -moz-osx-font-smoothing: grayscale;
     min-height: 100vh;
     position: relative;
-    transition: background-color 0.25s ease, color 0.25s ease;
+    scrollbar-gutter: stable;
   }
 
   html.dark, html.dark body {
@@ -319,7 +319,6 @@ html.light .glass-sidebar a:not(.nav-active):hover {
 .dotted-grid-canvas {
   position: relative;
   background-size: 20px 20px !important;
-  transition: background-color 0.25s ease;
 }
 
 html:not(.dark) .dotted-grid-canvas,
@@ -355,14 +354,13 @@ html.dark .hazy-glass-card {
 /* Hazy Muted Typography */
 .hazy-title {
   letter-spacing: -0.015em;
-  transition: color 0.2s ease;
 }
 html:not(.dark) .hazy-title,
 html.light .hazy-title {
-  color: rgba(26, 38, 30, 0.88) !important;
+  color: rgba(15, 31, 21, 0.94) !important;
 }
 html.dark .hazy-title {
-  color: rgba(235, 242, 237, 0.88) !important;
+  color: rgba(235, 242, 237, 0.92) !important;
 }
 
 .hazy-subtitle {
@@ -370,10 +368,10 @@ html.dark .hazy-title {
 }
 html:not(.dark) .hazy-subtitle,
 html.light .hazy-subtitle {
-  color: rgba(45, 65, 52, 0.62) !important;
+  color: rgba(24, 44, 32, 0.8) !important;
 }
 html.dark .hazy-subtitle {
-  color: rgba(205, 218, 210, 0.62) !important;
+  color: rgba(205, 218, 210, 0.72) !important;
 }
 
 .hazy-label {
@@ -382,14 +380,14 @@ html.dark .hazy-subtitle {
 }
 html:not(.dark) .hazy-label,
 html.light .hazy-label {
-  color: rgba(49, 90, 63, 0.65) !important;
+  color: rgba(22, 60, 38, 0.84) !important;
 }
 html.dark .hazy-label {
-  color: rgba(205, 168, 115, 0.65) !important;
+  color: rgba(205, 168, 115, 0.78) !important;
 }
 
 .hazy-control {
-  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 html:not(.dark) .hazy-control,
 html.light .hazy-control {
@@ -855,6 +853,19 @@ div.bg-emerald-600.rounded-2xl {
 }
 .tracker-card button * {
   color: #000000 !important;
+}
+
+html:not(.dark) h1.hero-white,
+html.light h1.hero-white,
+html:not(.dark) .hero-white,
+html.light .hero-white,
+.hero-white {
+  color: #ffffff !important;
+}
+html:not(.dark) .hero-white-muted,
+html.light .hero-white-muted,
+.hero-white-muted {
+  color: rgba(255, 255, 255, 0.92) !important;
 }
 
 /* ── Scrollbars ── */

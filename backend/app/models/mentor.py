@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from app.extensions import db
+from app.utils.validation import extract_available_slots
 
 
 class MentorProfile(db.Model):
@@ -58,11 +59,7 @@ class MentorProfile(db.Model):
             'skills': self.skills or [],
             'specializations': self.specializations or [],
             'availability': self.availability or {},
-            'available_slots': (
-                self.availability.get('slots', [])
-                if isinstance(self.availability, dict) and isinstance(self.availability.get('slots'), list)
-                else (self.availability if isinstance(self.availability, list) else [])
-            ),
+            'available_slots': extract_available_slots(self.availability or {}),
             'bio': self.bio,
             'linkedin_url': self.linkedin_url,
             'is_available': bool(self.is_available),

@@ -141,7 +141,7 @@ export default function GoogleAuthButton({ mode, onCredential, disabled = false 
         <button
           type="button"
           disabled
-          className="w-full py-3 px-4 rounded-xl hazy-control text-xs font-semibold hazy-subtitle opacity-70 cursor-not-allowed"
+          className="w-full py-3 px-4 rounded-xl hazy-control text-xs font-semibold hazy-subtitle cursor-not-allowed"
         >
           {message}
         </button>

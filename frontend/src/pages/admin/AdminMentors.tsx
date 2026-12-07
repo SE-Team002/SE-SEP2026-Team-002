@@ -174,7 +174,7 @@ export default function AdminMentors() {
               <input required value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Company *" className="input" />
               <input required value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="Industry *" className="input" />
               <input value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="Skills (comma-separated)" className="input" />
-              <input type="number" min={1} max={20} value={maxMentees} onChange={(e) => setMaxMentees(Number(e.target.value))} placeholder="Max mentees" className="input" />
+              <input type="number" min={1} max={4} value={maxMentees} onChange={(e) => setMaxMentees(Math.min(4, Math.max(1, Number(e.target.value) || 1)))} placeholder="Max mentees (1-4)" className="input" />
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowAdd(false)} className="btn-secondary py-2 px-4">Cancel</button>
                 <button type="submit" disabled={submitting} className="btn-primary py-2 px-4 disabled:opacity-50">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { X, Search, Sparkles } from 'lucide-react';
+import { X, Search, Sparkles, Calendar } from 'lucide-react';
 import {
   studentsApi,
   type BackendMentorshipRequest,
@@ -280,8 +280,29 @@ export default function MentorDiscovery() {
                       );
                     })}
                   </div>
+                  {Array.isArray(mentor.available_slots) && mentor.available_slots.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Calendar size={12} className="text-black/45 dark:text-white/45 shrink-0 mr-0.5" />
+                      {mentor.available_slots.slice(0, 4).map((slot) => (
+                        <span
+                          key={slot}
+                          className="rounded-full px-2 py-0.5 text-[10px] font-mono bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/75 dark:text-white/75"
+                        >
+                          {slot}
+                        </span>
+                      ))}
+                      {mentor.available_slots.length > 4 && (
+                        <span className="text-[10px] font-mono text-black/45 dark:text-white/45">
+                          +{mentor.available_slots.length - 4} more
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
                     {mentor.shared_skill_count} shared skills · Match fit: {(mentor.cosine_similarity ?? 0).toFixed(2)} · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
+                    {typeof mentor.remaining_request_slots === 'number'
+                      ? ` · ${mentor.remaining_request_slots} open`
+                      : ''}
                   </p>
                   <button
                     type="button"
@@ -336,6 +357,12 @@ export default function MentorDiscovery() {
               <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
                 {activeMentor.current_role} at {activeMentor.company}. Accepting this request activates your mentorship immediately.
               </p>
+              {Array.isArray(activeMentor.available_slots) && activeMentor.available_slots.length > 0 && (
+                <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1.5">
+                  Available (IST): {activeMentor.available_slots.slice(0, 5).join(', ')}
+                  {activeMentor.available_slots.length > 5 ? ` (+${activeMentor.available_slots.length - 5} more)` : ''}
+                </p>
+              )}
             </div>
 
             {submittedId ? (

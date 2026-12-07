@@ -2510,7 +2510,7 @@ components:
         bio: {type: string}
         linkedin_url: {type: string}
         is_available: {type: boolean, default: true}
-        max_mentees: {type: integer, minimum: 1, default: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4, default: 1}
         preferred_communication: {type: string}
 
     MentorProfile:
@@ -2661,7 +2661,7 @@ components:
         bio: {type: string}
         linkedin_url: {type: string}
         is_available: {type: boolean, default: true}
-        max_mentees: {type: integer, minimum: 1, default: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4, default: 1}
         preferred_communication: {type: string}
         is_verified: {type: boolean, default: true}
 
@@ -2686,7 +2686,7 @@ components:
         availability: {type: object, additionalProperties: true}
         is_available: {type: boolean}
         is_verified: {type: boolean}
-        max_mentees: {type: integer, minimum: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4}
 
     RegisterResponse:
       allOf:

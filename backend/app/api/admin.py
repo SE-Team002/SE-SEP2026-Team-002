@@ -33,6 +33,7 @@ from app.services.profiles import user_completeness
 from app.utils.audit import record_audit
 from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
+from app.utils.validation import MAX_MENTOR_CAPACITY
 from app.utils.validation import (
     get_pagination,
     iso,
@@ -389,8 +390,16 @@ def onboard_mentor():
         return error("availability must be an object or list.", 400)
 
     max_mentees = data.get("max_mentees", 1)
-    if isinstance(max_mentees, bool) or not isinstance(max_mentees, int) or max_mentees < 1:
-        return error("max_mentees must be an integer of at least 1.", 400)
+    if (
+        isinstance(max_mentees, bool)
+        or not isinstance(max_mentees, int)
+        or max_mentees < 1
+        or max_mentees > MAX_MENTOR_CAPACITY
+    ):
+        return error(
+            f"max_mentees must be an integer between 1 and {MAX_MENTOR_CAPACITY}.",
+            400,
+        )
 
     user = User(
         email=email,
@@ -520,6 +529,11 @@ def _update_mentor(user, data):
         max_mentees = data["max_mentees"]
         if isinstance(max_mentees, bool) or not isinstance(max_mentees, int):
             return error("max_mentees must be an integer.", 400)
+        if max_mentees > MAX_MENTOR_CAPACITY:
+            return error(
+                f"max_mentees cannot exceed {MAX_MENTOR_CAPACITY}.",
+                400,
+            )
         if max_mentees < max(profile.active_mentee_count or 0, 1):
             return error(
                 "max_mentees cannot be below the current active mentee count.",

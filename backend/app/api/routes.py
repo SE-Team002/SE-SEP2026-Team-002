@@ -293,6 +293,7 @@ def create_or_update_mentor_profile(user_id, data):
     """
     Create a new mentor profile or update an existing one.
     """
+    from app.utils.validation import MAX_MENTOR_CAPACITY, normalize_mentor_availability
 
     allowed_fields = {
         "category",
@@ -347,11 +348,21 @@ def create_or_update_mentor_profile(user_id, data):
 
     # Validate availability (object of days/time slots, or a list)
     if "availability" in data:
-        if not isinstance(data["availability"], (dict, list)):
+        avail = data["availability"]
+        if not isinstance(avail, (dict, list)):
             return {
                 "status": "error",
                 "message": "availability must be an object or list"
             }, 400
+        if isinstance(avail, dict):
+            for key in ("days", "time_slots", "slots"):
+                if key in avail:
+                    val = avail[key]
+                    if not isinstance(val, list) or not all(isinstance(item, str) for item in val):
+                        return {
+                            "status": "error",
+                            "message": f"availability.{key} must be a list of strings"
+                        }, 400
 
     if "available_slots" in data:
         if not isinstance(data["available_slots"], list) or not all(
@@ -387,10 +398,10 @@ def create_or_update_mentor_profile(user_id, data):
                     "message": f"{field} cannot be negative"
                 }, 400
 
-    if "max_mentees" in data and data["max_mentees"] < 1:
+    if "max_mentees" in data and (data["max_mentees"] < 1 or data["max_mentees"] > MAX_MENTOR_CAPACITY):
         return {
             "status": "error",
-            "message": "max_mentees must be at least 1"
+            "message": f"max_mentees must be between 1 and {MAX_MENTOR_CAPACITY}"
         }, 400
 
     # Find existing mentor profile
@@ -431,10 +442,11 @@ def create_or_update_mentor_profile(user_id, data):
 
         setattr(profile, field, data[field])
 
-    if "available_slots" in data:
-        cleaned_slots = [s.strip() for s in data["available_slots"] if s.strip()]
-        existing_avail = profile.availability if isinstance(profile.availability, dict) else {}
-        profile.availability = {**existing_avail, "slots": cleaned_slots}
+    if "availability" in data or "available_slots" in data:
+        profile.availability = normalize_mentor_availability(
+            availability=data.get("availability"),
+            available_slots=data.get("available_slots"),
+        )
 
     profile.embedding = compute_embedding(build_mentor_profile_text(profile))
 

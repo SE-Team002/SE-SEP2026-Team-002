@@ -912,3 +912,136 @@ def test_embedding_does_not_block_during_background_warmup(monkeypatch):
     assert len(vec) == 384
 
 
+def test_mentor_availability_days_times_and_capacity_sync(client, app):
+    """Mentor onboarding/profile days, time slots, and student capacity normalize and sync across endpoints."""
+    import uuid
+    from app.models.mentor import MentorProfile
+    from app.services.profiles import mentor_missing_fields
+
+    with app.app_context():
+        admin = User(
+            email="admin_sync@test.local",
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            display_name="Sync Admin",
+            role="admin",
+            account_status="active",
+        )
+        db.session.add(admin)
+        db.session.commit()
+
+    admin_headers = _bearer(client, "admin_sync@test.local", ADMIN_PASSWORD)
+    _register(client, "mentor_sync@test.local", role="mentor", display_name="Sync Mentor")
+    mentor_uid = _uid(app, "mentor_sync@test.local")
+    assert client.patch(
+        f"/api/v1/admin/mentors/{mentor_uid}",
+        headers=admin_headers,
+        json={"account_status": "active"},
+    ).status_code == 200
+    mentor_headers = _bearer(client, "mentor_sync@test.local")
+
+    _register(client, "student_sync@test.local", role="student", display_name="Sync Student")
+    student_headers = _bearer(client, "student_sync@test.local")
+    assert client.put(
+        "/api/v1/students/me/profile",
+        headers=student_headers,
+        json={
+            "skills": ["Python", "ML"],
+            "career_interests": ["Machine Learning"],
+            "preferred_slots": ["Mon 18:00"],
+        },
+    ).status_code == 201
+
+    # 1) Create mentor profile with {days, time_slots} + custom max_mentees=4
+    create_res = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={
+            "category": "bs_alumni",
+            "graduation_year": 2022,
+            "current_role": "Staff ML Engineer",
+            "company": "TensorWorks",
+            "industry": "Technology",
+            "skills": ["Python", "ML"],
+            "specializations": ["System Design"],
+            "availability": {"days": ["Mon", "Wed"], "time_slots": ["18:00", "20:00"]},
+            "max_mentees": 4,
+        },
+    )
+    assert create_res.status_code == 201, create_res.get_json()
+    created = create_res.get_json()["profile"]
+    assert created["max_mentees"] == 4
+    assert created["availability"]["days"] == ["Mon", "Wed"]
+    assert created["availability"]["time_slots"] == ["18:00", "20:00"]
+    assert created["available_slots"] == ["Mon 18:00", "Mon 20:00", "Wed 18:00", "Wed 20:00"]
+
+    with app.app_context():
+        profile_obj = MentorProfile.query.filter_by(user_id=uuid.UUID(mentor_uid)).one()
+        assert "availability" not in mentor_missing_fields(profile_obj)
+
+    # 2) Public mentors catalog & student suggestions reflect slots and capacity
+    catalog = client.get("/api/v1/mentors", headers=student_headers)
+    assert catalog.status_code == 200
+    mentor_rows = [m for m in catalog.get_json()["data"]["mentors"] if m["email"] == "mentor_sync@test.local"]
+    assert len(mentor_rows) == 1
+    assert mentor_rows[0]["max_mentees"] == 4
+    assert mentor_rows[0]["remaining_request_slots"] == 4
+    assert mentor_rows[0]["available_slots"] == ["Mon 18:00", "Mon 20:00", "Wed 18:00", "Wed 20:00"]
+
+    suggested = client.get("/api/v1/students/me/suggested-mentors", headers=student_headers)
+    assert suggested.status_code == 200
+    s_rows = [m for m in suggested.get_json()["data"]["mentors"] if m["email"] == "mentor_sync@test.local"]
+    assert len(s_rows) == 1
+    assert s_rows[0]["match_breakdown"]["slot_overlap"] >= 1
+    assert s_rows[0]["max_mentees"] == 4
+
+    # 3) Clearing availability marks "availability" incomplete
+    clear_res = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={"availability": {"days": [], "time_slots": [], "slots": []}},
+    )
+    assert clear_res.status_code == 200
+    assert clear_res.get_json()["profile"]["available_slots"] == []
+    with app.app_context():
+        profile_obj = MentorProfile.query.filter_by(user_id=uuid.UUID(mentor_uid)).one()
+        assert "availability" in mentor_missing_fields(profile_obj)
+
+    # 4) Reject malformed availability.days type and enforce upper capacity limit (4)
+    bad_res = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={"availability": {"days": "Fri"}},
+    )
+    assert bad_res.status_code == 400
+
+    over_cap_res = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={"max_mentees": 5},
+    )
+    assert over_cap_res.status_code == 400
+
+    admin_over_cap = client.patch(
+        f"/api/v1/admin/mentors/{mentor_uid}",
+        headers=admin_headers,
+        json={"max_mentees": 5},
+    )
+    assert admin_over_cap.status_code == 400
+
+    edit_res = client.put(
+        "/api/v1/mentors/me/profile",
+        headers=mentor_headers,
+        json={
+            "availability": {"days": ["Fri"], "time_slots": ["19:00"], "slots": ["Fri 19:00"]},
+            "max_mentees": 3,
+            "skills": ["Python", "Distributed Rust"],
+        },
+    )
+    assert edit_res.status_code == 200
+    edited = edit_res.get_json()["profile"]
+    assert edited["max_mentees"] == 3
+    assert edited["available_slots"] == ["Fri 19:00"]
+    assert "Distributed Rust" in edited["skills"]
+
+
+
