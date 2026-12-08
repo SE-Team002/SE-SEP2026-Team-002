@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
 import type { User, AuthState } from '@/types';
 import { authApi, type GoogleLoginResponse } from '@/api/auth';
+import { onAccessTokenChange, onSessionExpired, setAccessToken } from '@/api/client';
 
 type DemoRole = 'student' | 'mentor' | 'admin';
 
@@ -23,6 +24,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 type AuthAction =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_AUTH'; payload: { user: User; token: string } }
+  | { type: 'SET_TOKEN'; payload: string }
   | { type: 'CLEAR_AUTH' };
 
 function authReducer(state: AuthState, action: AuthAction): AuthState {
@@ -36,6 +38,8 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         isAuthenticated: true,
         isLoading: false,
       };
+    case 'SET_TOKEN':
+      return state.user ? { ...state, token: action.payload } : state;
     case 'CLEAR_AUTH':
       return { user: null, token: null, isAuthenticated: false, isLoading: false };
     default:
@@ -43,55 +47,67 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
   }
 }
 
-const savedToken = localStorage.getItem('mentorlink_token');
-const savedUserJson = localStorage.getItem('mentorlink_user');
-let savedUser: User | null = null;
+// Tokens used to live in localStorage; remove any left over from older builds.
 try {
-  if (savedUserJson) savedUser = JSON.parse(savedUserJson);
+  localStorage.removeItem('mentorlink_token');
+  localStorage.removeItem('mentorlink_user');
 } catch {
-  savedUser = null;
+  // storage unavailable
 }
 
+// Start in a loading state: the session is restored from the refresh cookie.
 const initialState: AuthState = {
-  user: savedUser,
-  token: savedToken,
-  isAuthenticated: Boolean(savedToken && savedUser),
-  isLoading: false,
+  user: null,
+  token: null,
+  isAuthenticated: false,
+  isLoading: true,
 };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  useEffect(() => {
-    const token = localStorage.getItem('mentorlink_token');
-    if (!token) {
-      dispatch({ type: 'CLEAR_AUTH' });
-      return;
-    }
+  const clearSession = useCallback(() => {
+    setAccessToken(null);
+    dispatch({ type: 'CLEAR_AUTH' });
+  }, []);
 
+  useEffect(() => {
+    let cancelled = false;
     authApi
-      .me()
-      .then((user) => {
-        localStorage.setItem('mentorlink_user', JSON.stringify(user));
-        dispatch({ type: 'SET_AUTH', payload: { user, token } });
+      .refresh()
+      .then(({ token, user }) => {
+        if (!cancelled) dispatch({ type: 'SET_AUTH', payload: { user, token } });
       })
       .catch(() => {
-        localStorage.removeItem('mentorlink_token');
-        localStorage.removeItem('mentorlink_user');
-        dispatch({ type: 'CLEAR_AUTH' });
+        if (!cancelled) clearSession();
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
+
+  // Keep context in sync when the API client silently refreshes the token,
+  // and drop the session when a refresh finally fails.
+  useEffect(() => {
+    const unsubscribe = onAccessTokenChange((token) => {
+      if (token) dispatch({ type: 'SET_TOKEN', payload: token });
+    });
+    onSessionExpired(() => {
+      dispatch({ type: 'CLEAR_AUTH' });
+      const path = window.location.pathname;
+      if (!['/login', '/register', '/onboarding'].includes(path)) {
+        window.location.href = '/login';
+      }
+    });
+    return () => {
+      unsubscribe();
+      onSessionExpired(null);
+    };
   }, []);
 
   const storeSession = useCallback(({ token, user }: { token: string; user: User }) => {
-    localStorage.setItem('mentorlink_token', token);
-    localStorage.setItem('mentorlink_user', JSON.stringify(user));
+    setAccessToken(token);
     dispatch({ type: 'SET_AUTH', payload: { user, token } });
-  }, []);
-
-  const clearSession = useCallback(() => {
-    localStorage.removeItem('mentorlink_token');
-    localStorage.removeItem('mentorlink_user');
-    dispatch({ type: 'CLEAR_AUTH' });
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -143,11 +159,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    localStorage.removeItem('mentorlink_token');
-    localStorage.removeItem('mentorlink_user');
-    dispatch({ type: 'CLEAR_AUTH' });
+    clearSession();
     window.location.href = '/login';
-  }, []);
+  }, [clearSession]);
 
   const setUser = useCallback((user: User) => {
     dispatch({ type: 'SET_AUTH', payload: { user, token: state.token! } });

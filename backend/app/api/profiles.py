@@ -3,7 +3,7 @@
 from flask import jsonify, request
 
 from app.api import api_bp
-from app.api.routes import (
+from app.services.profile_upsert import (
     create_or_update_mentor_profile,
     create_or_update_student_profile,
 )

@@ -4,6 +4,8 @@ import { useAuth } from '@/context/AuthContext';
 import { messagesApi } from '@/api/messages';
 import { openAuthenticatedUpload } from '@/api/uploads';
 import type { Message } from '@/types';
+import { useLiveMessages } from '@/hooks/useLiveMessages';
+import { mergeMessages } from '@/utils/messages';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -80,6 +82,10 @@ export default function StudentMessages() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useLiveMessages(relationshipId, messages, (incoming) => {
+    setMessages((prev) => mergeMessages(prev, incoming));
+  });
+
   async function sendMessage(e: React.FormEvent) {
     e.preventDefault();
     const body = input.trim();
@@ -89,7 +95,7 @@ export default function StudentMessages() {
     setError('');
     try {
       const message = await messagesApi.sendMessage(relationshipId, body);
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => mergeMessages(prev, [message]));
       setInput('');
     } catch (err) {
       setError(errorMessage(err, 'Unable to send the message.'));
@@ -107,7 +113,7 @@ export default function StudentMessages() {
     setUploadError('');
     try {
       const message = await messagesApi.uploadAttachment(relationshipId, file, input);
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => mergeMessages(prev, [message]));
       setInput('');
     } catch (err) {
       setUploadError(errorMessage(err, 'Unable to upload the file.'));

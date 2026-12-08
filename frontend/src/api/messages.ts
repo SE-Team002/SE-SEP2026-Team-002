@@ -61,9 +61,20 @@ export const messagesApi = {
       .get<ApiEnvelope<{ mentees: MentorMentee[] }>>('/mentors/me/mentees')
       .then((r) => unwrap(r.data).mentees),
 
+  /** Most recent page of the conversation, oldest first. */
   getMessages: (relationshipId: string): Promise<Message[]> =>
     apiClient
-      .get<ApiEnvelope<MessagesPage>>(`/mentorships/${relationshipId}/messages`)
+      .get<ApiEnvelope<MessagesPage>>(`/mentorships/${relationshipId}/messages`, {
+        params: { latest: true, per_page: 100 },
+      })
+      .then((r) => unwrap(r.data).messages),
+
+  /** Messages sent after `since` (ISO timestamp), used for polling. */
+  getMessagesSince: (relationshipId: string, since: string): Promise<Message[]> =>
+    apiClient
+      .get<ApiEnvelope<MessagesPage>>(`/mentorships/${relationshipId}/messages`, {
+        params: { since, per_page: 100 },
+      })
       .then((r) => unwrap(r.data).messages),
 
   sendMessage: (relationshipId: string, body: string): Promise<Message> =>

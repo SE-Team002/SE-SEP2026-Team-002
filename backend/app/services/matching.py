@@ -13,6 +13,7 @@ from app.services.embeddings import (
     build_student_profile_text,
     compute_embedding,
     cosine_similarity,
+    model_ready,
 )
 from app.services.mentorship import extract_available_slots
 from app.utils.audit import record_audit
@@ -99,14 +100,17 @@ def score_student_mentor_pair(student_profile, mentor_profile, available_slots=N
     skill_overlap = len(shared)
     slot_overlap = len(matched_slots)
 
+    # Stored vectors come from the model; only trust them while the model is
+    # loaded, otherwise compute both sides with the same fallback.
+    use_stored = model_ready()
     student_vec = (
         getattr(student_profile, "embedding", None)
-        if student_profile is not None else None
+        if use_stored and student_profile is not None else None
     )
     if student_vec is None and student_profile is not None:
         student_vec = compute_embedding(build_student_profile_text(student_profile))
 
-    mentor_vec = getattr(mentor_profile, "embedding", None)
+    mentor_vec = getattr(mentor_profile, "embedding", None) if use_stored else None
     if mentor_vec is None:
         mentor_vec = compute_embedding(build_mentor_profile_text(mentor_profile))
 

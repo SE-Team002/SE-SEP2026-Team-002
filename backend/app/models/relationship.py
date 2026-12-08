@@ -12,8 +12,8 @@ class MentorshipRequest(db.Model):
     __tablename__ = 'mentorship_requests'
 
     id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    student_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    student_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
     
     request_summary = db.Column(db.Text, nullable=False)
     requested_topics = db.Column(db.JSON, default=list)
@@ -48,8 +48,8 @@ class MentorshipRelationship(db.Model):
 
     id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     request_id = db.Column(UUID(as_uuid=True), db.ForeignKey('mentorship_requests.id', ondelete='SET NULL'))
-    student_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    student_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
     
     status = db.Column(
         db.Enum('pending', 'active', 'paused', 'completed', 'cancelled', name='relationship_status_enum'),

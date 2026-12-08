@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, refreshAccessToken } from './client';
 import type { User, UserRole } from '@/types';
 
 export interface LoginPayload {
@@ -78,6 +78,13 @@ export const authApi = {
       })),
 
   logout: () => apiClient.post('/auth/logout').then((r) => r.data),
+
+  /** Restore a session from the httpOnly refresh cookie. */
+  refresh: (): Promise<LoginResponse> =>
+    refreshAccessToken().then(({ token, user }) => ({
+      token,
+      user: normalizeUser(user as BackendUser),
+    })),
 
   me: (): Promise<User> =>
     apiClient.get<{ user?: BackendUser } & BackendUser>('/auth/me').then((r) =>

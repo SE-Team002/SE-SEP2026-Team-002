@@ -5,6 +5,8 @@ import { messagesApi } from '@/api/messages';
 import { openAuthenticatedUpload } from '@/api/uploads';
 import type { PersonBrief } from '@/api/messages';
 import type { Message } from '@/types';
+import { useLiveMessages } from '@/hooks/useLiveMessages';
+import { mergeMessages } from '@/utils/messages';
 
 interface MenteeChat {
   relationshipId: string;
@@ -112,6 +114,18 @@ export default function MentorMessages() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedChat]);
 
+  // Pushed messages land in the chat list; the effect above copies them into view.
+  useLiveMessages(selectedId, messages, (incoming) => {
+    const relationshipId = incoming[0]?.relationship_id;
+    setChats((prev) =>
+      prev.map((chat) =>
+        chat.relationshipId === relationshipId
+          ? { ...chat, messages: mergeMessages(chat.messages, incoming) }
+          : chat
+      )
+    );
+  });
+
   const filteredChats = chats.filter((chat) => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return true;
@@ -131,11 +145,11 @@ export default function MentorMessages() {
     setError('');
     try {
       const message = await messagesApi.sendMessage(selectedChat.relationshipId, body);
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => mergeMessages(prev, [message]));
       setChats((prev) =>
         prev.map((chat) =>
           chat.relationshipId === selectedChat.relationshipId
-            ? { ...chat, messages: [...chat.messages, message] }
+            ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
             : chat
         )
       );
@@ -157,11 +171,11 @@ export default function MentorMessages() {
     setUploadError('');
     try {
       const message = await messagesApi.uploadAttachment(relationshipId, file, input);
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => mergeMessages(prev, [message]));
       setChats((prev) =>
         prev.map((chat) =>
           chat.relationshipId === relationshipId
-            ? { ...chat, messages: [...chat.messages, message] }
+            ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
             : chat
         )
       );

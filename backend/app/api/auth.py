@@ -8,6 +8,7 @@ for Student and Mentor.
 import re
 import secrets
 import uuid
+from datetime import datetime, timezone
 
 from flask import Blueprint, current_app, request, jsonify
 from werkzeug.security import (
@@ -18,16 +19,23 @@ from sqlalchemy.exc import IntegrityError
 
 from flask_jwt_extended import (
     jwt_required,
+    get_jwt,
     get_jwt_identity,
     create_access_token,
-    create_refresh_token
+    create_refresh_token,
+    decode_token,
+    set_refresh_cookies,
+    unset_refresh_cookies,
 )
 
-from app.extensions import db
+from app.extensions import db, limiter
+from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
 from app.services.profiles import user_completeness
 from app.services.google_auth import GoogleTokenError, verify_google_id_token
 from app.utils.audit import record_audit
+from app.utils.auth import current_role, current_user, roles_required
+from app.utils.responses import error, success
 
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -86,6 +94,7 @@ def domain_matches(domain, allowed_domain):
 # ==========================================================
 
 @auth_bp.route("/register", methods=["POST"])
+@limiter.limit("5 per minute;30 per hour")
 def register_user():
 
     try:
@@ -207,6 +216,7 @@ def register_user():
 # ==========================================================
 
 @auth_bp.route("/login", methods=["POST"])
+@limiter.limit("10 per minute;100 per hour")
 def login_user():
 
     try:
@@ -283,14 +293,16 @@ def login_user():
         )
         db.session.commit()
 
-        return jsonify({
+        response = jsonify({
             "success": True,
             "message": "Login successful.",
             "access_token": access_token,
             "refresh_token": refresh_token,
             "token_type": "Bearer",
             "user": user.to_dict()
-        }), 200
+        })
+        set_refresh_cookies(response, refresh_token)
+        return response, 200
 
     except Exception:
         db.session.rollback()
@@ -324,6 +336,7 @@ def google_auth_config():
 # ==========================================================
 
 @auth_bp.route("/google", methods=["POST"])
+@limiter.limit("10 per minute;100 per hour")
 def google_auth():
     client_id = str(current_app.config.get("GOOGLE_CLIENT_ID") or "").strip()
 
@@ -430,7 +443,7 @@ def google_auth():
         )
         db.session.commit()
 
-        return jsonify({
+        response = jsonify({
             "success": True,
             "message": "Google authentication successful.",
             "access_token": access_token,
@@ -438,7 +451,9 @@ def google_auth():
             "token_type": "Bearer",
             "user": user.to_dict(),
             "is_new_user": is_new_user,
-        }), 200
+        })
+        set_refresh_cookies(response, refresh_token)
+        return response, 200
 
     except GoogleTokenError as exc:
         db.session.rollback()
@@ -461,6 +476,7 @@ def google_auth():
 # ==========================================================
 
 @auth_bp.route("/refresh", methods=["POST"])
+@limiter.limit("30 per minute")
 @jwt_required(refresh=True)
 def refresh_access_token():
 
@@ -503,7 +519,8 @@ def refresh_access_token():
         return jsonify({
             "success": True,
             "access_token": new_access_token,
-            "token_type": "Bearer"
+            "token_type": "Bearer",
+            "user": user.to_dict(),
         }), 200
 
     except (ValueError, TypeError, AttributeError):
@@ -522,65 +539,71 @@ def refresh_access_token():
 
 
 # ==========================================================
-# COMMON AUTHENTICATION VALIDATION HELPER
+# LOGOUT
+# POST /api/auth/logout
 # ==========================================================
 
-def get_authenticated_user():
+@auth_bp.route("/logout", methods=["POST"])
+@jwt_required()
+def logout_user():
+    """Revoke the access token plus the refresh token (body or cookie)."""
+    access_claims = get_jwt()
+    identity = str(get_jwt_identity())
+    tokens_to_revoke = [(access_claims["jti"], access_claims["type"])]
 
-    user_id = get_jwt_identity()
+    data = request.get_json(silent=True) or {}
+    refresh_token = data.get("refresh_token") if isinstance(data, dict) else None
+    from_cookie = False
+    if not refresh_token:
+        refresh_token = request.cookies.get(
+            current_app.config.get("JWT_REFRESH_COOKIE_NAME", "")
+        )
+        from_cookie = bool(refresh_token)
+
+    if refresh_token:
+        try:
+            refresh_claims = decode_token(refresh_token, allow_expired=True)
+        except Exception:
+            refresh_claims = None
+
+        if refresh_claims is None or refresh_claims.get("type") != "refresh":
+            if not from_cookie:
+                return error("Invalid refresh token.", 400)
+        elif str(refresh_claims.get("sub")) != identity:
+            if not from_cookie:
+                return error("Refresh token does not belong to this user.", 403)
+        else:
+            tokens_to_revoke.append((refresh_claims["jti"], refresh_claims["type"]))
 
     try:
-        user_uuid = uuid.UUID(str(user_id))
-    except (ValueError, TypeError, AttributeError):
-        return None, (
-            jsonify({
-                "success": False,
-                "authenticated": False,
-                "message": "Invalid user identity."
-            }),
-            401
+        for jti, token_type in tokens_to_revoke:
+            if not TokenBlocklist.query.filter_by(jti=jti).first():
+                db.session.add(TokenBlocklist(
+                    jti=jti,
+                    token_type=token_type,
+                    user_identity=identity,
+                    revoked_at=datetime.now(timezone.utc),
+                ))
+
+        record_audit(
+            "auth.logout",
+            actor_role=access_claims.get("role"),
+            entity_type="user",
+            entity_id=identity,
+            details={"revoked_tokens": len(tokens_to_revoke)},
         )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Logout failed")
+        return error("Unable to logout.", 500)
 
-    user = db.session.get(User, user_uuid)
-
-    if not user:
-        return None, (
-            jsonify({
-                "success": False,
-                "authenticated": False,
-                "message": "User account not found."
-            }),
-            401
-        )
-
-    role = get_enum_value(user.role)
-    status = get_enum_value(user.account_status)
-
-    if role not in ["student", "mentor", "admin"]:
-        return None, (
-            jsonify({
-                "success": False,
-                "authenticated": False,
-                "message": "This account role is not permitted."
-            }),
-            403
-        )
-
-    if status != "active":
-        return None, (
-            jsonify({
-                "success": False,
-                "authenticated": False,
-                "message": "Account is not active.",
-                "account_status": status
-            }),
-            403
-        )
-
-    return {
-        "user": user,
-        "role": role
-    }, None
+    response, status = success(
+        message="Logout successful.",
+        revoked_tokens=len(tokens_to_revoke),
+    )
+    unset_refresh_cookies(response)
+    return response, status
 
 
 # ==========================================================
@@ -589,21 +612,14 @@ def get_authenticated_user():
 # ==========================================================
 
 @auth_bp.route("/validate", methods=["GET"])
-@jwt_required()
+@roles_required()
 def validate_user():
-
-    result, error = get_authenticated_user()
-
-    if error:
-        return error
-
-    return jsonify({
-        "success": True,
-        "authenticated": True,
-        "message": "Authentication successful.",
-        "role": result["role"],
-        "user": result["user"].to_dict()
-    }), 200
+    return success(
+        message="Authentication successful.",
+        authenticated=True,
+        role=current_role(),
+        user=current_user().to_dict(),
+    )
 
 
 # ==========================================================
@@ -612,83 +628,40 @@ def validate_user():
 # ==========================================================
 
 @auth_bp.route("/me", methods=["GET"])
-@jwt_required()
+@roles_required()
 def current_user_profile():
-
-    result, error = get_authenticated_user()
-
-    if error:
-        return error
-
-    user = result["user"]
-    role = result["role"]
-
-    return jsonify({
-        "success": True,
-        "user": user.to_dict(),
-        "role": role,
-        "permissions": ROLE_PERMISSIONS.get(role, []),
-        "onboarding": user_completeness(user),
-    }), 200
+    user = current_user()
+    role = current_role()
+    return success(
+        user=user.to_dict(),
+        role=role,
+        permissions=ROLE_PERMISSIONS.get(role, []),
+        onboarding=user_completeness(user),
+    )
 
 
 # ==========================================================
-# VALIDATE STUDENT
-# GET /api/auth/validate/student
+# VALIDATE STUDENT / MENTOR
+# GET /api/auth/validate/student, /api/auth/validate/mentor
 # ==========================================================
 
 @auth_bp.route("/validate/student", methods=["GET"])
-@jwt_required()
+@roles_required("student")
 def validate_student():
+    return success(
+        message="Student authentication successful.",
+        authenticated=True,
+        role="student",
+        user=current_user().to_dict(),
+    )
 
-    result, error = get_authenticated_user()
-
-    if error:
-        return error
-
-    if result["role"] != "student":
-        return jsonify({
-            "success": False,
-            "authenticated": False,
-            "message": "Student access only.",
-            "actual_role": result["role"]
-        }), 403
-
-    return jsonify({
-        "success": True,
-        "authenticated": True,
-        "role": "student",
-        "message": "Student authentication successful.",
-        "user": result["user"].to_dict()
-    }), 200
-
-
-# ==========================================================
-# VALIDATE MENTOR
-# GET /api/auth/validate/mentor
-# ==========================================================
 
 @auth_bp.route("/validate/mentor", methods=["GET"])
-@jwt_required()
+@roles_required("mentor")
 def validate_mentor():
-
-    result, error = get_authenticated_user()
-
-    if error:
-        return error
-
-    if result["role"] != "mentor":
-        return jsonify({
-            "success": False,
-            "authenticated": False,
-            "message": "Mentor access only.",
-            "actual_role": result["role"]
-        }), 403
-
-    return jsonify({
-        "success": True,
-        "authenticated": True,
-        "role": "mentor",
-        "message": "Mentor authentication successful.",
-        "user": result["user"].to_dict()
-    }), 200
+    return success(
+        message="Mentor authentication successful.",
+        authenticated=True,
+        role="mentor",
+        user=current_user().to_dict(),
+    )

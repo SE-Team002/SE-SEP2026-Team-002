@@ -13,11 +13,6 @@ api_bp = Blueprint(
     url_prefix="/api"
 )
 
-# Import modules that register routes on api_bp.
-# ``routes`` must be imported before ``profiles`` because profiles reuses the
-# profile upsert helpers defined there.
-from app.api import routes  # noqa: E402,F401
-
 # Import existing resource blueprints
 from app.api.auth import auth_bp  # noqa: E402
 from app.api.health import health_bp  # noqa: E402

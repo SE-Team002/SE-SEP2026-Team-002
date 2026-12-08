@@ -23,7 +23,7 @@ python -m venv venv
 ### 2. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app + test tools (use requirements.txt for production)
 ```
 
 ### 3. Environment Configuration
@@ -55,7 +55,18 @@ python -m flask --app run.py db upgrade
 python run.py
 ```
 `run.py` also applies pending migrations automatically when using the local SQLite fallback.
-The server will start on **http://127.0.0.1:8000** (matching the Vite frontend `/api` proxy).
+The server will start on **http://127.0.0.1:8000** (matching the Vite frontend `/api` and `/socket.io` proxies).
+
+`run.py` serves the REST API and the real-time chat WebSocket (Socket.IO). Debug mode and
+network exposure are opt-in: set `FLASK_DEBUG=1` for the debugger/reloader and `HOST=0.0.0.0`
+to listen on all interfaces. The server refuses to start without `SECRET_KEY` and
+`JWT_SECRET_KEY`, and refuses the `.env.example` placeholders when `FLASK_ENV=production`.
+
+For production, run a real server (one worker, because chat rooms live in process memory):
+
+```bash
+gunicorn -w 1 -k gthread --threads 50 -b 0.0.0.0:8000 run:app
+```
 
 ### 5. Optional: Seed Demo Data
 

@@ -83,14 +83,16 @@ export default function AdminRequests() {
         <div className="space-y-4">
           {requests.map((req) => {
             const id = String(req.id);
-            const status = String(req.status || 'pending');
+            const rawStatus = String(req.status || 'pending_review');
+            const status =
+              rawStatus === 'pending_review' ? 'pending' : rawStatus === 'approved_reallotted' ? 'approved' : rawStatus;
             const student = (req.student as Record<string, unknown> | undefined) || {};
             return (
               <div key={id} className="card p-5 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-bold text-sm">{String(student.display_name || req.student_id || 'Student')}</p>
-                    <p className="text-black/60 dark:text-white/60 mt-0.5">{String(req.reason || 'Mentor change requested')}</p>
+                    <p className="text-black/60 dark:text-white/60 mt-0.5">{String(req.detailed_justification || req.reason_category || 'Mentor change requested')}</p>
                   </div>
                   <span className={status === 'approved' ? 'badge-emerald' : status === 'declined' ? 'badge-black' : 'badge-yellow'}>
                     {status}

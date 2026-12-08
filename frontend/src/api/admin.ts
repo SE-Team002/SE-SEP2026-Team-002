@@ -93,7 +93,7 @@ export const adminApi = {
   getAllUsers: (params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
     apiClient
       .get<{ data: { participants: AdminParticipant[]; pagination: Record<string, unknown> } }>(
-        '/v1/admin/users',
+        '/v1/admin/participants',
         { params: { per_page: 100, ...params } },
       )
       .then((r) => r.data.data.participants || []),
@@ -153,8 +153,8 @@ export const adminApi = {
 
   getReallotmentRequests: () =>
     apiClient
-      .get<{ data: { requests: Record<string, unknown>[] } }>('/v1/admin/reallotment-requests')
-      .then((r) => r.data.data.requests || []),
+      .get<{ data: { reallotment_requests: Record<string, unknown>[] } }>('/v1/admin/reallotment-requests')
+      .then((r) => r.data.data.reallotment_requests || []),
 
   approveReallotment: (requestId: string, adminNotes?: string) =>
     apiClient
@@ -163,6 +163,6 @@ export const adminApi = {
 
   declineReallotment: (requestId: string, reason: string) =>
     apiClient
-      .post(`/v1/admin/reallotment-requests/${requestId}/decline`, { reason })
+      .post(`/v1/admin/reallotment-requests/${requestId}/decline`, { admin_notes: reason })
       .then((r) => r.data),
 };

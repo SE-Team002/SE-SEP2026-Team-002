@@ -14,17 +14,24 @@ load_dotenv(BASE_DIR / ".env")
 class Config:
     """Base configuration class."""
 
-    SECRET_KEY = os.getenv(
-        "SECRET_KEY",
-        "mentorlink-default-fallback-secret-key-32b"
-    )
+    # No fallback values: create_app() refuses to start without real secrets.
+    SECRET_KEY = os.getenv("SECRET_KEY")
 
     # JWT Configuration
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
-    JWT_TOKEN_LOCATION = ["headers"]
+    # Access tokens travel in the Authorization header; the refresh token is
+    # also set as an httpOnly cookie so the SPA never has to persist it.
+    JWT_TOKEN_LOCATION = ["headers", "cookies"]
     JWT_HEADER_TYPE = "Bearer"
+    JWT_REFRESH_COOKIE_NAME = "mentorlink_refresh"
+    JWT_REFRESH_COOKIE_PATH = "/api"
+    JWT_COOKIE_SAMESITE = "Strict"
+    JWT_COOKIE_SECURE = os.getenv("JWT_COOKIE_SECURE", "false").lower() == "true"
+    # SameSite=Strict blocks cross-site sends, so the double-submit CSRF
+    # token is not required for the refresh/logout cookie flow.
+    JWT_COOKIE_CSRF_PROTECT = False
 
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
     GOOGLE_ALLOWED_DOMAIN = os.getenv("GOOGLE_ALLOWED_DOMAIN", "iitm.ac.in")
@@ -34,6 +41,22 @@ class Config:
     TESTING = False
     UPLOAD_FOLDER = os.getenv("UPLOAD_FOLDER", str(BASE_DIR / "uploads"))
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB max upload size
+
+    # Rate limiting (Flask-Limiter). Use a shared store such as
+    # redis://host:6379 when running more than one worker process.
+    RATELIMIT_ENABLED = True
+    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+    RATELIMIT_HEADERS_ENABLED = True
+
+    # Socket.IO: origins allowed to open the chat WebSocket directly. The Vite
+    # dev server proxies /socket.io, so same-origin requests always work.
+    SOCKETIO_CORS_ORIGINS = [
+        origin.strip()
+        for origin in os.getenv(
+            "SOCKETIO_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        ).split(",")
+        if origin.strip()
+    ]
 
     # Database settings
     USE_SQLITE_FALLBACK = (
@@ -76,6 +99,7 @@ class TestingConfig(Config):
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
+    RATELIMIT_ENABLED = False
 
 
 class ProductionConfig(Config):
@@ -83,6 +107,7 @@ class ProductionConfig(Config):
 
     DEBUG = False
     TESTING = False
+    JWT_COOKIE_SECURE = True
 
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_size": 10,
