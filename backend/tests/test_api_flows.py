@@ -344,6 +344,7 @@ def test_mentorship_accept_and_close(client, app):
     )
     assert active_view.status_code == 200
     assert active_view.get_json()["data"]["mentorship"]["id"] == relationship_id
+    assert active_view.get_json()["data"]["sessions"] == []
 
     missing_reason = client.post(
         f"/api/v1/mentorships/{relationship_id}/close",

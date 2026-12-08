@@ -132,6 +132,16 @@ export const studentsApi = {
 
   getMeMentorship: () =>
     apiClient
-      .get<{ data: { relationship: Record<string, unknown> | null; mentor: Record<string, unknown> | null; sessions?: Record<string, unknown>[] } }>('/v1/students/me/mentorship')
-      .then((r) => r.data.data),
+      .get<{
+        data: {
+          mentorship: Record<string, unknown> | null;
+          mentor: Record<string, unknown> | null;
+          sessions?: Record<string, unknown>[];
+        };
+      }>('/v1/students/me/mentorship')
+      .then((r) => ({
+        relationship: r.data.data.mentorship || null,
+        mentor: r.data.data.mentor || null,
+        sessions: r.data.data.sessions || [],
+      })),
 };

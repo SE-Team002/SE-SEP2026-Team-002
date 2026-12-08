@@ -116,6 +116,40 @@ export default function OnboardingPage() {
     setRole(newRole);
   }
 
+  async function saveProfile() {
+    if (role === 'student') {
+      await studentsApi.updateMeProfile({
+        cohort: 'Sept-2026',
+        program: studentDegree,
+        academic_level: studentLevel === 'degree_approaching_grad' ? 'Degree' : 'Diploma',
+        career_interests: studentInterests,
+        mentoring_needs: studentNeeds.join(', ') || studentGoal,
+        seeking_mentor: true,
+      });
+    } else {
+      const availabilityPayload = buildAvailabilityPayload(mentorDays, mentorTimeSlots, mentorSlots);
+      const updated = await mentorsApi.updateMeProfile({
+        graduation_year: mentorGradYear,
+        current_role: mentorRole.trim(),
+        company: mentorCompany.trim(),
+        industry: mentorIndustry,
+        max_mentees: mentorCapacity,
+        is_available: true,
+        skills: mentorExpertise,
+        availability: availabilityPayload,
+      });
+      if (updated) {
+        const parsed = parseMentorAvailability(updated.availability, updated.available_slots);
+        setMentorDays(parsed.days);
+        setMentorTimeSlots(parsed.timeSlots);
+        setMentorSlots(parsed.slots);
+        if (typeof updated.max_mentees === 'number' && updated.max_mentees >= 1) {
+          setMentorCapacity(Math.min(MAX_MENTOR_CAPACITY, updated.max_mentees));
+        }
+      }
+    }
+  }
+
   // Handle Profile Submit -> Completion summary step
   async function handleProfileSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -144,38 +178,7 @@ export default function OnboardingPage() {
       if (!token || user?.role !== role) {
         await loginDemo(role);
       }
-
-      if (role === 'student') {
-        await studentsApi.updateMeProfile({
-          cohort: 'Sept-2026',
-          program: studentDegree,
-          academic_level: studentLevel === 'degree_approaching_grad' ? 'Degree' : 'Diploma',
-          career_interests: studentInterests,
-          mentoring_needs: studentNeeds.join(', ') || studentGoal,
-          seeking_mentor: true,
-        });
-      } else {
-        const availabilityPayload = buildAvailabilityPayload(mentorDays, mentorTimeSlots, mentorSlots);
-        const updated = await mentorsApi.updateMeProfile({
-          graduation_year: mentorGradYear,
-          current_role: mentorRole.trim(),
-          company: mentorCompany.trim(),
-          industry: mentorIndustry,
-          max_mentees: mentorCapacity,
-          is_available: true,
-          skills: mentorExpertise,
-          availability: availabilityPayload,
-        });
-        if (updated) {
-          const parsed = parseMentorAvailability(updated.availability, updated.available_slots);
-          setMentorDays(parsed.days);
-          setMentorTimeSlots(parsed.timeSlots);
-          setMentorSlots(parsed.slots);
-          if (typeof updated.max_mentees === 'number' && updated.max_mentees >= 1) {
-            setMentorCapacity(Math.min(MAX_MENTOR_CAPACITY, updated.max_mentees));
-          }
-        }
-      }
+      await saveProfile();
       setStep('allotment');
     } catch (err: unknown) {
       const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
@@ -205,6 +208,7 @@ export default function OnboardingPage() {
         return;
       }
       await loginDemo(role);
+      await saveProfile();
       navigate(portalHome(role));
     } catch (err) {
       const authError = err as { response?: { data?: { message?: string } }; message?: string };

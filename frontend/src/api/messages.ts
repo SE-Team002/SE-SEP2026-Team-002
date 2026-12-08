@@ -71,6 +71,20 @@ export const messagesApi = {
       .post<ApiEnvelope<{ message: Message }>>(`/mentorships/${relationshipId}/messages`, { body })
       .then((r) => unwrap(r.data).message),
 
+  uploadAttachment: (relationshipId: string, file: File, body?: string): Promise<Message> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (body?.trim()) formData.append('body', body.trim());
+
+    return apiClient
+      .post<ApiEnvelope<{ message: Message }>>(
+        `/mentorships/${relationshipId}/attachments`,
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      )
+      .then((r) => unwrap(r.data).message);
+  },
+
   markRead: (relationshipId: string): Promise<unknown> =>
     apiClient.post(`/mentorships/${relationshipId}/messages/read`).then((r) => r.data),
 };

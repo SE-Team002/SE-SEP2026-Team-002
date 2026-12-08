@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send } from 'lucide-react';
+import { Download, FileText, Loader2, Paperclip, Send } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { messagesApi } from '@/api/messages';
+import { openAuthenticatedUpload } from '@/api/uploads';
 import type { Message } from '@/types';
 
 function errorMessage(error: unknown, fallback: string) {
@@ -15,6 +16,13 @@ function formatTime(value: string) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatFileSize(bytes?: number | null) {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function StudentMessages() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -24,9 +32,12 @@ export default function StudentMessages() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [uploadError, setUploadError] = useState('');
   const [notice, setNotice] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -84,6 +95,24 @@ export default function StudentMessages() {
       setError(errorMessage(err, 'Unable to send the message.'));
     } finally {
       setSending(false);
+    }
+  }
+
+  async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !relationshipId || uploading) return;
+
+    setUploading(true);
+    setUploadError('');
+    try {
+      const message = await messagesApi.uploadAttachment(relationshipId, file, input);
+      setMessages((prev) => [...prev, message]);
+      setInput('');
+    } catch (err) {
+      setUploadError(errorMessage(err, 'Unable to upload the file.'));
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -148,14 +177,25 @@ export default function StudentMessages() {
                   >
                     {msg.body}
                     {msg.attachment_url && (
-                      <a
-                        href={msg.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block mt-1 underline"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openAuthenticatedUpload(msg.attachment_url!, {
+                            download: true,
+                            filename: msg.attachment_name || 'attachment',
+                          })
+                        }
+                        className="flex items-center gap-2 mt-2 px-2.5 py-1.5 rounded-xl bg-black/15 dark:bg-white/10 hover:bg-black/25 dark:hover:bg-white/20 text-[11px] font-semibold transition cursor-pointer"
                       >
-                        {msg.attachment_name || 'Attachment'}
-                      </a>
+                        <FileText size={13} />
+                        <span className="truncate max-w-[180px]">
+                          {msg.attachment_name || 'Attachment'}
+                        </span>
+                        {msg.file_size ? (
+                          <span className="opacity-70 font-mono">({formatFileSize(msg.file_size)})</span>
+                        ) : null}
+                        <Download size={12} />
+                      </button>
                     )}
                   </div>
                   <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
@@ -169,21 +209,43 @@ export default function StudentMessages() {
         <div ref={bottomRef} />
       </div>
 
+      {uploadError && (
+        <div className="px-4 py-1.5 bg-rose-500/10 border-t border-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px]">
+          {uploadError}
+        </div>
+      )}
+
       <form
         onSubmit={sendMessage}
-        className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2"
+        className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2 items-center"
       >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.png,.jpg,.jpeg"
+          onChange={handleFileSelected}
+          className="hidden"
+        />
+        <button
+          type="button"
+          disabled={!relationshipId || uploading}
+          onClick={() => fileInputRef.current?.click()}
+          title="Attach PDF, DOCX, PNG, or JPG"
+          className="btn-secondary py-2 px-3 flex items-center justify-center cursor-pointer disabled:opacity-40"
+        >
+          {uploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
+        </button>
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={relationshipId ? 'Type a message...' : 'Messaging unavailable'}
-          disabled={!relationshipId || sending}
+          disabled={!relationshipId || sending || uploading}
           className="input flex-1 text-xs"
         />
         <button
           type="submit"
-          disabled={!relationshipId || sending || !input.trim()}
+          disabled={!relationshipId || sending || uploading || !input.trim()}
           className="btn-primary py-2 px-4 flex items-center gap-1.5 text-xs font-bold shadow-xs cursor-pointer disabled:opacity-40"
         >
           <Send size={13} />

@@ -147,7 +147,9 @@ export const adminApi = {
       .then((r) => r.data.data),
 
   exportCsv: () =>
-    apiClient.get<Blob>('/v1/admin/reports/export', { responseType: 'blob' }).then((r) => r.data),
+    apiClient
+      .get<Blob>('/v1/admin/reports/export.csv', { responseType: 'blob' })
+      .then((r) => r.data),
 
   getReallotmentRequests: () =>
     apiClient

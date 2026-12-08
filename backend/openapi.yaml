@@ -2824,6 +2824,9 @@ components:
                   allOf:
                     - $ref: "#/components/schemas/Relationship"
                   nullable: true
+                sessions:
+                  type: array
+                  items: {$ref: "#/components/schemas/Session"}
 
     AllotmentListResponse:
       allOf:

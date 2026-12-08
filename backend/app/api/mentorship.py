@@ -12,6 +12,7 @@ from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
     relationship_brief,
+    session_brief,
     student_brief,
 )
 from app.utils.audit import record_audit
@@ -69,11 +70,18 @@ def student_active_mentorship():
         )
 
     mentor = db.session.get(User, relationship.mentor_id)
+    sessions = (
+        MentorshipSession.query
+        .filter_by(relationship_id=relationship.id)
+        .order_by(MentorshipSession.scheduled_at.asc())
+        .all()
+    )
 
     return success(
         data={
             "mentorship": relationship_brief(relationship),
             "mentor": mentor_brief(mentor),
+            "sessions": [session_brief(session) for session in sessions],
         }
     )
 
