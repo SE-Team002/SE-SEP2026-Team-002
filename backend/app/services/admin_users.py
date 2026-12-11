@@ -1,12 +1,14 @@
 """Admin user management: participant and mentor listings, onboarding, updates."""
 
 import re
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import selectinload
 from werkzeug.security import generate_password_hash
 
 from app.extensions import db
 from app.models.mentor import MentorProfile
+from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.user import User
 from app.services.admin_common import (
     ACCOUNT_STATUSES,
@@ -22,6 +24,7 @@ from app.utils.audit import record_audit
 from app.utils.auth import enum_value
 from app.utils.validation import MAX_MENTOR_CAPACITY, paginate_query
 
+INACTIVE_STATUSES = {"suspended", "deactivated"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MENTOR_TEXT_FIELDS = (
     "current_role", "company", "industry", "degree_track",
@@ -270,11 +273,15 @@ def update_mentor(user, data, actor):
             raise AdminError("display_name must be 1-150 characters.")
         user.display_name = display_name
 
+    released = None
     if "account_status" in data:
         account_status = str(data["account_status"]).strip().lower()
         if account_status not in ACCOUNT_STATUSES:
             raise AdminError("Invalid account_status.")
+        was_active = enum_value(user.account_status) == "active"
         user.account_status = account_status
+        if was_active and account_status in INACTIVE_STATUSES:
+            released = _release_mentor_mentees(user, account_status, actor)
 
     if profile is not None:
         _apply_profile_updates(profile, data)
@@ -286,10 +293,59 @@ def update_mentor(user, data, actor):
         actor=actor,
         entity_type="user",
         entity_id=user.id,
-        details={"fields": sorted(data.keys())},
+        details={"fields": sorted(data.keys()), **({"released": released} if released else {})},
     )
     db.session.commit()
     return mentor_payload(user)
+
+
+def _release_mentor_mentees(mentor, account_status, actor):
+    """Free a suspended/deactivated mentor's students so they can be re-matched.
+
+    Ends the mentor's active and pending mentorships, returns each student to
+    the matching pool, and cancels requests still waiting in the mentor's inbox.
+    """
+    now = datetime.now(timezone.utc)
+    end_reason = f"mentor_{account_status}"
+
+    relationships = (
+        MentorshipRelationship.query
+        .filter(
+            MentorshipRelationship.mentor_id == mentor.id,
+            MentorshipRelationship.status.in_(["active", "pending"]),
+        )
+        .all()
+    )
+    for relationship in relationships:
+        relationship.status = "cancelled"
+        relationship.ended_at = now
+        relationship.end_reason = end_reason
+        student = db.session.get(User, relationship.student_id)
+        student_profile = getattr(student, "student_profile", None) if student else None
+        if student_profile is not None:
+            student_profile.has_active_mentor = False
+            student_profile.seeking_mentor = True
+
+    if mentor.mentor_profile is not None:
+        mentor.mentor_profile.active_mentee_count = 0
+
+    open_requests = MentorshipRequest.query.filter_by(mentor_id=mentor.id, status="submitted").all()
+    for item in open_requests:
+        item.status = "cancelled"
+        item.admin_notes = f"Cancelled because the mentor account was {account_status}."
+
+    record_audit(
+        "admin.mentor.release_mentees",
+        actor=actor,
+        entity_type="user",
+        entity_id=mentor.id,
+        details={
+            "account_status": account_status,
+            "relationship_ids": [str(r.id) for r in relationships],
+            "cancelled_request_ids": [str(r.id) for r in open_requests],
+        },
+    )
+    return {"relationships": len(relationships), "requests": len(open_requests)}
 
 
 def verify_mentor(user, is_verified, actor):

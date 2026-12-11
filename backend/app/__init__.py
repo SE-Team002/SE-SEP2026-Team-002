@@ -105,7 +105,7 @@ def create_app(config_object=None):
     # --------------------------------------------------
     cors.init_app(
         app,
-        resources={r"/api/*": {"origins": "*"}},
+        resources={r"/api/*": {"origins": app.config.get("CORS_ORIGINS") or []}},
         supports_credentials=True
     )
 

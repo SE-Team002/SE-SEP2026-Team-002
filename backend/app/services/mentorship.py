@@ -206,6 +206,21 @@ def get_relationship(relationship_id):
     return db.session.get(MentorshipRelationship, relationship_id)
 
 
+def pending_allotment_counts():
+    """Map mentor_id (str) -> number of ``pending`` relationships awaiting that mentor.
+
+    Pending allotments (from reallotment) hold a mentor slot until the mentor
+    accepts or rejects them, so capacity checks must count them.
+    """
+    rows = (
+        db.session.query(MentorshipRelationship.mentor_id, db.func.count(MentorshipRelationship.id))
+        .filter(MentorshipRelationship.status == "pending")
+        .group_by(MentorshipRelationship.mentor_id)
+        .all()
+    )
+    return {str(mentor_id): count for mentor_id, count in rows}
+
+
 def pair_role(relationship, user_id):
     """Return 'student', 'mentor' or None for the given relationship."""
     if relationship is None:

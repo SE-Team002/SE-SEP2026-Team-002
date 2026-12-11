@@ -10,6 +10,7 @@ from werkzeug.security import generate_password_hash
 from app.extensions import db
 from app.models.relationship import MentorshipRelationship
 from app.models.user import User
+from tests.test_api_flows import backdate_session
 
 PASSWORD = "TestPass123"
 ADMIN_PASSWORD = "AdminPass123"
@@ -306,6 +307,7 @@ def test_phase4_progress_reports_and_admin_visibility(client, app):
     )
     assert sess.status_code == 201
     sess_id = sess.get_json()["data"]["session"]["id"]
+    backdate_session(app, sess_id)
 
     assert client.post(
         f"/api/v1/sessions/{sess_id}/attendance",
@@ -439,6 +441,7 @@ def test_skill_bridge_radar_rings_progression_and_next_topic(client, app):
     )
     assert sess.status_code == 201
     sess_id = sess.get_json()["data"]["session"]["id"]
+    backdate_session(app, sess_id)
 
     active_bridge = client.get(
         f"/api/v1/dashboard/me/skill-bridge?relationship_id={rel_id}",

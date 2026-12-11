@@ -58,6 +58,16 @@ class Config:
         if origin.strip()
     ]
 
+    # HTTP CORS: browser origins allowed to call /api with credentials (the
+    # refresh-token cookie). A wildcard is not allowed alongside credentials.
+    CORS_ORIGINS = [
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        ).split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
+
     # Database settings
     USE_SQLITE_FALLBACK = (
         os.getenv("USE_SQLITE_FALLBACK", "true").lower() == "true"

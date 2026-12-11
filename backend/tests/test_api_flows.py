@@ -90,6 +90,16 @@ def create_relationship(app, student_email, mentor_email, status="pending"):
         return str(relationship.id)
 
 
+def backdate_session(app, session_id, hours=1):
+    """Move a session's start into the past so attendance can be confirmed."""
+    from app.models.session import MentorshipSession
+
+    with app.app_context():
+        session = db.session.get(MentorshipSession, uuid.UUID(session_id))
+        session.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=hours)
+        db.session.commit()
+
+
 def put_student_profile(client, headers):
     return client.put(
         "/api/v1/students/me/profile",
@@ -478,13 +488,22 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
     )
     assert wrong_admin_actor.status_code == 403
 
-    # Approving an already mentor-activated match returns 409
-    already_active = client.post(
+    # Approving an already mentor-activated match records the admin sign-off
+    signed_off = client.post(
         f"/api/v1/admin/mentorship-requests/{request_id}/decision",
         headers=admin_headers,
         json={"decision": "approve", "notes": "Already active."},
     )
-    assert already_active.status_code == 409
+    assert signed_off.status_code == 200, signed_off.get_json()
+    assert signed_off.get_json()["data"]["relationship"]["status"] == "active"
+
+    # A second approval is a duplicate decision
+    duplicate_approval = client.post(
+        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
+        headers=admin_headers,
+        json={"decision": "approve"},
+    )
+    assert duplicate_approval.status_code == 409
 
     approved_list = client.get(
         "/api/v1/students/me/mentorship-requests?status=approved",
@@ -600,6 +619,7 @@ def test_sessions_progress_and_message_history(client, app):
     )
     assert created.status_code == 201
     session_id = created.get_json()["data"]["session"]["id"]
+    backdate_session(app, session_id)
 
     past = client.post(
         f"/api/v1/mentorships/{relationship_id}/sessions",

@@ -169,7 +169,7 @@ export default function StudentMentorship() {
                   <p className="text-[11px] text-black/50 dark:text-white/50">{s.scheduled_at || ''}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {!s.student_confirmed && s.status !== 'cancelled' && (
+                  {!s.student_confirmed && s.status !== 'cancelled' && s.scheduled_at && new Date(s.scheduled_at) <= new Date() && (
                     <button
                       type="button"
                       onClick={() => handleConfirmSession(s.id)}

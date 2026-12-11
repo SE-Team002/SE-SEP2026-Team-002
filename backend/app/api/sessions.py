@@ -227,6 +227,18 @@ def confirm_attendance(session_id):
     if conducted_at is not None:
         if conducted_at > now:
             return error("conducted_at cannot be in the future.", 400)
+    else:
+        start = session.scheduled_at
+        if start is not None and start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+        if start is not None and start > now:
+            return error(
+                "Attendance can only be confirmed after the session's scheduled time.",
+                409,
+                scheduled_at=iso(session.scheduled_at),
+            )
+
+    if conducted_at is not None:
         session.scheduled_at = conducted_at
 
     if role == "student":

@@ -773,9 +773,15 @@ def admin_decide_mentorship_request(request_id):
         return error("decision must be 'approve' or 'reject'.", 400)
 
     rel_status = enum_value(relationship.status)
-    if decision == "approve" and rel_status != "pending":
+    if decision == "approve" and rel_status not in {"pending", "active"}:
         return error(
-            "This match has already been activated.",
+            "This match is already closed.",
+            409,
+            relationship_status=rel_status,
+        )
+    if decision == "approve" and rel_status == "active" and item.admin_decided_at is not None:
+        return error(
+            "This match has already been approved.",
             409,
             relationship_status=rel_status,
         )
@@ -845,6 +851,34 @@ def admin_decide_mentorship_request(request_id):
                 "relationship": relationship_brief(relationship),
             },
             message="Mentorship match declined.",
+        )
+
+    if rel_status == "active":
+        # Mentor acceptance already activated the match (no admin bottleneck);
+        # approval here records the admin's sign-off without changing capacity.
+        record_audit(
+            "mentorship_request.admin_approve",
+            actor=user,
+            entity_type="mentorship_request",
+            entity_id=item.id,
+            details={
+                "student_id": str(item.student_id),
+                "mentor_id": str(item.mentor_id),
+                "relationship_id": str(relationship.id),
+                "already_active": True,
+            },
+        )
+        db.session.commit()
+        return success(
+            data={
+                "request": mentorship_request_brief(
+                    item,
+                    include_student=True,
+                    include_mentor=True,
+                ),
+                "relationship": relationship_brief(relationship),
+            },
+            message="Mentorship match approved.",
         )
 
     mentor = db.session.get(User, item.mentor_id)

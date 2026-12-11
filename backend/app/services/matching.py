@@ -15,7 +15,7 @@ from app.services.embeddings import (
     cosine_similarity,
     model_ready,
 )
-from app.services.mentorship import extract_available_slots
+from app.services.mentorship import extract_available_slots, pending_allotment_counts
 from app.utils.audit import record_audit
 
 _WORD_RE = re.compile(r"[a-z0-9+.#-]{2,}")
@@ -189,10 +189,16 @@ def run_batch_allotment(actor=None, dry_run=False, min_score=0.0, student_ids=No
             continue
         eligible_students.append((user, profile))
 
+    pending_counts = pending_allotment_counts()
     mentor_pool = {}
     for mentor_user in locked_mentors:
         m_profile = mentor_user.mentor_profile
-        remaining = max((m_profile.max_mentees or 0) - (m_profile.active_mentee_count or 0), 0)
+        remaining = max(
+            (m_profile.max_mentees or 0)
+            - (m_profile.active_mentee_count or 0)
+            - pending_counts.get(str(mentor_user.id), 0),
+            0,
+        )
         if remaining > 0:
             mentor_pool[mentor_user.id] = {
                 "user": mentor_user,

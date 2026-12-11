@@ -15,6 +15,7 @@ from app.models.relationship import (
 from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
+    pending_allotment_counts,
     relationship_brief,
     student_brief,
 )
@@ -123,6 +124,7 @@ def create_reallotment_request(relationship_id):
     )
 
     db.session.add(item)
+    db.session.flush()  # assign item.id before it is written to the audit log
     record_audit(
         "reallotment.request",
         actor=user,
@@ -217,22 +219,28 @@ def approve_reallotment(request_id):
             MentorProfile.active_mentee_count < MentorProfile.max_mentees,
         )
         .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
+        .with_for_update()
         .all()
     )
 
-    pending_rows = (
+    # Slots already spoken for: open requests in the mentor's inbox plus
+    # pending allotments created by earlier reallotments. "accepted" requests
+    # are not counted because they are already in active_mentee_count.
+    request_rows = (
         db.session.query(MentorshipRequest.mentor_id, db.func.count(MentorshipRequest.id))
-        .filter(MentorshipRequest.status.in_(["submitted", "accepted"]))
+        .filter(MentorshipRequest.status == "submitted")
         .group_by(MentorshipRequest.mentor_id)
         .all()
     )
-    pending_counts = {str(mid): cnt for mid, cnt in pending_rows}
+    reserved_counts = {str(mid): cnt for mid, cnt in request_rows}
+    for mid, cnt in pending_allotment_counts().items():
+        reserved_counts[mid] = reserved_counts.get(mid, 0) + cnt
 
     new_mentor = None
     for candidate in candidates:
         m_prof = candidate.mentor_profile
-        pending_cnt = pending_counts.get(str(candidate.id), 0)
-        if (m_prof.active_mentee_count or 0) + pending_cnt < (m_prof.max_mentees or 0):
+        reserved = reserved_counts.get(str(candidate.id), 0)
+        if (m_prof.active_mentee_count or 0) + reserved < (m_prof.max_mentees or 0):
             new_mentor = candidate
             break
 
@@ -263,6 +271,7 @@ def approve_reallotment(request_id):
         started_at=now,
     )
     db.session.add(new_relationship)
+    db.session.flush()  # assign new_relationship.id for the audit log
 
     item.status = "approved_reallotted"
     item.admin_notes = admin_notes
