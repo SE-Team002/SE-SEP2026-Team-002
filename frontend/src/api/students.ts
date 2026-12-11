@@ -137,11 +137,15 @@ export const studentsApi = {
           mentorship: Record<string, unknown> | null;
           mentor: Record<string, unknown> | null;
           sessions?: Record<string, unknown>[];
+          pending_allotment?: Record<string, unknown> | null;
+          pending_mentor?: Record<string, unknown> | null;
         };
       }>('/v1/students/me/mentorship')
       .then((r) => ({
         relationship: r.data.data.mentorship || null,
         mentor: r.data.data.mentor || null,
         sessions: r.data.data.sessions || [],
+        pendingAllotment: r.data.data.pending_allotment || null,
+        pendingMentor: r.data.data.pending_mentor || null,
       })),
 };

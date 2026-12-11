@@ -34,6 +34,7 @@ export default function StudentDashboard() {
   const [profile, setProfile] = useState<MeStudentProfile | null>(null);
   const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
   const [relationship, setRelationship] = useState<Record<string, unknown> | null>(null);
+  const [pendingMentor, setPendingMentor] = useState<Record<string, unknown> | null>(null);
   const [sessions, setSessions] = useState<MentorshipSessionItem[]>([]);
   const [metrics, setMetrics] = useState<SessionMetricsResponse | null>(null);
   const [skillBridge, setSkillBridge] = useState<SkillBridgeResponse | null>(null);
@@ -62,6 +63,7 @@ export default function StudentDashboard() {
         if (mentorship) {
           setRelationship(mentorship.relationship || null);
           setMentor(mentorship.mentor || null);
+          setPendingMentor(mentorship.pendingMentor || null);
           setSessions((mentorship.sessions as unknown as MentorshipSessionItem[]) || []);
         }
       })
@@ -149,6 +151,22 @@ export default function StudentDashboard() {
                 ) : (
                   <p className="text-xs text-black/50 dark:text-white/50">No upcoming session scheduled yet.</p>
                 )}
+              </div>
+            ) : pendingMentor ? (
+              <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="badge-yellow text-[10px]">Pending Allotment</span>
+                  <h2 className="font-bold text-base mt-1">
+                    Waiting for {String(pendingMentor.display_name || 'your assigned mentor')} to accept
+                  </h2>
+                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                    Your mentor match has been assigned and will activate once the mentor accepts it.
+                    You cannot request another mentor until then.
+                  </p>
+                </div>
+                <Link to="/dashboard/student/requests" className="btn-secondary text-xs py-2 px-4 shrink-0">
+                  View Status
+                </Link>
               </div>
             ) : (
               <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

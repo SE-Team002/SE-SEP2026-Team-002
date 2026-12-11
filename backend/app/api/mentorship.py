@@ -61,10 +61,14 @@ def student_active_mentorship():
             .order_by(MentorshipRelationship.started_at.desc())
             .first()
         )
+        pending_mentor = (
+            db.session.get(User, pending.mentor_id) if pending is not None else None
+        )
         return success(
             data={
                 "mentorship": None,
                 "pending_allotment": relationship_brief(pending) if pending else None,
+                "pending_mentor": mentor_brief(pending_mentor) if pending_mentor else None,
             },
             message="No active mentorship assigned yet.",
         )

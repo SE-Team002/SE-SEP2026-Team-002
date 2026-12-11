@@ -46,6 +46,24 @@ export interface MentorMenteeItem {
   };
 }
 
+export interface MentorAllotmentItem {
+  relationship: {
+    id: string;
+    status: string;
+    started_at?: string | null;
+  };
+  student: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+    career_interests?: string[];
+    target_roles?: string[];
+  } | null;
+}
+
 export const mentorsApi = {
   getMeProfile: (): Promise<MeMentorProfile | null> =>
     apiClient
@@ -74,4 +92,17 @@ export const mentorsApi = {
     apiClient
       .get<{ data: { mentees: MentorMenteeItem[] } }>('/v1/mentors/me/mentees')
       .then((r) => r.data.data.mentees || []),
+
+  getAllotments: (): Promise<MentorAllotmentItem[]> =>
+    apiClient
+      .get<{ data: { allotments: MentorAllotmentItem[] } }>('/v1/mentors/me/allotments')
+      .then((r) => r.data.data.allotments || []),
+
+  acceptAllotment: (relationshipId: string) =>
+    apiClient.post(`/v1/mentorships/${relationshipId}/accept`).then((r) => r.data),
+
+  rejectAllotment: (relationshipId: string, reason: string) =>
+    apiClient
+      .post(`/v1/mentorships/${relationshipId}/reject`, { reason })
+      .then((r) => r.data),
 };

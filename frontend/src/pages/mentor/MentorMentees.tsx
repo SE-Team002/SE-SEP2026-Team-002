@@ -38,6 +38,9 @@ export default function MentorMentees() {
   const [planAxes, setPlanAxes] = useState<SkillRadarAxis[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
+  const [planEdits, setPlanEdits] = useState<
+    Record<string, Record<number, Partial<SessionPlanItem>>>
+  >({});
 
   // Progress Update Modal
   const [progressRelId, setProgressRelId] = useState<string | null>(null);
@@ -81,6 +84,50 @@ export default function MentorMentees() {
       .catch(() => setScheduleSuggestions([]));
   }
 
+  /** Apply the mentor's in-session edits to a freshly loaded plan. */
+  function applyPlanEdits(relId: string, source: SessionPlan): SessionPlan {
+    const edits = planEdits[relId];
+    if (!edits) return source;
+    const items = source.items.map((item) =>
+      edits[item.order] ? { ...item, ...edits[item.order] } : item,
+    );
+    return {
+      ...source,
+      items,
+      next_suggested: items.find((i) => i.status === 'suggested') || null,
+    };
+  }
+
+  function handleUpdatePlanItem(order: number, patch: Partial<SessionPlanItem>) {
+    if (!planRelId) return;
+    const relId = planRelId;
+    setPlanEdits((prev) => ({
+      ...prev,
+      [relId]: {
+        ...(prev[relId] || {}),
+        [order]: { ...(prev[relId]?.[order] || {}), ...patch },
+      },
+    }));
+    setPlan((current) => {
+      if (!current) return current;
+      const items = current.items.map((item) =>
+        item.order === order ? { ...item, ...patch } : item,
+      );
+      return {
+        ...current,
+        items,
+        next_suggested: items.find((i) => i.status === 'suggested') || null,
+      };
+    });
+  }
+
+  function handleSchedulePlanItem(item: SessionPlanItem) {
+    const relId = planRelId;
+    if (!relId) return;
+    setPlanRelId(null);
+    openSchedule(relId, item);
+  }
+
   async function openPlan(relId: string, name: string) {
     setPlanRelId(relId);
     setPlanName(name);
@@ -93,7 +140,7 @@ export default function MentorMentees() {
         mentorshipsApi.getSessionPlan(relId),
         mentorshipsApi.getSkillBridge(relId).catch(() => null),
       ]);
-      setPlan(p);
+      setPlan(applyPlanEdits(relId, p));
       setPlanAxes(bridge?.axes || []);
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to load the session plan.'));
@@ -105,12 +152,13 @@ export default function MentorMentees() {
   async function handleScheduleSession(e: React.FormEvent) {
     e.preventDefault();
     if (!sessionRelId) return;
+    const relId = sessionRelId;
     setSavingSession(true);
     setError('');
     setSuccessMsg('');
     try {
       const isoDate = scheduledAt ? new Date(scheduledAt).toISOString() : new Date(Date.now() + 86400000).toISOString();
-      await mentorshipsApi.createSession(sessionRelId, {
+      await mentorshipsApi.createSession(relId, {
         topic: topic.trim(),
         scheduled_at: isoDate,
         duration_minutes: durationMinutes,
@@ -118,6 +166,12 @@ export default function MentorMentees() {
       setSessionRelId(null);
       setTopic('');
       setScheduledAt('');
+      setPlanEdits((prev) => {
+        if (!(relId in prev)) return prev;
+        const next = { ...prev };
+        delete next[relId];
+        return next;
+      });
       setSuccessMsg('Session scheduled successfully.');
       await loadMentees();
     } catch (err) {
@@ -277,8 +331,37 @@ export default function MentorMentees() {
                   </div>
                 </div>
               )}
-              <input required type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="input" />
-              <input type="number" min={15} max={180} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} placeholder="Duration (minutes)" className="input" />
+              <div className="space-y-1">
+                <label htmlFor="session-datetime" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
+                  Date and time
+                </label>
+                <input
+                  id="session-datetime"
+                  required
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="input"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="session-duration" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
+                  Session duration (minutes)
+                </label>
+                <input
+                  id="session-duration"
+                  type="number"
+                  min={15}
+                  max={180}
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                  placeholder="e.g. 45"
+                  className="input"
+                />
+                <p className="text-[10px] text-black/50 dark:text-white/50">
+                  How long the session will run. Enter a value between 15 and 180 minutes (default 45).
+                </p>
+              </div>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setSessionRelId(null)} className="btn-secondary py-2 px-4">Cancel</button>
                 <button type="submit" disabled={savingSession} className="btn-primary py-2 px-4 disabled:opacity-50">
@@ -317,7 +400,12 @@ export default function MentorMentees() {
                   )}
                 </div>
                 <div className="space-y-3">
-                  <SessionPlanList plan={plan} />
+                  <SessionPlanList
+                    plan={plan}
+                    editable
+                    onUpdateItem={handleUpdatePlanItem}
+                    onScheduleItem={handleSchedulePlanItem}
+                  />
                   {plan.next_suggested && (
                     <button
                       type="button"

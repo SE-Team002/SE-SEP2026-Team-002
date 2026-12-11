@@ -6,13 +6,13 @@ import { onAccessTokenChange, onSessionExpired, setAccessToken } from '@/api/cli
 type DemoRole = 'student' | 'mentor' | 'admin';
 
 const DEMO_CREDENTIALS: Record<DemoRole, { email: string; password: string }> = {
-  student: { email: 'student2@mentorlink.local', password: 'DemoPass123' },
-  mentor: { email: 'mentor2@mentorlink.local', password: 'DemoPass123' },
+  student: { email: 'karan.malhotra@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'ishaan.gupta@mentorlink.local', password: 'DemoPass123' },
   admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
 };
 
 interface AuthContextValue extends AuthState {
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   loginDemo: (role: DemoRole) => Promise<void>;
   loginWithGoogle: (idToken: string, role?: 'student' | 'mentor') => Promise<GoogleLoginResponse>;
   logout: () => Promise<void>;
@@ -110,11 +110,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'SET_AUTH', payload: { user, token } });
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string): Promise<User> => {
     dispatch({ type: 'SET_LOADING', payload: true });
     try {
       const session = await authApi.login({ email, password });
       storeSession(session);
+      return session.user;
     } catch (err) {
       clearSession();
       throw err;

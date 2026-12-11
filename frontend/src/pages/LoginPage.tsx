@@ -10,8 +10,8 @@ import BrandMark from '@/components/common/BrandMark';
 import GoogleAuthButton from '@/components/common/GoogleAuthButton';
 
 const DEMO_CREDENTIALS: Record<'student' | 'mentor' | 'admin', { email: string; password: string }> = {
-  student: { email: 'student2@mentorlink.local', password: 'DemoPass123' },
-  mentor: { email: 'mentor2@mentorlink.local', password: 'DemoPass123' },
+  student: { email: 'karan.malhotra@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'ishaan.gupta@mentorlink.local', password: 'DemoPass123' },
   admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
 };
 
@@ -21,6 +21,23 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+
+  async function handleManualLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setLoginError('');
+    try {
+      const signedIn = await login(email.trim(), password);
+      navigate(portalHome(signedIn.role));
+    } catch (err: unknown) {
+      const e2 = err as { response?: { data?: { message?: string } }; message?: string };
+      setLoginError(e2?.response?.data?.message || e2?.message || 'Unable to sign in with these credentials.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleDemoLogin(role: 'student' | 'mentor' | 'admin' = 'student') {
     setLoading(true);
@@ -111,6 +128,44 @@ export default function LoginPage() {
             <p className="text-xs text-red-600 dark:text-red-400 text-center">{loginError}</p>
           )}
           <GoogleAuthButton mode="signin" onCredential={handleGoogleCredential} disabled={loading} />
+
+          {/* Email / password sign-in (local testing accounts) */}
+          <div className="pt-3 border-t border-black/10 dark:border-white/10">
+            <p className="text-[10px] font-medium hazy-label mb-2 text-center">
+              Or sign in with email
+            </p>
+            <form onSubmit={handleManualLogin} className="space-y-2">
+              <input
+                type="email"
+                required
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email (e.g. neha.verma@mentorlink.local)"
+                className="input text-xs"
+              />
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="input text-xs"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary w-full py-2 text-xs disabled:opacity-50"
+              >
+                {loading ? 'Signing in...' : 'Sign in'}
+              </button>
+              <p className="text-[10px] hazy-subtitle text-center">
+                Accounts use <span className="font-mono">firstname.lastname@mentorlink.local</span> and password{' '}
+                <span className="font-mono">DemoPass123</span>.
+              </p>
+            </form>
+          </div>
 
           {/* Quick Demo Portals */}
           <div className="pt-3 border-t border-black/10 dark:border-white/10">

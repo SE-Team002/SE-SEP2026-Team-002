@@ -5,6 +5,7 @@ import { MessageSquare, Users, Calendar, ArrowUpRight, Play, Pause, Square, Cloc
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
 import { mentorshipsApi, type SessionMetricsResponse } from '@/api/mentorships';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
+import AllotmentInbox from '@/components/mentor/AllotmentInbox';
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -105,6 +106,8 @@ export default function MentorDashboard() {
           </div>
         </div>
       </div>
+
+      <AllotmentInbox compact />
 
       <IncomingRequestsPanel compact />
 

@@ -19,6 +19,8 @@ export default function MentorDiscovery() {
   const [mentors, setMentors] = useState<SuggestedMentorItem[]>([]);
   const [studentSkills, setStudentSkills] = useState<string[]>([]);
   const [requests, setRequests] = useState<BackendMentorshipRequest[]>([]);
+  const [pendingMentorName, setPendingMentorName] = useState<string | null>(null);
+  const [activeMentorName, setActiveMentorName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -36,13 +38,24 @@ export default function MentorDiscovery() {
     setLoading(true);
     setLoadError('');
     try {
-      const [suggested, profile, myReqs] = await Promise.all([
+      const [suggested, profile, myReqs, mentorship] = await Promise.all([
         studentsApi.getMeSuggestedMentors(50),
         studentsApi.getMeProfile().catch(() => null),
         studentsApi.getMeRequests().catch(() => []),
+        studentsApi.getMeMentorship().catch(() => null),
       ]);
       setMentors(suggested);
       setRequests(myReqs);
+      setPendingMentorName(
+        mentorship?.pendingMentor
+          ? String(mentorship.pendingMentor.display_name || 'your assigned mentor')
+          : null,
+      );
+      setActiveMentorName(
+        mentorship?.relationship && mentorship.mentor
+          ? String(mentorship.mentor.display_name || 'your mentor')
+          : null,
+      );
       if (profile) {
         setStudentSkills(Array.isArray(profile.skills) ? profile.skills : []);
         if (Array.isArray(profile.career_interests) && profile.career_interests.length > 0) {
@@ -141,6 +154,15 @@ export default function MentorDiscovery() {
     );
   }
 
+  const pairingBlocked = Boolean(pendingMentorName || activeMentorName);
+
+  function requestLabel(sent: boolean, isOpen: boolean) {
+    if (pendingMentorName) return 'Allotment pending';
+    if (activeMentorName) return 'Already matched';
+    if (sent) return 'Request sent';
+    return isOpen ? 'Request mentorship' : 'Inbox full';
+  }
+
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div>
@@ -153,6 +175,26 @@ export default function MentorDiscovery() {
       {loadError && (
         <div className="card p-4 border-red-500/30 text-xs text-red-600 dark:text-red-400">
           {loadError}
+        </div>
+      )}
+
+      {pendingMentorName && (
+        <div className="card p-4 space-y-1 bg-yellow-50 dark:bg-yellow-500/10 border-yellow-300/60 dark:border-yellow-500/30">
+          <span className="badge-yellow text-[10px] font-bold">Pending Allotment</span>
+          <p className="text-xs text-black/70 dark:text-white/70">
+            Your mentor match with <strong className="text-black dark:text-white">{pendingMentorName}</strong> is
+            waiting for the mentor to accept. You can request another mentor once this allotment is resolved.
+          </p>
+        </div>
+      )}
+
+      {activeMentorName && (
+        <div className="card p-4 space-y-1">
+          <span className="badge-emerald text-[10px] font-bold">Active Mentorship</span>
+          <p className="text-xs text-black/70 dark:text-white/70">
+            You are already paired with <strong className="text-black dark:text-white">{activeMentorName}</strong>.
+            Use My Mentorship to request a change.
+          </p>
         </div>
       )}
 
@@ -192,11 +234,11 @@ export default function MentorDiscovery() {
                       </p>
                       <button
                         type="button"
-                        disabled={Boolean(sent) || !mentor.is_open}
+                        disabled={Boolean(sent) || pairingBlocked || !mentor.is_open}
                         onClick={() => openRequest(mentor)}
                         className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
                       >
-                        {sent ? 'Request sent' : mentor.is_open ? 'Request mentorship' : 'Inbox full'}
+                        {requestLabel(Boolean(sent), mentor.is_open)}
                       </button>
                     </article>
                   );
@@ -306,11 +348,11 @@ export default function MentorDiscovery() {
                   </p>
                   <button
                     type="button"
-                    disabled={Boolean(sent) || !mentor.is_open}
+                    disabled={Boolean(sent) || pairingBlocked || !mentor.is_open}
                     onClick={() => openRequest(mentor)}
                     className="btn-primary text-xs py-2 mt-auto disabled:opacity-40"
                   >
-                    {sent ? 'Request sent' : mentor.is_open ? 'Request mentorship' : 'Unavailable'}
+                    {requestLabel(Boolean(sent), mentor.is_open)}
                   </button>
                 </article>
               );

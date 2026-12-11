@@ -1,3 +1,4 @@
+import AllotmentInbox from '@/components/mentor/AllotmentInbox';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
 
 export default function MentorRequests() {
@@ -10,11 +11,9 @@ export default function MentorRequests() {
         </p>
       </div>
 
-      <IncomingRequestsPanel />
+      <AllotmentInbox />
 
-      <div className="card p-6 text-xs text-black/50 dark:text-white/50">
-        No mentor requests right now.
-      </div>
+      <IncomingRequestsPanel />
     </div>
   );
 }

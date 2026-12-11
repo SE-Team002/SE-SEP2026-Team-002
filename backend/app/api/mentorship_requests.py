@@ -479,7 +479,20 @@ def submit_mentorship_request():
 
     pending_relationship = _student_relationship(user.id, "pending")
     if pending_relationship is not None:
-        return error("You already have a match awaiting admin approval.", 409)
+        pending_mentor = db.session.get(User, pending_relationship.mentor_id)
+        pending_mentor_name = (
+            pending_mentor.display_name
+            if pending_mentor is not None
+            else "your assigned mentor"
+        )
+        return error(
+            f"You already have a pending mentor allotment with {pending_mentor_name}. "
+            "It becomes active once that mentor accepts it, so you cannot request "
+            "another mentor until then.",
+            409,
+            pending_relationship_id=str(pending_relationship.id),
+            pending_mentor_id=str(pending_relationship.mentor_id),
+        )
 
     existing = _student_open_request(mentor.id, user.id)
     if existing is not None:

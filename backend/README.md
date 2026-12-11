@@ -74,15 +74,25 @@ gunicorn -w 1 -k gthread --threads 50 -b 0.0.0.0:8000 run:app
 python seed_demo.py
 ```
 
-Demo password: `DemoPass123`
+Demo password: `DemoPass123`. Seeded emails follow `firstname.lastname@mentorlink.local`.
 
 | Role | Email |
 |---|---|
 | Admin | `admin@mentorlink.local` |
-| Student | `student@mentorlink.local` |
-| Student | `student2@mentorlink.local` |
-| Mentor | `mentor@mentorlink.local` |
-| Mentor | `mentor2@mentorlink.local` |
+| Student | `aditi.rao@mentorlink.local` |
+| Student | `karan.malhotra@mentorlink.local` |
+| Student | `aarav.sharma@mentorlink.local` |
+| Student | `diya.patel@mentorlink.local` |
+| Student | `rohan.mehta@mentorlink.local` |
+| Student | `ananya.nair@mentorlink.local` |
+| Student | `kabir.singh@mentorlink.local` |
+| Student | `meera.iyer@mentorlink.local` |
+| Student | `arjun.reddy@mentorlink.local` |
+| Mentor | `vikram.shah@mentorlink.local` |
+| Mentor | `ishaan.gupta@mentorlink.local` |
+| Mentor | `neha.verma@mentorlink.local` |
+| Mentor | `sanjay.rao@mentorlink.local` |
+| Mentor | `priya.menon@mentorlink.local` |
 
 The seed creates a pending allotment and one active mentorship with sessions, messages, and progress updates.
 

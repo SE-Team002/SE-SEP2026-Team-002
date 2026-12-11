@@ -6,6 +6,7 @@ import { studentsApi, type BackendMentorshipRequest } from '@/api/students';
 export default function StudentRequests() {
   const [requests, setRequests] = useState<BackendMentorshipRequest[]>([]);
   const [activeMentorName, setActiveMentorName] = useState<string | null>(null);
+  const [pendingMentorName, setPendingMentorName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -17,6 +18,9 @@ export default function StudentRequests() {
         setRequests(reqs);
         if (mentorship?.relationship && mentorship.mentor) {
           setActiveMentorName(String(mentorship.mentor.display_name || 'Your Mentor'));
+        }
+        if (mentorship?.pendingMentor) {
+          setPendingMentorName(String(mentorship.pendingMentor.display_name || 'your assigned mentor'));
         }
       })
       .finally(() => setLoading(false));
@@ -34,6 +38,17 @@ export default function StudentRequests() {
           Track submitted mentorship requests and active mentor pairings.
         </p>
       </div>
+
+      {pendingMentorName && (
+        <div className="p-4 rounded-2xl space-y-1 bg-yellow-50 dark:bg-yellow-500/10 border border-yellow-300/60 dark:border-yellow-500/30">
+          <span className="badge-yellow text-[10px] font-bold">Pending Allotment</span>
+          <p className="text-xs text-black/70 dark:text-white/70">
+            <strong className="text-black dark:text-white">Waiting on {pendingMentorName}:</strong> your
+            mentor match has been assigned and will activate once the mentor accepts. You cannot request
+            another mentor until this is resolved.
+          </p>
+        </div>
+      )}
 
       {activeMentorName && (
         <div className="p-4 rounded-2xl flex items-center justify-between gap-4 bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
@@ -58,9 +73,15 @@ export default function StudentRequests() {
           <p className="text-xs text-black/60 dark:text-white/60">
             No mentorship requests submitted yet.
           </p>
-          <Link to="/dashboard/student/discover" className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4">
-            Browse Mentors <ArrowRight size={13} />
-          </Link>
+          {pendingMentorName ? (
+            <p className="text-xs text-black/50 dark:text-white/50">
+              New requests are paused until your pending allotment is accepted or declined.
+            </p>
+          ) : (
+            <Link to="/dashboard/student/discover" className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4">
+              Browse Mentors <ArrowRight size={13} />
+            </Link>
+          )}
         </div>
       ) : (
         <div className="space-y-4">

@@ -18,6 +18,8 @@ function errorMessage(error: unknown, fallback: string) {
 export default function StudentMentorship() {
   const [relationship, setRelationship] = useState<Record<string, unknown> | null>(null);
   const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
+  const [pendingAllotment, setPendingAllotment] = useState<Record<string, unknown> | null>(null);
+  const [pendingMentor, setPendingMentor] = useState<Record<string, unknown> | null>(null);
   const [sessions, setSessions] = useState<MentorshipSessionItem[]>([]);
   const [progress, setProgress] = useState<ProgressEntry[]>([]);
   const [sessionPlan, setSessionPlan] = useState<SessionPlan | null>(null);
@@ -39,6 +41,8 @@ export default function StudentMentorship() {
       const rel = data.relationship || null;
       setRelationship(rel);
       setMentor(data.mentor || null);
+      setPendingAllotment(data.pendingAllotment);
+      setPendingMentor(data.pendingMentor);
       if (rel?.id) {
         const relId = String(rel.id);
         const [sessList, progList, plan] = await Promise.all([
@@ -105,17 +109,35 @@ export default function StudentMentorship() {
   }
 
   if (!relationship || !mentor) {
+    const pendingMentorName = pendingMentor
+      ? String(pendingMentor.display_name || 'your assigned mentor')
+      : null;
     return (
       <div className="p-6 max-w-4xl mx-auto space-y-4 text-black dark:text-white">
         <h1 className="text-2xl font-bold tracking-tight">My Mentorship</h1>
-        <div className="card p-8 text-center space-y-3">
-          <p className="text-xs text-black/60 dark:text-white/60">
-            You do not have an active mentorship yet.
-          </p>
-          <Link to="/dashboard/student/discover" className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4">
-            Discover Mentors <ArrowRight size={13} />
-          </Link>
-        </div>
+        {pendingAllotment && pendingMentorName ? (
+          <div className="card p-8 text-center space-y-3">
+            <span className="badge-yellow text-[10px] font-bold">Pending Allotment</span>
+            <h2 className="font-bold text-base">Waiting for {pendingMentorName} to accept</h2>
+            <p className="text-xs text-black/60 dark:text-white/60 max-w-lg mx-auto">
+              Your mentorship change was approved and assigned to {pendingMentorName}. Once they accept,
+              your mentorship will become active here. You cannot request another mentor while this
+              allotment is pending.
+            </p>
+            <Link to="/dashboard/student/requests" className="btn-secondary inline-flex items-center gap-1.5 text-xs py-2 px-4">
+              View request status
+            </Link>
+          </div>
+        ) : (
+          <div className="card p-8 text-center space-y-3">
+            <p className="text-xs text-black/60 dark:text-white/60">
+              You do not have an active mentorship yet.
+            </p>
+            <Link to="/dashboard/student/discover" className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4">
+              Discover Mentors <ArrowRight size={13} />
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
