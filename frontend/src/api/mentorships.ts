@@ -54,7 +54,43 @@ export interface SkillBridgeResponse {
     in_progress?: string[];
     target_gaps?: string[];
   };
+  axes?: SkillRadarAxis[];
   [key: string]: unknown;
+}
+
+export interface SkillRadarAxis {
+  skill: string;
+  tier: string;
+  target_score: number;
+  current_score: number;
+  evidence?: {
+    sessions_completed?: number;
+    tasks_completed?: number;
+    latest_status?: string | null;
+  };
+}
+
+export interface SessionPlanItem {
+  order: number;
+  title: string;
+  focus_skill?: string | null;
+  objective?: string;
+  status: 'done' | 'scheduled' | 'suggested';
+  suggested_duration_minutes?: number;
+  session_id?: string | null;
+  scheduled_at?: string | null;
+}
+
+export interface SessionPlan {
+  relationship_id: string;
+  target_role?: string;
+  total_sessions: number;
+  completed_sessions: number;
+  scheduled_sessions: number;
+  remaining_suggestions: number;
+  next_suggested: SessionPlanItem | null;
+  items: SessionPlanItem[];
+  mentor_can_override?: boolean;
 }
 
 export const mentorshipsApi = {
@@ -113,6 +149,11 @@ export const mentorshipsApi = {
         params: relationshipId ? { relationship_id: relationshipId } : undefined,
       })
       .then((r) => r.data.data),
+
+  getSessionPlan: (relationshipId: string): Promise<SessionPlan> =>
+    apiClient
+      .get<{ data: { plan: SessionPlan } }>(`/v1/mentorships/${relationshipId}/session-plan`)
+      .then((r) => r.data.data.plan),
 
   requestReallotment: (
     relationshipId: string,

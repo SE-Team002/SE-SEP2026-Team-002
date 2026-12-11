@@ -20,6 +20,7 @@ import {
   type SessionMetricsResponse,
   type SkillBridgeResponse,
 } from '@/api/mentorships';
+import SkillRadarChart from '@/components/common/SkillRadarChart';
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -214,6 +215,9 @@ export default function StudentDashboard() {
                   <p className="text-xl font-bold font-mono text-emerald-500">
                     {Math.round(skillBridge.alignment_percent)}% aligned
                   </p>
+                )}
+                {(skillBridge?.axes || []).length >= 3 && (
+                  <SkillRadarChart axes={skillBridge?.axes || []} size={210} />
                 )}
                 {(skillBridge?.rings?.target_gaps || []).length > 0 && (
                   <div className="flex flex-wrap gap-1.5">

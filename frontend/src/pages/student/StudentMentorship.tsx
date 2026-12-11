@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, MessageSquare, ArrowRight, CheckCircle2, RefreshCw, X } from 'lucide-react';
+import { CalendarDays, MessageSquare, ArrowRight, CheckCircle2, RefreshCw, X, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { studentsApi } from '@/api/students';
-import { mentorshipsApi, type MentorshipSessionItem, type ProgressEntry } from '@/api/mentorships';
+import {
+  mentorshipsApi,
+  type MentorshipSessionItem,
+  type ProgressEntry,
+  type SessionPlan,
+} from '@/api/mentorships';
+import SessionPlanList from '@/components/common/SessionPlanList';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -14,6 +20,7 @@ export default function StudentMentorship() {
   const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
   const [sessions, setSessions] = useState<MentorshipSessionItem[]>([]);
   const [progress, setProgress] = useState<ProgressEntry[]>([]);
+  const [sessionPlan, setSessionPlan] = useState<SessionPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState('');
   const [actionError, setActionError] = useState('');
@@ -34,12 +41,14 @@ export default function StudentMentorship() {
       setMentor(data.mentor || null);
       if (rel?.id) {
         const relId = String(rel.id);
-        const [sessList, progList] = await Promise.all([
+        const [sessList, progList, plan] = await Promise.all([
           mentorshipsApi.getSessions(relId).catch(() => []),
           mentorshipsApi.getProgress(relId).catch(() => []),
+          mentorshipsApi.getSessionPlan(relId).catch(() => null),
         ]);
         setSessions(sessList);
         setProgress(progList);
+        setSessionPlan(plan);
       }
     } catch {
       setRelationship(null);
@@ -187,6 +196,18 @@ export default function StudentMentorship() {
           </div>
         )}
       </div>
+
+      {sessionPlan && sessionPlan.items.length > 0 && (
+        <div className="card p-5 space-y-3">
+          <h2 className="font-bold text-sm flex items-center gap-1.5">
+            <Sparkles size={15} className="text-emerald-500" /> Suggested Session Plan
+          </h2>
+          <p className="text-[11px] text-black/50 dark:text-white/50">
+            Personalised from your goals and progress. Your mentor decides what is actually scheduled.
+          </p>
+          <SessionPlanList plan={sessionPlan} />
+        </div>
+      )}
 
       <div className="card p-5 space-y-3">
         <h2 className="font-bold text-sm">Progress Updates ({progress.length})</h2>

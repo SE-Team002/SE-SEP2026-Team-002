@@ -942,7 +942,7 @@ paths:
     get:
       tags: [Sessions]
       summary: Get Skill-Bridge Radar gap analysis and synthesized next topic
-      description: "Computes Student Covered vs. Mentor Benchmark axis scores (0 to 100) and concentric rings (`core`, `bridged`, `active`, `target_gaps`) from completed tasks, confirmed sessions, progress reports, session feedback, and career goals, plus a synthesized next topic."
+      description: "Computes radar axes and concentric rings (`shared_core`, `bridged`, `in_progress`, `target_gaps`) plus a synthesized next topic. Each axis has a `target_score` and an evidence-based `current_score` (0 to 1) built from the skill's ring, confirmed sessions, completed tasks and the latest qualitative progress status (`excellent`, `on_track`, `needs_attention`); the counts are returned in `evidence`. No numeric ratings are used."
       x-user-stories: [Story 1.2, Story 2.2, Story 4.1, Story 6.3]
       operationId: getSkillBridgeRadar
       parameters:
@@ -958,6 +958,27 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+
+  /mentorships/{id}/session-plan:
+    get:
+      tags: [Sessions]
+      summary: Get the personalised session plan for a mentorship
+      description: "Suggests how many sessions to hold and what each covers, from the student's skills, goals and academic level, the mentor's stack, completed and scheduled sessions, session feedback, task completion and progress status. Existing sessions are listed first (`done` / `scheduled`), followed by `suggested` items; the plan is recomputed on every request. Advisory only: the mentor decides what is scheduled, and scheduled sessions always take precedence. Available to the pair members of an active mentorship; admins are denied."
+      operationId: getSessionPlan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: "Session plan: `items` (order, title, focus_skill, objective, status, suggested_duration_minutes, session_id, scheduled_at), `next_suggested`, totals and the `inputs` used."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
 
   /mentorships/{id}/messages:
     get:

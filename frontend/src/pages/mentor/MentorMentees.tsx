@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X } from 'lucide-react';
+import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X, Sparkles } from 'lucide-react';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
-import { mentorshipsApi } from '@/api/mentorships';
+import {
+  mentorshipsApi,
+  type SessionPlan,
+  type SessionPlanItem,
+  type SkillRadarAxis,
+} from '@/api/mentorships';
+import SessionPlanList from '@/components/common/SessionPlanList';
+import SkillRadarChart from '@/components/common/SkillRadarChart';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -21,6 +28,16 @@ export default function MentorMentees() {
   const [scheduledAt, setScheduledAt] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [savingSession, setSavingSession] = useState(false);
+
+  const [scheduleSuggestions, setScheduleSuggestions] = useState<SessionPlanItem[]>([]);
+
+  // Session Plan Modal (AI plan + radar chart)
+  const [planRelId, setPlanRelId] = useState<string | null>(null);
+  const [planName, setPlanName] = useState('');
+  const [plan, setPlan] = useState<SessionPlan | null>(null);
+  const [planAxes, setPlanAxes] = useState<SkillRadarAxis[]>([]);
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState('');
 
   // Progress Update Modal
   const [progressRelId, setProgressRelId] = useState<string | null>(null);
@@ -43,6 +60,47 @@ export default function MentorMentees() {
   useEffect(() => {
     loadMentees();
   }, []);
+
+  /** Open the schedule form pre-filled with the plan's next suggestion. The mentor can change it. */
+  function openSchedule(relId: string, suggestion?: SessionPlanItem | null) {
+    setSessionRelId(relId);
+    setTopic(suggestion?.title || '');
+    if (suggestion?.suggested_duration_minutes) setDurationMinutes(suggestion.suggested_duration_minutes);
+    setScheduleSuggestions([]);
+    mentorshipsApi
+      .getSessionPlan(relId)
+      .then((p) => {
+        const suggested = p.items.filter((i) => i.status === 'suggested');
+        setScheduleSuggestions(suggested.slice(0, 4));
+        const next = suggestion || suggested[0];
+        if (next) {
+          setTopic((current) => current || next.title);
+          if (!suggestion && next.suggested_duration_minutes) setDurationMinutes(next.suggested_duration_minutes);
+        }
+      })
+      .catch(() => setScheduleSuggestions([]));
+  }
+
+  async function openPlan(relId: string, name: string) {
+    setPlanRelId(relId);
+    setPlanName(name);
+    setPlan(null);
+    setPlanAxes([]);
+    setPlanError('');
+    setPlanLoading(true);
+    try {
+      const [p, bridge] = await Promise.all([
+        mentorshipsApi.getSessionPlan(relId),
+        mentorshipsApi.getSkillBridge(relId).catch(() => null),
+      ]);
+      setPlan(p);
+      setPlanAxes(bridge?.axes || []);
+    } catch (err) {
+      setPlanError(errorMessage(err, 'Unable to load the session plan.'));
+    } finally {
+      setPlanLoading(false);
+    }
+  }
 
   async function handleScheduleSession(e: React.FormEvent) {
     e.preventDefault();
@@ -151,12 +209,19 @@ export default function MentorMentees() {
 
                 <div className="text-xs text-black/60 dark:text-white/60 flex items-center gap-1.5">
                   <Calendar size={13} /> {summary.completed}/{summary.total} sessions completed
+                  <button
+                    type="button"
+                    onClick={() => openPlan(rel.id, student?.display_name || 'Student')}
+                    className="ml-auto flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    <Sparkles size={12} /> Session Plan
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs">
                   <button
                     type="button"
-                    onClick={() => setSessionRelId(rel.id)}
+                    onClick={() => openSchedule(rel.id)}
                     className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
                   >
                     <Plus size={13} /> Schedule Session
@@ -190,6 +255,28 @@ export default function MentorMentees() {
             <h2 className="text-lg font-bold">Schedule Mentorship Session</h2>
             <form onSubmit={handleScheduleSession} className="space-y-3 text-xs">
               <input required value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Session topic *" className="input" />
+              {scheduleSuggestions.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-black/50 dark:text-white/50 flex items-center gap-1">
+                    <Sparkles size={11} className="text-emerald-500" /> Suggested from the session plan. Pick one or type your own topic.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {scheduleSuggestions.map((s) => (
+                      <button
+                        key={`${s.order}-${s.title}`}
+                        type="button"
+                        onClick={() => {
+                          setTopic(s.title);
+                          if (s.suggested_duration_minutes) setDurationMinutes(s.suggested_duration_minutes);
+                        }}
+                        className={`badge-yellow px-2 py-0.5 text-[10px] cursor-pointer ${topic === s.title ? 'ring-1 ring-emerald-500' : ''}`}
+                      >
+                        {s.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <input required type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="input" />
               <input type="number" min={15} max={180} value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} placeholder="Duration (minutes)" className="input" />
               <div className="flex justify-end gap-2 pt-1">
@@ -199,6 +286,54 @@ export default function MentorMentees() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {planRelId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-2xl p-6 relative space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <button type="button" onClick={() => setPlanRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
+              <X size={18} />
+            </button>
+            <div>
+              <h2 className="text-lg font-bold">Session Plan · {planName}</h2>
+              <p className="text-[11px] text-black/50 dark:text-white/50">
+                Suggested from the mentee's goals, skills and progress. You decide what is actually scheduled.
+              </p>
+            </div>
+            {planLoading ? (
+              <p className="text-xs text-black/50 dark:text-white/50">Loading plan...</p>
+            ) : planError ? (
+              <p className="text-xs text-red-600 dark:text-red-400">{planError}</p>
+            ) : plan ? (
+              <div className="grid sm:grid-cols-[220px_1fr] gap-5 items-start">
+                <div className="space-y-1">
+                  <h3 className="font-bold text-xs">Strengths and gaps</h3>
+                  {planAxes.length >= 3 ? (
+                    <SkillRadarChart axes={planAxes} size={210} />
+                  ) : (
+                    <p className="text-[11px] text-black/50 dark:text-white/50">Not enough skill data yet.</p>
+                  )}
+                </div>
+                <div className="space-y-3">
+                  <SessionPlanList plan={plan} />
+                  {plan.next_suggested && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const relId = planRelId;
+                        setPlanRelId(null);
+                        openSchedule(relId, plan.next_suggested);
+                      }}
+                      className="btn-primary text-xs py-2 px-3 flex items-center gap-1"
+                    >
+                      <Plus size={13} /> Schedule next suggestion
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       )}

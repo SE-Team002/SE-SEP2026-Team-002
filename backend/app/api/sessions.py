@@ -16,6 +16,7 @@ from app.services.mentorship import (
     progress_brief,
     session_brief,
 )
+from app.services.session_planner import build_session_plan
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
 
@@ -627,6 +628,33 @@ def skill_bridge_radar():
         relationship = query.order_by(MentorshipRelationship.started_at.desc()).first()
 
     return success(data=compute_skill_bridge(user, relationship))
+
+
+# ----------------------------------------------------------
+# GET /api/v1/mentorships/{id}/session-plan
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/session-plan", methods=["GET"])
+@roles_required("student", "mentor")
+def get_session_plan(relationship_id):
+    """Suggested, personalised session plan for an active mentorship.
+
+    The plan is advisory: the mentor decides what is actually scheduled, and
+    scheduled sessions always take precedence over suggestions.
+    """
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+
+    if str(relationship.status) != "active":
+        return error("A session plan is only available for an active mentorship.", 409)
+
+    return success(data={"plan": build_session_plan(relationship)})
 
 
 # ----------------------------------------------------------
