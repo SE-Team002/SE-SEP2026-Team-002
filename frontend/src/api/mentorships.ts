@@ -108,6 +108,8 @@ export interface SessionPlan {
   items: SessionPlanItem[];
   mentor_can_override?: boolean;
   suggested_slots?: SuggestedSlot[];
+  /** Suggestions the mentor removed; they can be restored. */
+  dismissed_items?: { key: string; title: string; focus_skill?: string | null }[];
 }
 
 export const mentorshipsApi = {
@@ -176,7 +178,7 @@ export const mentorshipsApi = {
   updateSessionPlanItem: (
     relationshipId: string,
     itemKey: string,
-    patch: { title?: string; objective?: string; duration_minutes?: number },
+    patch: { title?: string; objective?: string; duration_minutes?: number; dismissed?: boolean },
   ): Promise<SessionPlan> =>
     apiClient
       .patch<{ data: { plan: SessionPlan } }>(
@@ -184,6 +186,14 @@ export const mentorshipsApi = {
         patch,
       )
       .then((r) => r.data.data.plan),
+
+  /** Mentor only: cancel a scheduled session that has not been attended. */
+  cancelSession: (sessionId: string, reason?: string) =>
+    apiClient
+      .post<{ data: { session: MentorshipSessionItem } }>(`/v1/sessions/${sessionId}/cancel`, {
+        reason: reason || undefined,
+      })
+      .then((r) => r.data.data.session),
 
   /** Mentor only: drop an edit and go back to the AI suggestion. */
   resetSessionPlanItem: (relationshipId: string, itemKey: string): Promise<SessionPlan> =>

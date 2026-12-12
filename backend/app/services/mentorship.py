@@ -43,6 +43,8 @@ def student_brief(user):
                 "target_industries": profile.target_industries or [],
                 "preferred_domains": profile.preferred_domains or [],
                 "preferred_slots": profile.preferred_slots or [],
+                "mentoring_needs": profile.mentoring_needs,
+                "current_position": profile.current_position,
                 "resume_url": profile.resume_url,
                 "has_active_mentor": bool(profile.has_active_mentor),
             }

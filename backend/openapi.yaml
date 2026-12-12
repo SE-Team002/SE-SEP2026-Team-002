@@ -781,6 +781,35 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /sessions/{id}/cancel:
+    post:
+      tags: [Sessions & Progress]
+      summary: Mentor cancels a scheduled session
+      description: "Only the pair's mentor, only for a scheduled session with no attendance recorded, in an active mentorship. The session is kept with status `cancelled` (visible to both); the session plan drops it and suggests that topic again. An optional reason is appended to the session notes."
+      operationId: cancelMentorshipSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 500}
+      responses:
+        "200":
+          description: Session cancelled; `data.session` is the updated session.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not scheduled, attendance already recorded, or mentorship not active.
+
   /sessions/{id}/attendance:
     post:
       tags: [Sessions]
@@ -1010,6 +1039,7 @@ paths:
                 title: {type: string, minLength: 1, maxLength: 200}
                 objective: {type: string, maxLength: 1000}
                 duration_minutes: {type: integer, minimum: 15, maximum: 480}
+                dismissed: {type: boolean, description: "true removes the suggestion from the plan (listed in dismissed_items so it can be restored); false brings it back."}
       responses:
         "200":
           description: The updated plan (`data.plan`).
@@ -1751,28 +1781,34 @@ paths:
   /students/me/resume:
     post:
       tags: [Profiles]
-      summary: Upload student CV/resume (PDF, DOCX, PNG, JPG)
-      description: "Uploads a student CV/resume (`PDF`, `DOCX`, `PNG`, or `JPG`) and associates the generated attachment URL with the student profile."
+      summary: Retired - resume file uploads are no longer accepted
+      description: "Always returns 410. Students add a public Google Drive link as `resume_url` on `PUT /students/me/profile` instead."
       x-user-stories: [Story 1.1, Story 1.2]
       operationId: uploadStudentResume
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [file]
-              properties:
-                file: {type: string, format: binary}
+      deprecated: true
       responses:
-        "200":
-          description: Resume uploaded successfully.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
-        "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "410":
+          description: Resume uploads are retired.
+
+  /students/{id}/resume:
+    get:
+      tags: [Profiles]
+      summary: Get a student's resume link, re-checked with Google
+      description: "Visible to the student, admins, and mentors who have a request from or a mentorship with the student. The link is re-checked as a signed-out visitor; `accessible` is false (with a `message`) if the student has since made it private or deleted it. If Google cannot be reached the link is still returned with `status: unavailable`."
+      operationId: getStudentResume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: "`data`: resume_url, accessible, status (public | restricted | not_found | unavailable | invalid), message."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
 
   /mentorships/{id}/attachments:
     post:
@@ -2381,6 +2417,13 @@ components:
         target_industries: {type: array, items: {type: string}}
         preferred_domains: {type: array, items: {type: string}}
         mentoring_needs: {type: string}
+        current_position:
+          type: string
+          maxLength: 150
+          description: "Where the student is today, e.g. 'Support engineer at Acme' or 'Full-time student'. Used by the session plan. Empty string clears it."
+        resume_url:
+          type: string
+          description: "Google Drive (drive.google.com/file/d/...) or Google Docs (docs.google.com/document/d/...) link. Accepted only if Google serves it to a signed-out visitor ('Anyone with the link'); otherwise 400 with a fix-it message, or 503 if Google cannot be reached. Re-checked only when the link changes. Stored in a clean form. Empty string clears it."
         has_active_mentor: {type: boolean}
 
     StudentProfile:
@@ -2397,6 +2440,8 @@ components:
         target_industries: {type: array, items: {type: string}}
         preferred_domains: {type: array, items: {type: string}}
         mentoring_needs: {type: string, nullable: true}
+        current_position: {type: string, nullable: true}
+        resume_url: {type: string, nullable: true, description: Public Google Drive / Docs link.}
         has_active_mentor: {type: boolean}
         profile_updated_at: {type: string, format: date-time, nullable: true}
 

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
+import StudentProfileModal from '@/components/common/StudentProfileModal';
+import type { StudentDetails } from '@/api/students';
 import { mentorsApi, type MentorAllotmentItem } from '@/api/mentors';
 
 function errorMessage(error: unknown, fallback: string) {
@@ -13,6 +15,7 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
+  const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
   async function loadAllotments() {
     setLoading(true);
@@ -92,6 +95,15 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
                   </span>
                 )}
                 <span className="badge-yellow text-[10px]">Awaiting your response</span>
+                {student && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileStudent(student as StudentDetails)}
+                    className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    View profile
+                  </button>
+                )}
               </div>
               {student?.email && (
                 <p className="text-[11px] text-black/50 dark:text-white/50 font-mono">{student.email}</p>
@@ -140,6 +152,9 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
           </div>
         </div>
       ))}
+      {profileStudent && (
+        <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
+      )}
     </div>
   );
 }

@@ -9,6 +9,8 @@ interface StudentProfileForm {
   level: string;
   careerGoal: string;
   mentoringNeeds: string;
+  currentPosition: string;
+  resumeUrl: string;
   targetRoles: string[];
   targetIndustries: string[];
   skills: string[];
@@ -24,6 +26,8 @@ const DEFAULT_FORM: StudentProfileForm = {
   level: 'Diploma',
   careerGoal: '',
   mentoringNeeds: '',
+  currentPosition: '',
+  resumeUrl: '',
   targetRoles: [],
   targetIndustries: [],
   skills: [],
@@ -48,16 +52,12 @@ export default function StudentProfile() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [seekingMentor, setSeekingMentor] = useState(true);
-  const [savingPreference, setSavingPreference] = useState(false);
-  const [preferenceError, setPreferenceError] = useState('');
 
   useEffect(() => {
     studentsApi
       .getMeProfile()
       .then((profile) => {
         if (!profile) return;
-        setSeekingMentor(Boolean(profile.seeking_mentor));
         setForm({
           rollNumber: typeof profile.cohort === 'string' ? profile.cohort : '',
           cgpa: '',
@@ -65,6 +65,8 @@ export default function StudentProfile() {
           level: typeof profile.academic_level === 'string' && profile.academic_level ? profile.academic_level : DEFAULT_FORM.level,
           careerGoal: Array.isArray(profile.career_interests) ? profile.career_interests.join(', ') : '',
           mentoringNeeds: typeof profile.mentoring_needs === 'string' ? profile.mentoring_needs : '',
+          currentPosition: typeof profile.current_position === 'string' ? profile.current_position : '',
+          resumeUrl: typeof profile.resume_url === 'string' ? profile.resume_url : '',
           targetRoles: Array.isArray(profile.target_roles) ? profile.target_roles : [],
           targetIndustries: Array.isArray(profile.target_industries) ? profile.target_industries : [],
           skills: Array.isArray(profile.skills) ? profile.skills : [],
@@ -73,26 +75,8 @@ export default function StudentProfile() {
           githubUrl: '',
         });
       })
-      .catch((error) => setPreferenceError(errorMessage(error, 'Unable to load student profile.')));
+      .catch((error) => setSaveError(errorMessage(error, 'Unable to load student profile.')));
   }, []);
-
-  async function updateSeekingMentor(next: boolean) {
-    setSavingPreference(true);
-    setPreferenceError('');
-    try {
-      await studentsApi.updateMeProfile({
-        cohort: form.rollNumber || 'Sept-2026',
-        program: form.degree,
-        academic_level: form.level,
-        seeking_mentor: next,
-      });
-      setSeekingMentor(next);
-    } catch (error) {
-      setPreferenceError(errorMessage(error, 'Unable to update mentor matching preference.'));
-    } finally {
-      setSavingPreference(false);
-    }
-  }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -136,7 +120,8 @@ export default function StudentProfile() {
         target_industries: form.targetIndustries,
         preferred_domains: form.targetIndustries,
         mentoring_needs: form.mentoringNeeds,
-        seeking_mentor: seekingMentor,
+        current_position: form.currentPosition.trim(),
+        resume_url: form.resumeUrl.trim(),
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -189,31 +174,18 @@ export default function StudentProfile() {
                 {(levelOptions.includes(form.level) ? levelOptions : [form.level, ...levelOptions]).map((l) => <option key={l} value={l} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{l}</option>)}
               </select>
             </div>
+            <div className="sm:col-span-2">
+              <label className="label">Current Position</label>
+              <input
+                name="currentPosition"
+                value={form.currentPosition}
+                onChange={handleChange}
+                maxLength={150}
+                className="input"
+                placeholder="e.g. Full-time student, or Support engineer at Acme"
+              />
+            </div>
           </div>
-        </div>
-
-        <div className="card p-6 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-bold text-black dark:text-white text-base">Mentor Matching</h2>
-            <p className="text-black/50 dark:text-white/50 text-xs mt-1">
-              Opt in to be considered for admin batch allotment. Opting out skips your profile in automatic matching.
-            </p>
-            {preferenceError && (
-              <p className="text-xs text-red-600 dark:text-red-400 mt-2">{preferenceError}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => updateSeekingMentor(!seekingMentor)}
-            disabled={savingPreference}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-              seekingMentor
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 text-black dark:text-white'
-            }`}
-          >
-            {savingPreference ? 'Saving…' : seekingMentor ? 'Opted In' : 'Opted Out'}
-          </button>
         </div>
 
         {/* ══ Career Goals ══ */}
@@ -333,6 +305,19 @@ export default function StudentProfile() {
         {/* ══ Bio & Social Links ══ */}
         <div className="card p-6 space-y-4">
           <h2 className="font-bold text-black dark:text-white text-base">Bio & Portfolio Links</h2>
+          <div>
+            <label className="label">Resume (Google Drive link)</label>
+            <input
+              name="resumeUrl"
+              value={form.resumeUrl}
+              onChange={handleChange}
+              className="input font-mono text-xs"
+              placeholder="https://drive.google.com/file/d/…/view"
+            />
+            <p className="text-[10px] text-black/50 dark:text-white/50 mt-1">
+              In Google Drive choose Share → General access → "Anyone with the link" (Viewer), then paste the link. We check it before saving.
+            </p>
+          </div>
           <div>
             <label className="label">Short Bio</label>
             <textarea name="bio" value={form.bio} onChange={handleChange} rows={3} className="input resize-none" />

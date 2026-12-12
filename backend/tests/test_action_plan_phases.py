@@ -241,37 +241,19 @@ def test_phase2_suggested_mentors_ranking_with_skills_slots_and_goals(client, ap
     assert top["match_score"] > mentors[1]["match_score"]
 
 
-def test_phase3_resume_and_chat_file_uploads_with_access_control(client, app, tmp_path):
+def test_phase3_resume_upload_retired_and_chat_file_uploads_with_access_control(client, app, tmp_path):
     app.config["UPLOAD_FOLDER"] = str(tmp_path)
     admin_headers, student_headers, mentor_headers = _setup_admin_student_mentor(client, app)
     rel_id = _make_active_rel(app)
 
-    bad_resume = client.post(
-        "/api/v1/students/me/resume",
-        headers=student_headers,
-        data={"file": (io.BytesIO(b"malware"), "script.exe")},
-        content_type="multipart/form-data",
-    )
-    assert bad_resume.status_code == 400
-
-    good_resume = client.post(
+    # Resume files are retired in favour of Google Drive links.
+    retired = client.post(
         "/api/v1/students/me/resume",
         headers=student_headers,
         data={"file": (io.BytesIO(b"%PDF-1.4 student cv"), "cv.pdf")},
         content_type="multipart/form-data",
     )
-    assert good_resume.status_code == 200, good_resume.get_json()
-    resume_url = good_resume.get_json()["data"]["resume_url"]
-    assert resume_url.startswith("/api/v1/uploads/resumes/")
-
-    _register(client, "other_s@test.local", role="student", display_name="Other Student")
-    other_student_headers = _bearer(client, "other_s@test.local")
-    mentor_resume = client.get(resume_url, headers=mentor_headers)
-    assert mentor_resume.status_code == 200
-    mentor_resume.close()
-    other_resume = client.get(resume_url, headers=other_student_headers)
-    assert other_resume.status_code == 403
-    other_resume.close()
+    assert retired.status_code == 410
 
     chat_upload = client.post(
         f"/api/v1/mentorships/{rel_id}/attachments",
@@ -531,15 +513,14 @@ def test_negative_validation_and_error_handling_cases(client, app):
     assert bad_date.status_code == 400
     assert "conducted_at" in bad_date.get_json()["message"]
 
-    # 5. Disallowed file extension (.exe) on resume upload returns 400
-    bad_resume = client.post(
-        "/api/v1/students/me/resume",
+    # 5. A resume link that is not a Google Drive link returns 400
+    bad_resume = client.put(
+        "/api/v1/students/me/profile",
         headers=student_headers,
-        data={"file": (io.BytesIO(b"MZ_fake_binary"), "malware.exe")},
-        content_type="multipart/form-data",
+        json={"resume_url": "https://example.com/malware.exe"},
     )
     assert bad_resume.status_code == 400
-    assert bad_resume.get_json()["success"] is False
+    assert "google drive" in bad_resume.get_json()["message"].lower()
 
 
 def test_activity_heatmap_out_of_range_year_validation(client, app):

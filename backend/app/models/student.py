@@ -25,6 +25,8 @@ class StudentProfile(db.Model):
     preferred_domains = db.Column(db.JSON, default=list)
     preferred_slots = db.Column(db.JSON, default=list)
     mentoring_needs = db.Column(db.Text)
+    # Where the student is today, e.g. 'Support engineer at Acme' or 'Full-time student'.
+    current_position = db.Column(db.String(150))
     resume_url = db.Column(db.String(500))
     
     has_active_mentor = db.Column(db.Boolean, default=False)
@@ -46,6 +48,7 @@ class StudentProfile(db.Model):
             'preferred_domains': self.preferred_domains or [],
             'preferred_slots': self.preferred_slots or [],
             'mentoring_needs': self.mentoring_needs,
+            'current_position': self.current_position,
             'resume_url': self.resume_url,
             'has_active_mentor': self.has_active_mentor,
             'seeking_mentor': True if self.seeking_mentor is None else bool(self.seeking_mentor),

@@ -12,6 +12,7 @@ export interface MeStudentProfile {
   preferred_domains: string[];
   preferred_slots: string[];
   mentoring_needs?: string | null;
+  current_position?: string | null;
   resume_url?: string | null;
   has_active_mentor?: boolean;
   seeking_mentor: boolean;
@@ -87,10 +88,49 @@ export interface BackendMentorshipRequest {
     program?: string | null;
     academic_level?: string | null;
     skills?: string[];
+    career_interests?: string[];
+    target_roles?: string[];
+    target_industries?: string[];
+    preferred_slots?: string[];
+    mentoring_needs?: string | null;
+    current_position?: string | null;
+    resume_url?: string | null;
   } | null;
 }
 
+/** Student details shown to mentors and admins in the read-only profile popup. */
+export interface StudentDetails {
+  id: string;
+  display_name: string;
+  email?: string | null;
+  program?: string | null;
+  academic_level?: string | null;
+  cohort?: string | null;
+  current_position?: string | null;
+  skills?: string[];
+  career_interests?: string[];
+  target_roles?: string[];
+  target_industries?: string[];
+  preferred_domains?: string[];
+  preferred_slots?: string[];
+  mentoring_needs?: string | null;
+  resume_url?: string | null;
+}
+
+export interface StudentResumeCheck {
+  resume_url: string | null;
+  accessible: boolean;
+  status: 'public' | 'restricted' | 'not_found' | 'unavailable' | 'invalid';
+  message?: string | null;
+}
+
 export const studentsApi = {
+  /** Re-checks the student's Drive link with Google before handing it out. */
+  getStudentResume: (studentId: string): Promise<StudentResumeCheck> =>
+    apiClient
+      .get<{ data: StudentResumeCheck }>(`/v1/students/${studentId}/resume`)
+      .then((r) => r.data.data),
+
   getMeProfile: (): Promise<MeStudentProfile | null> =>
     apiClient
       .get<{ data: { profile: MeStudentProfile | null } }>('/v1/students/me/profile')

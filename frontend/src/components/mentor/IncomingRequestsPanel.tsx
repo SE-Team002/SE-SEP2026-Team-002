@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
+import StudentProfileModal from '@/components/common/StudentProfileModal';
+import type { StudentDetails } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 import type { BackendMentorshipRequest } from '@/api/students';
 
@@ -14,6 +16,7 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
+  const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
   async function loadRequests() {
     setLoading(true);
@@ -87,6 +90,15 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
                   </span>
                 )}
                 <span className="badge-yellow text-[10px]">Pending</span>
+                {request.student && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileStudent(request.student as StudentDetails)}
+                    className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    View profile
+                  </button>
+                )}
               </div>
               {request.career_goal && (
                 <p className="text-xs text-black/70 dark:text-white/70">
@@ -148,6 +160,9 @@ export default function IncomingRequestsPanel({ compact = false }: { compact?: b
           )}
         </div>
       ))}
+      {profileStudent && (
+        <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
+      )}
     </div>
   );
 }

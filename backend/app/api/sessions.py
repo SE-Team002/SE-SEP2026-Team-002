@@ -632,6 +632,56 @@ def skill_bridge_radar():
 
 
 # ----------------------------------------------------------
+# POST /api/v1/sessions/{id}/cancel
+# ----------------------------------------------------------
+
+@api_bp.route("/sessions/<uuid:session_id>/cancel", methods=["POST"])
+@roles_required("mentor")
+def cancel_session(session_id):
+    """Mentor cancels a scheduled session that has not been attended yet.
+
+    The session is kept (status ``cancelled``) so both sides can still see it;
+    the session plan drops it and suggests that topic again if still needed.
+    """
+    user = current_user()
+    session = db.session.get(MentorshipSession, session_id)
+    if session is None:
+        return error("Session not found.", 404)
+
+    relationship = _relationship(session.relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can cancel its sessions.", 403)
+    if str(relationship.status) != "active":
+        return error("Sessions can only be cancelled for an active mentorship.", 409)
+    if str(session.status) != "scheduled":
+        return error("Only scheduled sessions can be cancelled.", 409)
+    if session.mentor_confirmed or session.student_confirmed:
+        return error("Attendance has already been recorded for this session.", 409)
+
+    data = json_body() or {}
+    reason = str(data.get("reason") or "").strip()
+    if len(reason) > 500:
+        return error("Reason cannot exceed 500 characters.", 400)
+
+    session.status = "cancelled"
+    if reason:
+        note = f"Cancelled by mentor: {reason}"
+        session.notes = f"{session.notes}\n{note}" if session.notes else note
+
+    record_audit(
+        "mentorship.session.cancel",
+        actor=user,
+        entity_type="mentorship_session",
+        entity_id=session.id,
+        details={"relationship_id": str(relationship.id), "reason": reason or None},
+    )
+    db.session.commit()
+    return success(data={"session": session_brief(session)}, message="Session cancelled.")
+
+
+# ----------------------------------------------------------
 # GET /api/v1/mentorships/{id}/session-plan
 # ----------------------------------------------------------
 
@@ -659,7 +709,11 @@ def get_session_plan(relationship_id):
 
 
 def _plan_edit_target(relationship_id, item_key):
-    """Shared checks for editing one suggestion of a mentorship's plan."""
+    """Shared checks for editing one suggestion of a mentorship's plan.
+
+    Suggestions the mentor removed are not in ``items`` but can still be
+    edited (restored) or reset.
+    """
     user = current_user()
     relationship = _relationship(relationship_id)
     if relationship is None:
@@ -670,6 +724,8 @@ def _plan_edit_target(relationship_id, item_key):
         return None, None, error("A session plan is only available for an active mentorship.", 409)
     plan = build_session_plan(relationship)
     item = next((i for i in plan["items"] if i.get("key") == item_key), None)
+    if item is None and any(d["key"] == item_key for d in plan.get("dismissed_items", [])):
+        return user, relationship, None
     if item is None:
         return None, None, error("This plan item no longer exists. Reload the plan.", 404)
     if item["status"] != "suggested":
@@ -690,7 +746,11 @@ def _plan_edit_target(relationship_id, item_key):
 )
 @roles_required("mentor")
 def edit_session_plan_item(relationship_id, item_key):
-    """Save the mentor's change to one AI-suggested session (title, objective, duration)."""
+    """Save the mentor's change to one AI-suggested session.
+
+    Fields: title, objective, duration_minutes, and dismissed (true removes
+    the suggestion from the plan, false brings it back).
+    """
     user, relationship, denied = _plan_edit_target(relationship_id, item_key)
     if denied:
         return denied
@@ -725,8 +785,12 @@ def edit_session_plan_item(relationship_id, item_key):
         if duration < 15 or duration > 480:
             return error("duration_minutes must be between 15 and 480.", 400)
         fields["duration_minutes"] = duration
+    if "dismissed" in data:
+        if not isinstance(data.get("dismissed"), bool):
+            return error("dismissed must be true or false.", 400)
+        fields["dismissed"] = data["dismissed"]
     if not fields:
-        return error("Send at least one of title, objective or duration_minutes.", 400)
+        return error("Send at least one of title, objective, duration_minutes or dismissed.", 400)
 
     edit = SessionPlanEdit.query.filter_by(
         relationship_id=relationship.id, item_key=item_key

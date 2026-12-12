@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X, Sparkles } from 'lucide-react';
+import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X, Sparkles, UserRound } from 'lucide-react';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
 import {
   mentorshipsApi,
@@ -11,6 +11,8 @@ import {
 } from '@/api/mentorships';
 import SessionPlanList from '@/components/common/SessionPlanList';
 import SkillRadarChart from '@/components/common/SkillRadarChart';
+import StudentProfileModal from '@/components/common/StudentProfileModal';
+import type { StudentDetails } from '@/api/students';
 
 /** UTC ISO time -> value for a datetime-local input, in the browser's timezone. */
 function toLocalInputValue(isoTime: string) {
@@ -58,6 +60,7 @@ export default function MentorMentees() {
   const [planAxes, setPlanAxes] = useState<SkillRadarAxis[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
+  const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
   // Progress Update Modal
   const [progressRelId, setProgressRelId] = useState<string | null>(null);
@@ -121,6 +124,38 @@ export default function MentorMentees() {
       duration_minutes: patch.suggested_duration_minutes,
     });
     setPlan(updated);
+  }
+
+  async function handleRemovePlanItem(item: SessionPlanItem) {
+    if (!planRelId || !item.key) return;
+    try {
+      setPlan(await mentorshipsApi.updateSessionPlanItem(planRelId, item.key, { dismissed: true }));
+    } catch (err) {
+      setPlanError(errorMessage(err, 'Unable to remove this suggestion.'));
+    }
+  }
+
+  async function handleRestorePlanItem(key: string) {
+    if (!planRelId) return;
+    try {
+      setPlan(await mentorshipsApi.updateSessionPlanItem(planRelId, key, { dismissed: false }));
+    } catch (err) {
+      setPlanError(errorMessage(err, 'Unable to restore this suggestion.'));
+    }
+  }
+
+  async function handleCancelPlanSession(item: SessionPlanItem) {
+    if (!planRelId || !item.session_id) return;
+    const when = item.scheduled_at ? ` on ${new Date(item.scheduled_at).toLocaleString()}` : '';
+    if (!window.confirm(`Cancel "${item.title}"${when}? Your mentee will see it as cancelled.`)) return;
+    try {
+      await mentorshipsApi.cancelSession(item.session_id);
+      setPlan(await mentorshipsApi.getSessionPlan(planRelId));
+      setSuccessMsg('Session cancelled.');
+      await loadMentees();
+    } catch (err) {
+      setPlanError(errorMessage(err, 'Unable to cancel this session.'));
+    }
   }
 
   async function handleResetPlanItem(item: SessionPlanItem) {
@@ -268,10 +303,19 @@ export default function MentorMentees() {
 
                 <div className="text-xs text-black/60 dark:text-white/60 flex items-center gap-1.5">
                   <Calendar size={13} /> {summary.completed}/{summary.total} sessions completed
+                  {student && (
+                    <button
+                      type="button"
+                      onClick={() => setProfileStudent(student)}
+                      className="ml-auto flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      <UserRound size={12} /> Profile
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => openPlan(rel.id, student?.display_name || 'Student')}
-                    className="ml-auto flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    className={`${student ? 'ml-2' : 'ml-auto'} flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline`}
                   >
                     <Sparkles size={12} /> Session Plan
                   </button>
@@ -433,6 +477,9 @@ export default function MentorMentees() {
                     editable
                     onUpdateItem={handleUpdatePlanItem}
                     onResetItem={handleResetPlanItem}
+                    onRemoveItem={handleRemovePlanItem}
+                    onRestoreItem={handleRestorePlanItem}
+                    onCancelSession={handleCancelPlanSession}
                     onScheduleItem={handleSchedulePlanItem}
                   />
                   {plan.next_suggested && (
@@ -453,6 +500,10 @@ export default function MentorMentees() {
             ) : null}
           </div>
         </div>
+      )}
+
+      {profileStudent && (
+        <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
       )}
 
       {progressRelId && (

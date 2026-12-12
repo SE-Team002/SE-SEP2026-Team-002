@@ -1,3 +1,4 @@
+import type { StudentDetails } from './students';
 import { apiClient } from './client';
 import type { BackendMentorshipRequest } from './students';
 
@@ -31,6 +32,8 @@ export interface AdminParticipant {
   role: 'student' | 'mentor' | 'admin';
   account_status: string;
   created_at?: string | null;
+  /** Present for students: their full profile. */
+  student_profile?: Omit<StudentDetails, 'id' | 'display_name' | 'email'> | null;
 }
 
 export interface AdminMentorRow {

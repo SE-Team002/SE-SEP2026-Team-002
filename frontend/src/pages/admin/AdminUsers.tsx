@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Search, Users, GraduationCap, UserCheck } from 'lucide-react';
 import { adminApi, type AdminParticipant } from '@/api/admin';
+import StudentProfileModal from '@/components/common/StudentProfileModal';
+import type { StudentDetails } from '@/api/students';
 
 type RoleFilter = 'all' | 'student' | 'mentor';
 
@@ -10,6 +12,7 @@ export default function AdminUsers() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
   useEffect(() => {
     adminApi
@@ -116,7 +119,26 @@ export default function AdminUsers() {
               ) : (
                 filtered.map((u) => (
                   <tr key={u.id} className="hover:bg-black/5 dark:hover:bg-white/5">
-                    <td className="px-5 py-3 font-semibold">{u.display_name}</td>
+                    <td className="px-5 py-3 font-semibold">
+                      {u.role === 'student' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProfileStudent({
+                              ...(u.student_profile || {}),
+                              id: u.id,
+                              display_name: u.display_name,
+                              email: u.email,
+                            })
+                          }
+                          className="font-semibold hover:underline text-left"
+                        >
+                          {u.display_name}
+                        </button>
+                      ) : (
+                        u.display_name
+                      )}
+                    </td>
                     <td className="px-5 py-3 font-mono text-[11px]">{u.email}</td>
                     <td className="px-5 py-3 capitalize">{u.role}</td>
                     <td className="px-5 py-3">
@@ -131,6 +153,9 @@ export default function AdminUsers() {
           </table>
         </div>
       </div>
+      {profileStudent && (
+        <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
+      )}
     </div>
   );
 }

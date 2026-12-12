@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, CalendarClock, Sparkles, Pencil, Check, X, CalendarPlus, RotateCcw } from 'lucide-react';
+import { CheckCircle2, CalendarClock, Sparkles, Pencil, Check, X, CalendarPlus, RotateCcw, Trash2, CalendarX } from 'lucide-react';
 import type { SessionPlan, SessionPlanItem } from '@/api/mentorships';
 
 interface SessionPlanListProps {
@@ -13,6 +13,12 @@ interface SessionPlanListProps {
   /** Go back to the AI wording for an edited suggestion. */
   onResetItem?: (item: SessionPlanItem) => void | Promise<void>;
   onScheduleItem?: (item: SessionPlanItem) => void;
+  /** Remove a suggestion from the plan (it can be restored). */
+  onRemoveItem?: (item: SessionPlanItem) => void | Promise<void>;
+  /** Bring back a removed suggestion by key. */
+  onRestoreItem?: (key: string) => void | Promise<void>;
+  /** Cancel a scheduled (not yet attended) session. */
+  onCancelSession?: (item: SessionPlanItem) => void | Promise<void>;
 }
 
 interface Draft {
@@ -35,6 +41,9 @@ export default function SessionPlanList({
   onUpdateItem,
   onResetItem,
   onScheduleItem,
+  onRemoveItem,
+  onRestoreItem,
+  onCancelSession,
 }: SessionPlanListProps) {
   const [editingOrder, setEditingOrder] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -82,6 +91,7 @@ export default function SessionPlanList({
           const style = STATUS_STYLE[item.status] || STATUS_STYLE.suggested;
           const Icon = style.icon;
           const canEdit = editable && item.status === 'suggested';
+          const canCancel = editable && item.status === 'scheduled' && !!item.session_id && !!onCancelSession;
           const isEditing = canEdit && editingOrder === item.order;
 
           return (
@@ -195,7 +205,29 @@ export default function SessionPlanList({
                           <CalendarPlus size={12} />
                         </button>
                       )}
+                      {onRemoveItem && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveItem(item)}
+                          className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-red-600 dark:hover:text-red-400 hover:bg-black/5 dark:hover:bg-white/10"
+                          title="Remove this suggestion"
+                          aria-label="Remove this suggestion"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </div>
+                  )}
+                  {canCancel && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelSession?.(item)}
+                      className="p-1 rounded-md shrink-0 text-black/50 dark:text-white/50 hover:text-red-600 dark:hover:text-red-400 hover:bg-black/5 dark:hover:bg-white/10"
+                      title="Cancel this session"
+                      aria-label="Cancel this session"
+                    >
+                      <CalendarX size={12} />
+                    </button>
                   )}
                 </>
               )}
@@ -203,6 +235,22 @@ export default function SessionPlanList({
           );
         })}
       </ol>
+      {editable && onRestoreItem && (plan.dismissed_items || []).length > 0 && (
+        <div className="text-[10px] text-black/50 dark:text-white/50 flex flex-wrap items-center gap-1.5">
+          <span>Removed suggestions:</span>
+          {(plan.dismissed_items || []).map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              onClick={() => onRestoreItem(d.key)}
+              className="flex items-center gap-1 rounded-full px-2 py-0.5 bg-black/5 dark:bg-white/10 hover:text-emerald-600 dark:hover:text-emerald-400"
+              title="Restore this suggestion"
+            >
+              <RotateCcw size={10} /> {d.title}
+            </button>
+          ))}
+        </div>
+      )}
       {editable && (
         <p className="text-[10px] text-black/40 dark:text-white/40">
           Suggested sessions are AI-generated. Edit the topic, objective or duration, then schedule when you are ready.

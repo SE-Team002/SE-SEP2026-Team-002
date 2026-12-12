@@ -4,7 +4,8 @@ The session plan itself is computed on every request (see
 ``app.services.session_planner``). When a mentor changes a suggestion's
 title, objective or duration, the change is stored here against the item's
 stable key (for example ``focus:docker``) and applied on top of the fresh plan,
-so it survives page reloads and is visible to the student.
+so it survives page reloads and is visible to the student. A mentor can also
+remove a suggestion (``dismissed``) and bring it back later.
 """
 
 import uuid
@@ -32,6 +33,8 @@ class SessionPlanEdit(db.Model):
     title = db.Column(db.String(200))
     objective = db.Column(db.Text)
     duration_minutes = db.Column(db.Integer)
+    # True when the mentor removed this suggestion from the plan (reversible).
+    dismissed = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     updated_by = db.Column(
         UUID(as_uuid=True),
         db.ForeignKey("users.id", ondelete="SET NULL"),

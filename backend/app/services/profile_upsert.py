@@ -6,6 +6,7 @@ from uuid import UUID
 from app.extensions import db
 from app.models.mentor import MentorProfile
 from app.models.student import StudentProfile
+from app.services.drive_links import validate_resume_link
 from app.services.embeddings import (
     build_mentor_profile_text,
     build_student_profile_text,
@@ -29,6 +30,7 @@ def create_or_update_student_profile(user_id, data):
         "preferred_domains",
         "preferred_slots",
         "mentoring_needs",
+        "current_position",
         "resume_url",
         "has_active_mentor",
         "seeking_mentor",
@@ -76,12 +78,34 @@ def create_or_update_student_profile(user_id, data):
                     "message": f"{field} must be a list"
                 }, 400
 
-        if field == "resume_url" and value is not None:
-            if not isinstance(value, str) or len(value) > 500:
+        if field == "current_position" and value is not None:
+            if not isinstance(value, str) or len(value.strip()) > 150:
                 return {
                     "status": "error",
-                    "message": "resume_url must be a string up to 500 characters"
+                    "message": "current_position must be text up to 150 characters"
                 }, 400
+            value = value.strip() or None
+
+        if field == "resume_url" and value is not None:
+            if not isinstance(value, str):
+                return {
+                    "status": "error",
+                    "message": "resume_url must be a Google Drive link"
+                }, 400
+            value = value.strip() or None
+            # Only re-check with Google when the link actually changes, so a
+            # normal profile save does not depend on Google being reachable.
+            current = profile.resume_url if not is_new else None
+            if value is not None and value != current:
+                clean_url, problem = validate_resume_link(value)
+                if problem is not None:
+                    message, status_code = problem
+                    return {
+                        "status": "error",
+                        "message": message,
+                        "field": "resume_url",
+                    }, status_code
+                value = clean_url
 
         # Boolean fields
         if field in {"has_active_mentor", "seeking_mentor"}:

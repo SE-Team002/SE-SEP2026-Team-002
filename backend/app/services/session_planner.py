@@ -36,9 +36,32 @@ from app.services.scheduling import suggest_slots
 from app.utils.auth import enum_value
 from app.utils.validation import iso
 
+import re
+
 MAX_FOCUS_SESSIONS = 6
 DEFAULT_DURATION = 45
 FOUNDATION_DURATION = 60  # Foundation-level students get longer, slower sessions
+
+
+# Words that show the student already works (or interns) somewhere. Such a
+# student gets applied sessions that build on their job instead of basics.
+_WORKING_WORDS = {
+    "engineer", "analyst", "developer", "manager", "consultant", "intern",
+    "internship", "working", "employed", "scientist", "designer", "associate",
+    "executive", "lead", "officer", "specialist", "administrator", "architect",
+    "programmer", "tester", "accountant", "teacher", "freelancer", "founder",
+    "employee", "job", "experience", "years",
+}
+_NOT_WORKING_WORDS = {"unemployed", "fresher", "none", "nil", "not working", "looking for"}
+
+
+def is_working_position(position):
+    """True when ``current_position`` describes a job or internship."""
+    text = (position or "").strip().lower()
+    if not text or any(phrase in text for phrase in _NOT_WORKING_WORDS):
+        return False
+    words = set(re.findall(r"[a-z]+", text))
+    return bool(words & _WORKING_WORDS)
 
 
 def _session_text(session):
@@ -141,7 +164,11 @@ def build_session_plan(relationship):
     rings = bridge["rings"]
     target_role = bridge.get("target_role") or "your target role"
     academic_level = (sp.academic_level or "").strip() if sp else ""
-    duration = FOUNDATION_DURATION if academic_level.lower() == "foundation" else DEFAULT_DURATION
+    current_position = ((sp.current_position or "").strip() if sp else "") or None
+    working = is_working_position(current_position)
+    # A working student gets applied sessions even at Foundation level.
+    foundation = academic_level.lower() == "foundation" and not working
+    duration = FOUNDATION_DURATION if foundation else DEFAULT_DURATION
 
     sessions = (
         MentorshipSession.query.filter_by(relationship_id=relationship.id)
@@ -223,16 +250,20 @@ def build_session_plan(relationship):
     for skill in focus:
         if skill in reinforce:
             continue
-        foundation = academic_level.lower() == "foundation"
+        if foundation:
+            objective = f"Build the basics of {skill} with guided exercises."
+        elif working:
+            objective = (
+                f"Work on {skill} using real examples from your job as {current_position}, "
+                f"aimed at {target_role}, and agree a deliverable."
+            )
+        else:
+            objective = f"Apply {skill} to a {target_role} style task and agree a deliverable."
         suggestions.append(
             _item(
                 0,
                 f"{skill} fundamentals" if foundation else f"{skill} for {target_role}",
-                (
-                    f"Build the basics of {skill} with guided exercises."
-                    if foundation
-                    else f"Apply {skill} to a {target_role} style task and agree a deliverable."
-                ),
+                objective,
                 focus_skill=skill,
                 duration=duration,
                 key=f"focus:{skill_slug(skill)}",
@@ -253,9 +284,23 @@ def build_session_plan(relationship):
     #    and then scheduled under that name is already covered, so drop it.
     edits = plan_edits_for(relationship.id)
     session_topics = [i["title"] for i in items]
+    dismissed = []
     for suggestion in suggestions:
         edit = edits.get(suggestion["key"])
-        if edit is not None:
+        if edit is not None and edit.dismissed:
+            # Removed by the mentor; listed separately so it can be restored.
+            dismissed.append(
+                {
+                    "key": suggestion["key"],
+                    "title": edit.title or suggestion["title"],
+                    "focus_skill": suggestion["focus_skill"],
+                }
+            )
+            continue
+        has_wording = edit is not None and (
+            edit.title or edit.objective is not None or edit.duration_minutes
+        )
+        if has_wording:
             _apply_edit(suggestion, edit)
             if any(_same_topic(suggestion["title"], topic) for topic in session_topics):
                 continue
@@ -278,6 +323,8 @@ def build_session_plan(relationship):
         "items": items,
         "inputs": {
             "academic_level": academic_level or None,
+            "current_position": current_position,
+            "experience": "working" if working else "student",
             "target_role": target_role,
             "student_skills": list((sp.skills or []) if sp else []),
             "focus_skills": focus,
@@ -286,6 +333,7 @@ def build_session_plan(relationship):
         },
         "suggested_slots": suggested_slots,
         "edited_items": sum(1 for i in items if i.get("edited_by_mentor")),
+        "dismissed_items": dismissed,
         "mentor_can_override": True,
         "generated_at": iso(datetime.now(timezone.utc)),
     }

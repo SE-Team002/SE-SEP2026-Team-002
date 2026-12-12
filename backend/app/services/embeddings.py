@@ -189,6 +189,7 @@ def build_student_profile_text(profile):
     if profile is None:
         return ""
     parts = [
+        f"Current position: {(getattr(profile, 'current_position', None) or '').strip()}",
         f"Skills: {_join_items(profile.skills)}",
         f"Interests: {_join_items(profile.career_interests)}",
         f"Target roles: {_join_items(profile.target_roles)}",

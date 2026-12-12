@@ -13,7 +13,7 @@ import {
   CheckCircle2,
   Target,
 } from 'lucide-react';
-import { studentsApi, type MeStudentProfile } from '@/api/students';
+import { studentsApi } from '@/api/students';
 import {
   mentorshipsApi,
   type MentorshipSessionItem,
@@ -31,7 +31,6 @@ function formatTime(totalSeconds: number) {
 
 export default function StudentDashboard() {
   const { user } = useAuth();
-  const [profile, setProfile] = useState<MeStudentProfile | null>(null);
   const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
   const [relationship, setRelationship] = useState<Record<string, unknown> | null>(null);
   const [pendingMentor, setPendingMentor] = useState<Record<string, unknown> | null>(null);
@@ -51,13 +50,11 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     Promise.all([
-      studentsApi.getMeProfile().catch(() => null),
       studentsApi.getMeMentorship().catch(() => null),
       mentorshipsApi.getSessionMetrics().catch(() => null),
       mentorshipsApi.getSkillBridge().catch(() => null),
     ])
-      .then(([prof, mentorship, sessMetrics, bridge]) => {
-        setProfile(prof);
+      .then(([mentorship, sessMetrics, bridge]) => {
         setMetrics(sessMetrics);
         setSkillBridge(bridge);
         if (mentorship) {
@@ -171,10 +168,7 @@ export default function StudentDashboard() {
             ) : (
               <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <span className="badge-yellow text-[10px]">
-                    {profile?.seeking_mentor === false ? 'Opted Out of Matching' : 'Seeking Mentor'}
-                  </span>
-                  <h2 className="font-bold text-base mt-1">No active mentor paired yet</h2>
+                  <h2 className="font-bold text-base">No active mentor paired yet</h2>
                   <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
                     Browse AI-ranked mentors in Mentor Discovery and submit a mentorship request.
                   </p>

@@ -39,6 +39,12 @@ export interface MentorMenteeItem {
     skills?: string[];
     career_interests?: string[];
     target_roles?: string[];
+    target_industries?: string[];
+    preferred_domains?: string[];
+    preferred_slots?: string[];
+    mentoring_needs?: string | null;
+    current_position?: string | null;
+    resume_url?: string | null;
   } | null;
   session_summary?: {
     total: number;
@@ -61,6 +67,12 @@ export interface MentorAllotmentItem {
     skills?: string[];
     career_interests?: string[];
     target_roles?: string[];
+    target_industries?: string[];
+    preferred_domains?: string[];
+    preferred_slots?: string[];
+    mentoring_needs?: string | null;
+    current_position?: string | null;
+    resume_url?: string | null;
   } | null;
 }
 
