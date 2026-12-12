@@ -7,9 +7,28 @@ import {
   type SessionPlan,
   type SessionPlanItem,
   type SkillRadarAxis,
+  type SuggestedSlot,
 } from '@/api/mentorships';
 import SessionPlanList from '@/components/common/SessionPlanList';
 import SkillRadarChart from '@/components/common/SkillRadarChart';
+
+/** UTC ISO time -> value for a datetime-local input, in the browser's timezone. */
+function toLocalInputValue(isoTime: string) {
+  const d = new Date(isoTime);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function slotLabel(isoTime: string) {
+  return new Date(isoTime).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -30,6 +49,7 @@ export default function MentorMentees() {
   const [savingSession, setSavingSession] = useState(false);
 
   const [scheduleSuggestions, setScheduleSuggestions] = useState<SessionPlanItem[]>([]);
+  const [slotSuggestions, setSlotSuggestions] = useState<SuggestedSlot[]>([]);
 
   // Session Plan Modal (AI plan + radar chart)
   const [planRelId, setPlanRelId] = useState<string | null>(null);
@@ -38,9 +58,6 @@ export default function MentorMentees() {
   const [planAxes, setPlanAxes] = useState<SkillRadarAxis[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
-  const [planEdits, setPlanEdits] = useState<
-    Record<string, Record<number, Partial<SessionPlanItem>>>
-  >({});
 
   // Progress Update Modal
   const [progressRelId, setProgressRelId] = useState<string | null>(null);
@@ -64,12 +81,17 @@ export default function MentorMentees() {
     loadMentees();
   }, []);
 
-  /** Open the schedule form pre-filled with the plan's next suggestion. The mentor can change it. */
+  /**
+   * Open the schedule form pre-filled with the plan's next suggestion and the
+   * next free time from the mentor's availability. The mentor can change both.
+   */
   function openSchedule(relId: string, suggestion?: SessionPlanItem | null) {
     setSessionRelId(relId);
     setTopic(suggestion?.title || '');
+    setScheduledAt('');
     if (suggestion?.suggested_duration_minutes) setDurationMinutes(suggestion.suggested_duration_minutes);
     setScheduleSuggestions([]);
+    setSlotSuggestions([]);
     mentorshipsApi
       .getSessionPlan(relId)
       .then((p) => {
@@ -80,45 +102,34 @@ export default function MentorMentees() {
           setTopic((current) => current || next.title);
           if (!suggestion && next.suggested_duration_minutes) setDurationMinutes(next.suggested_duration_minutes);
         }
+        const slots = p.suggested_slots || [];
+        setSlotSuggestions(slots);
+        if (slots[0]) setScheduledAt((current) => current || toLocalInputValue(slots[0].start));
       })
-      .catch(() => setScheduleSuggestions([]));
+      .catch(() => {
+        setScheduleSuggestions([]);
+        setSlotSuggestions([]);
+      });
   }
 
-  /** Apply the mentor's in-session edits to a freshly loaded plan. */
-  function applyPlanEdits(relId: string, source: SessionPlan): SessionPlan {
-    const edits = planEdits[relId];
-    if (!edits) return source;
-    const items = source.items.map((item) =>
-      edits[item.order] ? { ...item, ...edits[item.order] } : item,
-    );
-    return {
-      ...source,
-      items,
-      next_suggested: items.find((i) => i.status === 'suggested') || null,
-    };
-  }
-
-  function handleUpdatePlanItem(order: number, patch: Partial<SessionPlanItem>) {
-    if (!planRelId) return;
-    const relId = planRelId;
-    setPlanEdits((prev) => ({
-      ...prev,
-      [relId]: {
-        ...(prev[relId] || {}),
-        [order]: { ...(prev[relId]?.[order] || {}), ...patch },
-      },
-    }));
-    setPlan((current) => {
-      if (!current) return current;
-      const items = current.items.map((item) =>
-        item.order === order ? { ...item, ...patch } : item,
-      );
-      return {
-        ...current,
-        items,
-        next_suggested: items.find((i) => i.status === 'suggested') || null,
-      };
+  /** Save the mentor's edit on the server so it survives reloads and the student sees it. */
+  async function handleUpdatePlanItem(item: SessionPlanItem, patch: Partial<SessionPlanItem>) {
+    if (!planRelId || !item.key) return;
+    const updated = await mentorshipsApi.updateSessionPlanItem(planRelId, item.key, {
+      title: patch.title,
+      objective: patch.objective,
+      duration_minutes: patch.suggested_duration_minutes,
     });
+    setPlan(updated);
+  }
+
+  async function handleResetPlanItem(item: SessionPlanItem) {
+    if (!planRelId || !item.key) return;
+    try {
+      setPlan(await mentorshipsApi.resetSessionPlanItem(planRelId, item.key));
+    } catch (err) {
+      setPlanError(errorMessage(err, 'Unable to restore the AI suggestion.'));
+    }
   }
 
   function handleSchedulePlanItem(item: SessionPlanItem) {
@@ -140,7 +151,7 @@ export default function MentorMentees() {
         mentorshipsApi.getSessionPlan(relId),
         mentorshipsApi.getSkillBridge(relId).catch(() => null),
       ]);
-      setPlan(applyPlanEdits(relId, p));
+      setPlan(p);
       setPlanAxes(bridge?.axes || []);
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to load the session plan.'));
@@ -166,12 +177,6 @@ export default function MentorMentees() {
       setSessionRelId(null);
       setTopic('');
       setScheduledAt('');
-      setPlanEdits((prev) => {
-        if (!(relId in prev)) return prev;
-        const next = { ...prev };
-        delete next[relId];
-        return next;
-      });
       setSuccessMsg('Session scheduled successfully.');
       await loadMentees();
     } catch (err) {
@@ -343,6 +348,29 @@ export default function MentorMentees() {
                   onChange={(e) => setScheduledAt(e.target.value)}
                   className="input"
                 />
+                {slotSuggestions.length > 0 && (
+                  <div className="space-y-1 pt-0.5">
+                    <p className="text-[11px] text-black/50 dark:text-white/50 flex items-center gap-1">
+                      <Sparkles size={11} className="text-emerald-500" /> Free times from your availability. Pick one or choose your own.
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {slotSuggestions.map((slot) => {
+                        const value = toLocalInputValue(slot.start);
+                        return (
+                          <button
+                            key={slot.start}
+                            type="button"
+                            onClick={() => setScheduledAt(value)}
+                            title={`Availability: ${slot.availability_slot}`}
+                            className={`badge-yellow px-2 py-0.5 text-[10px] cursor-pointer ${scheduledAt === value ? 'ring-1 ring-emerald-500' : ''}`}
+                          >
+                            {slotLabel(slot.start)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="space-y-1">
                 <label htmlFor="session-duration" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
@@ -404,6 +432,7 @@ export default function MentorMentees() {
                     plan={plan}
                     editable
                     onUpdateItem={handleUpdatePlanItem}
+                    onResetItem={handleResetPlanItem}
                     onScheduleItem={handleSchedulePlanItem}
                   />
                   {plan.next_suggested && (

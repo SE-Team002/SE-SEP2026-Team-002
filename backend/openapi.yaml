@@ -974,7 +974,58 @@ paths:
             format: uuid
       responses:
         "200":
-          description: "Session plan: `items` (order, title, focus_skill, objective, status, suggested_duration_minutes, session_id, scheduled_at), `next_suggested`, totals and the `inputs` used."
+          description: "Session plan: `items` (key, order, title, focus_skill, objective, status, suggested_duration_minutes, session_id, scheduled_at, edited_by_mentor, ai_title when edited), `next_suggested`, `suggested_slots` (next free times from the mentor's weekly availability that do not clash with scheduled sessions: start in UTC, local wall-clock time, label, timezone, availability_slot), totals and the `inputs` used."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/session-plan/items/{key}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: key
+        in: path
+        required: true
+        description: "Stable plan item key from the plan, e.g. `focus:docker`, `revisit:sql`, `kickoff`, `review` (URL-encode the colon)."
+        schema:
+          type: string
+    patch:
+      tags: [Sessions]
+      summary: Save the mentor's edit to a suggested session
+      description: "Mentor of the pair only. Overrides the AI wording of one `suggested` item; the edit is stored and applied every time the plan is built, so the student sees it too. Scheduled or completed sessions cannot be edited here (409)."
+      operationId: editSessionPlanItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                title: {type: string, minLength: 1, maxLength: 200}
+                objective: {type: string, maxLength: 1000}
+                duration_minutes: {type: integer, minimum: 15, maximum: 480}
+      responses:
+        "200":
+          description: The updated plan (`data.plan`).
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      tags: [Sessions]
+      summary: Restore the AI suggestion for a plan item
+      description: Mentor of the pair only. Removes the mentor's edit, if any, and returns the updated plan.
+      operationId: resetSessionPlanItem
+      responses:
+        "200":
+          description: The updated plan (`data.plan`).
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}

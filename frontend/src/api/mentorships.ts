@@ -71,6 +71,8 @@ export interface SkillRadarAxis {
 }
 
 export interface SessionPlanItem {
+  /** Stable id of the item, e.g. "focus:docker"; used to save mentor edits. */
+  key?: string | null;
   order: number;
   title: string;
   focus_skill?: string | null;
@@ -79,6 +81,20 @@ export interface SessionPlanItem {
   suggested_duration_minutes?: number;
   session_id?: string | null;
   scheduled_at?: string | null;
+  /** True when the mentor changed the AI wording; ai_* keep the original. */
+  edited_by_mentor?: boolean;
+  ai_title?: string;
+}
+
+/** A free upcoming time taken from the mentor's weekly availability. */
+export interface SuggestedSlot {
+  /** UTC ISO time. */
+  start: string;
+  /** Wall-clock time in the availability timezone, e.g. 2026-12-14T18:00. */
+  local: string;
+  label: string;
+  timezone: string;
+  availability_slot: string;
 }
 
 export interface SessionPlan {
@@ -91,6 +107,7 @@ export interface SessionPlan {
   next_suggested: SessionPlanItem | null;
   items: SessionPlanItem[];
   mentor_can_override?: boolean;
+  suggested_slots?: SuggestedSlot[];
 }
 
 export const mentorshipsApi = {
@@ -153,6 +170,27 @@ export const mentorshipsApi = {
   getSessionPlan: (relationshipId: string): Promise<SessionPlan> =>
     apiClient
       .get<{ data: { plan: SessionPlan } }>(`/v1/mentorships/${relationshipId}/session-plan`)
+      .then((r) => r.data.data.plan),
+
+  /** Mentor only: save an edit to one suggested session. Returns the updated plan. */
+  updateSessionPlanItem: (
+    relationshipId: string,
+    itemKey: string,
+    patch: { title?: string; objective?: string; duration_minutes?: number },
+  ): Promise<SessionPlan> =>
+    apiClient
+      .patch<{ data: { plan: SessionPlan } }>(
+        `/v1/mentorships/${relationshipId}/session-plan/items/${encodeURIComponent(itemKey)}`,
+        patch,
+      )
+      .then((r) => r.data.data.plan),
+
+  /** Mentor only: drop an edit and go back to the AI suggestion. */
+  resetSessionPlanItem: (relationshipId: string, itemKey: string): Promise<SessionPlan> =>
+    apiClient
+      .delete<{ data: { plan: SessionPlan } }>(
+        `/v1/mentorships/${relationshipId}/session-plan/items/${encodeURIComponent(itemKey)}`,
+      )
       .then((r) => r.data.data.plan),
 
   requestReallotment: (

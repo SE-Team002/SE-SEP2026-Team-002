@@ -68,6 +68,10 @@ class Config:
         if origin.strip() and origin.strip() != "*"
     ]
 
+    # Timezone mentors set their weekly availability in; used to turn
+    # "Monday 18:00-19:00" into real session times.
+    APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Kolkata")
+
     # Database settings
     USE_SQLITE_FALLBACK = (
         os.getenv("USE_SQLITE_FALLBACK", "true").lower() == "true"

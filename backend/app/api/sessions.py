@@ -10,6 +10,7 @@ from app.extensions import db
 from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
+from app.models.session_plan import SessionPlanEdit
 from app.services.mentorship import (
     compute_skill_bridge,
     pair_role,
@@ -655,6 +656,139 @@ def get_session_plan(relationship_id):
         return error("A session plan is only available for an active mentorship.", 409)
 
     return success(data={"plan": build_session_plan(relationship)})
+
+
+def _plan_edit_target(relationship_id, item_key):
+    """Shared checks for editing one suggestion of a mentorship's plan."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return None, None, error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return None, None, error("Only the mentor in this mentorship can edit its session plan.", 403)
+    if str(relationship.status) != "active":
+        return None, None, error("A session plan is only available for an active mentorship.", 409)
+    plan = build_session_plan(relationship)
+    item = next((i for i in plan["items"] if i.get("key") == item_key), None)
+    if item is None:
+        return None, None, error("This plan item no longer exists. Reload the plan.", 404)
+    if item["status"] != "suggested":
+        return None, None, error(
+            "Only suggested sessions can be edited. Change scheduled sessions from the session itself.",
+            409,
+        )
+    return user, relationship, None
+
+
+# ----------------------------------------------------------
+# PATCH /api/v1/mentorships/{id}/session-plan/items/{key}
+# ----------------------------------------------------------
+
+@api_bp.route(
+    "/mentorships/<uuid:relationship_id>/session-plan/items/<string:item_key>",
+    methods=["PATCH"],
+)
+@roles_required("mentor")
+def edit_session_plan_item(relationship_id, item_key):
+    """Save the mentor's change to one AI-suggested session (title, objective, duration)."""
+    user, relationship, denied = _plan_edit_target(relationship_id, item_key)
+    if denied:
+        return denied
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
+    fields = {}
+    if "title" in data:
+        title = str(data.get("title") or "").strip()
+        if not title:
+            return error("Title cannot be empty.", 400)
+        if len(title) > 200:
+            return error("Title cannot exceed 200 characters.", 400)
+        fields["title"] = title
+    if "objective" in data:
+        objective = str(data.get("objective") or "").strip()
+        if len(objective) > 1000:
+            return error("Objective cannot exceed 1000 characters.", 400)
+        fields["objective"] = objective
+    if "duration_minutes" in data:
+        duration = data.get("duration_minutes")
+        if isinstance(duration, bool) or not isinstance(duration, int):
+            return error("duration_minutes must be an integer.", 400)
+        if duration < 15 or duration > 480:
+            return error("duration_minutes must be between 15 and 480.", 400)
+        fields["duration_minutes"] = duration
+    if not fields:
+        return error("Send at least one of title, objective or duration_minutes.", 400)
+
+    edit = SessionPlanEdit.query.filter_by(
+        relationship_id=relationship.id, item_key=item_key
+    ).first()
+    if edit is None:
+        edit = SessionPlanEdit(relationship_id=relationship.id, item_key=item_key)
+        db.session.add(edit)
+    for name, value in fields.items():
+        setattr(edit, name, value)
+    edit.updated_by = user.id
+    db.session.flush()
+
+    record_audit(
+        "mentorship.session_plan.edit",
+        actor=user,
+        entity_type="session_plan_edit",
+        entity_id=edit.id,
+        details={
+            "relationship_id": str(relationship.id),
+            "item_key": item_key,
+            "fields": sorted(fields),
+        },
+    )
+    db.session.commit()
+    return success(
+        data={"plan": build_session_plan(relationship)},
+        message="Plan updated.",
+    )
+
+
+# ----------------------------------------------------------
+# DELETE /api/v1/mentorships/{id}/session-plan/items/{key}
+# ----------------------------------------------------------
+
+@api_bp.route(
+    "/mentorships/<uuid:relationship_id>/session-plan/items/<string:item_key>",
+    methods=["DELETE"],
+)
+@roles_required("mentor")
+def reset_session_plan_item(relationship_id, item_key):
+    """Discard the mentor's edit and go back to the AI suggestion."""
+    user, relationship, denied = _plan_edit_target(relationship_id, item_key)
+    if denied:
+        return denied
+
+    edit = SessionPlanEdit.query.filter_by(
+        relationship_id=relationship.id, item_key=item_key
+    ).first()
+    if edit is not None:
+        record_audit(
+            "mentorship.session_plan.reset",
+            actor=user,
+            entity_type="session_plan_edit",
+            entity_id=edit.id,
+            details={"relationship_id": str(relationship.id), "item_key": item_key},
+        )
+        db.session.delete(edit)
+        db.session.commit()
+    return success(
+        data={"plan": build_session_plan(relationship)},
+        message="Restored the AI suggestion.",
+    )
 
 
 # ----------------------------------------------------------

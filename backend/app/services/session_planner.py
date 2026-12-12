@@ -16,7 +16,11 @@ confirmed and progress reports arrive.
 
 The mentor always has the final say: whatever topic the mentor actually
 schedules becomes part of the plan, and the remaining suggestions shift around
-it. Nothing here creates or changes sessions on its own.
+it. The mentor can also edit a suggestion's title, objective or duration; the
+edit is stored in ``session_plan_edits`` against the item's stable ``key`` and
+applied on top of the fresh plan, so the student sees it too. Each plan also
+carries ``suggested_slots``: the next free times from the mentor's weekly
+availability. Nothing here creates or changes sessions on its own.
 """
 
 from datetime import datetime, timezone
@@ -24,9 +28,11 @@ from datetime import datetime, timezone
 from app.extensions import db
 from app.models.progress import ProgressUpdate
 from app.models.session import MentorshipSession
+from app.models.session_plan import SessionPlanEdit
 from app.models.user import User
 from app.services.embeddings import compute_embedding, cosine_similarity
-from app.services.mentorship import _skill_mentioned, compute_skill_bridge
+from app.services.mentorship import _skill_key, _skill_mentioned, compute_skill_bridge
+from app.services.scheduling import suggest_slots
 from app.utils.auth import enum_value
 from app.utils.validation import iso
 
@@ -70,8 +76,26 @@ def _needs_attention_skills(progress_rows, skills):
     return []
 
 
-def _item(order, title, objective, focus_skill=None, status="suggested", duration=DEFAULT_DURATION, session=None):
+def skill_slug(skill):
+    return _skill_key(skill).replace(" ", "-")[:120]
+
+
+def _same_topic(a, b):
+    return bool(a) and bool(b) and _skill_key(a) == _skill_key(b)
+
+
+def _item(
+    order,
+    title,
+    objective,
+    focus_skill=None,
+    status="suggested",
+    duration=DEFAULT_DURATION,
+    session=None,
+    key=None,
+):
     item = {
+        "key": key or (f"session:{session.id}" if session is not None else None),
         "order": order,
         "title": title[:200],
         "focus_skill": focus_skill,
@@ -80,8 +104,30 @@ def _item(order, title, objective, focus_skill=None, status="suggested", duratio
         "suggested_duration_minutes": duration,
         "session_id": str(session.id) if session is not None else None,
         "scheduled_at": iso(session.scheduled_at) if session is not None else None,
+        "edited_by_mentor": False,
     }
     return item
+
+
+def _apply_edit(item, edit):
+    """Overlay a mentor's saved edit; the AI wording is kept for reference."""
+    item["ai_title"] = item["title"]
+    item["ai_objective"] = item["objective"]
+    item["ai_duration_minutes"] = item["suggested_duration_minutes"]
+    if edit.title:
+        item["title"] = edit.title
+    if edit.objective is not None:
+        item["objective"] = edit.objective
+    if edit.duration_minutes:
+        item["suggested_duration_minutes"] = edit.duration_minutes
+    item["edited_by_mentor"] = True
+    item["edited_at"] = iso(edit.updated_at)
+    return item
+
+
+def plan_edits_for(relationship_id):
+    rows = SessionPlanEdit.query.filter_by(relationship_id=relationship_id).all()
+    return {row.item_key: row for row in rows}
 
 
 def build_session_plan(relationship):
@@ -89,6 +135,7 @@ def build_session_plan(relationship):
     student = db.session.get(User, relationship.student_id)
     mentor = db.session.get(User, relationship.mentor_id)
     sp = getattr(student, "student_profile", None) if student else None
+    mp = getattr(mentor, "mentor_profile", None) if mentor else None
 
     bridge = compute_skill_bridge(student, relationship)
     rings = bridge["rings"]
@@ -159,6 +206,7 @@ def build_session_plan(relationship):
                 "Kick-off: goals and skill mapping",
                 f"Agree on goals for {target_role} and confirm the plan below.",
                 duration=duration,
+                key="kickoff",
             )
         )
     for skill in reinforce:
@@ -169,6 +217,7 @@ def build_session_plan(relationship):
                 f"The latest progress report flagged {skill} as needing attention; practise it again.",
                 focus_skill=skill,
                 duration=duration,
+                key=f"revisit:{skill_slug(skill)}",
             )
         )
     for skill in focus:
@@ -186,6 +235,7 @@ def build_session_plan(relationship):
                 ),
                 focus_skill=skill,
                 duration=duration,
+                key=f"focus:{skill_slug(skill)}",
             )
         )
     if focus or not items:
@@ -195,14 +245,26 @@ def build_session_plan(relationship):
                 "Review and next milestone",
                 f"Review progress towards {target_role} and set the next milestone.",
                 duration=duration,
+                key="review",
             )
         )
 
+    # 3. Mentor edits win over the AI wording. A suggestion the mentor renamed
+    #    and then scheduled under that name is already covered, so drop it.
+    edits = plan_edits_for(relationship.id)
+    session_topics = [i["title"] for i in items]
     for suggestion in suggestions:
+        edit = edits.get(suggestion["key"])
+        if edit is not None:
+            _apply_edit(suggestion, edit)
+            if any(_same_topic(suggestion["title"], topic) for topic in session_topics):
+                continue
         suggestion["order"] = len(items) + 1
         items.append(suggestion)
 
     next_suggested = next((i for i in items if i["status"] == "suggested"), None)
+    slot_duration = (next_suggested or {}).get("suggested_duration_minutes") or duration
+    suggested_slots = suggest_slots(relationship, mp, slot_duration)
     return {
         "relationship_id": str(relationship.id),
         "student_name": student.display_name if student else None,
@@ -222,6 +284,8 @@ def build_session_plan(relationship):
             "reinforce_skills": reinforce,
             "progress_reports": len(progress_rows),
         },
+        "suggested_slots": suggested_slots,
+        "edited_items": sum(1 for i in items if i.get("edited_by_mentor")),
         "mentor_can_override": True,
         "generated_at": iso(datetime.now(timezone.utc)),
     }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, CalendarClock, Sparkles, Pencil, Check, X, CalendarPlus } from 'lucide-react';
+import { CheckCircle2, CalendarClock, Sparkles, Pencil, Check, X, CalendarPlus, RotateCcw } from 'lucide-react';
 import type { SessionPlan, SessionPlanItem } from '@/api/mentorships';
 
 interface SessionPlanListProps {
@@ -8,7 +8,10 @@ interface SessionPlanListProps {
   limit?: number;
   /** Let the mentor edit and schedule AI-suggested sessions. */
   editable?: boolean;
-  onUpdateItem?: (order: number, patch: Partial<SessionPlanItem>) => void;
+  /** Save an edit; may return a promise. A rejected promise keeps the editor open. */
+  onUpdateItem?: (item: SessionPlanItem, patch: Partial<SessionPlanItem>) => void | Promise<void>;
+  /** Go back to the AI wording for an edited suggestion. */
+  onResetItem?: (item: SessionPlanItem) => void | Promise<void>;
   onScheduleItem?: (item: SessionPlanItem) => void;
 }
 
@@ -30,14 +33,18 @@ export default function SessionPlanList({
   limit,
   editable = false,
   onUpdateItem,
+  onResetItem,
   onScheduleItem,
 }: SessionPlanListProps) {
   const [editingOrder, setEditingOrder] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [draft, setDraft] = useState<Draft>({ title: '', objective: '', duration: 45 });
   const items = limit ? plan.items.slice(0, limit) : plan.items;
 
   function startEdit(item: SessionPlanItem) {
     setEditingOrder(item.order);
+    setEditError('');
     setDraft({
       title: item.title,
       objective: item.objective || '',
@@ -45,14 +52,22 @@ export default function SessionPlanList({
     });
   }
 
-  function saveEdit(item: SessionPlanItem) {
+  async function saveEdit(item: SessionPlanItem) {
     const duration = Math.min(180, Math.max(15, Number(draft.duration) || 45));
-    onUpdateItem?.(item.order, {
-      title: draft.title.trim() || item.title,
-      objective: draft.objective.trim(),
-      suggested_duration_minutes: duration,
-    });
-    setEditingOrder(null);
+    setSaving(true);
+    setEditError('');
+    try {
+      await onUpdateItem?.(item, {
+        title: draft.title.trim() || item.title,
+        objective: draft.objective.trim(),
+        suggested_duration_minutes: duration,
+      });
+      setEditingOrder(null);
+    } catch {
+      setEditError('Could not save this change. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -105,13 +120,15 @@ export default function SessionPlanList({
                       className="input text-xs py-1 w-20"
                     />
                   </div>
+                  {editError && <p className="text-[10px] text-red-500">{editError}</p>}
                   <div className="flex items-center gap-1.5 pt-0.5">
                     <button
                       type="button"
                       onClick={() => saveEdit(item)}
+                      disabled={saving}
                       className="btn-primary text-[10px] py-1 px-2 flex items-center gap-1"
                     >
-                      <Check size={11} /> Save
+                      <Check size={11} /> {saving ? 'Saving…' : 'Save'}
                     </button>
                     <button
                       type="button"
@@ -125,7 +142,17 @@ export default function SessionPlanList({
               ) : (
                 <>
                   <div className="min-w-0">
-                    <p className="font-semibold">{item.title}</p>
+                    <p className="font-semibold">
+                      {item.title}
+                      {item.edited_by_mentor && (
+                        <span
+                          className="ml-1.5 align-middle text-[9px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"
+                          title={item.ai_title ? `AI suggested: ${item.ai_title}` : undefined}
+                        >
+                          Edited by mentor
+                        </span>
+                      )}
+                    </p>
                     {item.objective && (
                       <p className="text-[11px] text-black/55 dark:text-white/55">{item.objective}</p>
                     )}
@@ -146,6 +173,17 @@ export default function SessionPlanList({
                       >
                         <Pencil size={12} />
                       </button>
+                      {item.edited_by_mentor && onResetItem && (
+                        <button
+                          type="button"
+                          onClick={() => onResetItem(item)}
+                          className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10"
+                          title="Restore the AI suggestion"
+                          aria-label="Restore the AI suggestion"
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      )}
                       {onScheduleItem && (
                         <button
                           type="button"

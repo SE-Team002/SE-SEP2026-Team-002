@@ -13,6 +13,7 @@ from app.models.relationship import (
 )
 from app.models.reference import ReferenceValue
 from app.models.session import MentorshipSession
+from app.models.session_plan import SessionPlanEdit
 from app.models.progress import ProgressUpdate
 from app.models.message import Message
 from app.models.audit import AuditLog
@@ -28,6 +29,7 @@ __all__ = [
     'ReallotmentRequest',
     'ReferenceValue',
     'MentorshipSession',
+    'SessionPlanEdit',
     'ProgressUpdate',
     'Message',
     'AuditLog',
