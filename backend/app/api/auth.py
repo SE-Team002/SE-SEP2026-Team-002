@@ -33,6 +33,7 @@ from app.models.token_blocklist import TokenBlocklist
 from app.models.user import User
 from app.services.profiles import user_completeness
 from app.services.google_auth import GoogleTokenError, verify_google_id_token
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
 from app.utils.responses import error, success
@@ -180,6 +181,8 @@ def register_user():
             entity_id=new_user.id,
             details={"role": role},
         )
+        if role == "mentor":
+            notifications.on_mentor_registered(new_user)
 
         db.session.commit()
 

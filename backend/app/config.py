@@ -72,6 +72,19 @@ class Config:
     # "Monday 18:00-19:00" into real session times.
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Kolkata")
 
+    # Email notifications over SMTP (e.g. a Gmail account + app password).
+    # With MAIL_ENABLED=false emails are written to the server log instead.
+    MAIL_ENABLED = os.getenv("MAIL_ENABLED", "false").lower() == "true"
+    SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+    SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+    SMTP_USERNAME = os.getenv("SMTP_USERNAME", "")
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+    MAIL_FROM_EMAIL = os.getenv("MAIL_FROM_EMAIL", "") or os.getenv("SMTP_USERNAME", "")
+    MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "MentorLink")
+    # Public address of the web app, used for links inside emails.
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+
     # Database settings
     USE_SQLITE_FALLBACK = (
         os.getenv("USE_SQLITE_FALLBACK", "true").lower() == "true"
@@ -114,6 +127,7 @@ class TestingConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     RATELIMIT_ENABLED = False
+    MAIL_ENABLED = False
 
 
 class ProductionConfig(Config):

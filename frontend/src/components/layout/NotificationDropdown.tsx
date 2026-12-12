@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -6,6 +6,10 @@ import {
   ClipboardList, MessageSquare, Sparkles, Trash2, X
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { notificationsApi, type AppNotification } from '@/api/notifications';
+
+/** How often the bell checks for new notifications. */
+const POLL_MS = 60_000;
 
 export interface NotificationItem {
   id: string;
@@ -17,17 +21,42 @@ export interface NotificationItem {
   link?: string;
 }
 
-function getInitialNotifications(_role?: string): NotificationItem[] {
-  return [];
+function typeForEvent(event: string): NotificationItem['type'] {
+  if (event.startsWith('mentorship.session')) return 'session';
+  if (event.includes('progress_report')) return 'task';
+  if (event.startsWith('mentorship_request') || event.startsWith('reallotment') || event.startsWith('mentorship.'))
+    return 'allotment';
+  return 'system';
+}
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return 'now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)}d`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function toItem(n: AppNotification): NotificationItem {
+  return {
+    id: n.id,
+    title: n.title,
+    description: n.body,
+    time: timeAgo(n.created_at),
+    read: n.is_read,
+    type: typeForEvent(n.event),
+    link: n.link || undefined,
+  };
 }
 
 export default function NotificationDropdown() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    getInitialNotifications(user?.role)
-  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [panelPos, setPanelPos] = useState({ top: 0, right: 0 });
@@ -53,6 +82,34 @@ export default function NotificationDropdown() {
       window.removeEventListener('scroll', place, true);
     };
   }, [isOpen]);
+
+  const refresh = useCallback(() => {
+    if (!user) return;
+    notificationsApi
+      .list()
+      .then((data) => {
+        setNotifications(data.notifications.map(toItem));
+        setEmailEnabled(data.email_notifications);
+      })
+      .catch(() => undefined);
+  }, [user]);
+
+  // Load now, poll while the tab is visible, and refresh when it regains focus.
+  useEffect(() => {
+    refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, POLL_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (isOpen) refresh();
+  }, [isOpen, refresh]);
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -85,12 +142,16 @@ export default function NotificationDropdown() {
 
   function markAllAsRead() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    notificationsApi.markAllRead().catch(refresh);
   }
 
   function handleItemClick(item: NotificationItem) {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-    );
+    if (!item.read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+      );
+      notificationsApi.markRead(item.id).catch(refresh);
+    }
     if (item.link) {
       navigate(item.link);
       setIsOpen(false);
@@ -100,10 +161,19 @@ export default function NotificationDropdown() {
   function deleteNotification(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+    notificationsApi.remove(id).catch(refresh);
   }
 
   function clearAll() {
     setNotifications([]);
+    notificationsApi.clearAll().catch(refresh);
+  }
+
+  function toggleEmail() {
+    if (emailEnabled === null) return;
+    const next = !emailEnabled;
+    setEmailEnabled(next);
+    notificationsApi.setEmailEnabled(next).catch(() => setEmailEnabled(!next));
   }
 
   function renderIcon(type: NotificationItem['type']) {
@@ -295,9 +365,21 @@ export default function NotificationDropdown() {
 
           {/* Footer */}
           <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-1 text-[11px]">
-            <span className="text-black/50 dark:text-white/50 text-[10px]">
-              {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
-            </span>
+            {emailEnabled === null ? (
+              <span className="text-black/50 dark:text-white/50 text-[10px]">
+                {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
+              </span>
+            ) : (
+              <label className="flex items-center gap-1.5 text-black/60 dark:text-white/60 text-[10px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={emailEnabled}
+                  onChange={toggleEmail}
+                  className="accent-emerald-600 cursor-pointer"
+                />
+                Email me these updates
+              </label>
+            )}
             {notifications.length > 0 && (
               <button
                 type="button"

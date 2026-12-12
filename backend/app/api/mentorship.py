@@ -15,6 +15,7 @@ from app.services.mentorship import (
     session_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -205,6 +206,7 @@ def accept_mentorship(relationship_id):
             "mentor_id": str(relationship.mentor_id),
         },
     )
+    notifications.on_allotment_accepted(relationship)
 
     db.session.commit()
 
@@ -266,6 +268,7 @@ def reject_mentorship(relationship_id):
             "reason_category": data.get("reason_category"),
         },
     )
+    notifications.on_allotment_rejected(relationship)
 
     db.session.commit()
 
@@ -383,6 +386,7 @@ def close_mentorship(relationship_id):
             "reason": reason,
         },
     )
+    notifications.on_mentorship_closed(relationship, role, reason)
 
     db.session.commit()
 

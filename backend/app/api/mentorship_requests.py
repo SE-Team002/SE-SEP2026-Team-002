@@ -18,6 +18,7 @@ from app.services.mentorship import (
     relationship_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -526,6 +527,7 @@ def submit_mentorship_request():
             "mentor_id": str(mentor.id),
         },
     )
+    notifications.on_request_submitted(user, mentor)
 
     db.session.commit()
 
@@ -629,6 +631,7 @@ def mentor_decide_request(request_id):
                 "reason": note,
             },
         )
+        notifications.on_request_mentor_declined(item.student_id, user, note)
         db.session.commit()
         return success(
             data={"request": mentorship_request_brief(item, include_student=True)},
@@ -694,6 +697,7 @@ def mentor_decide_request(request_id):
             "direct_activation": True,
         },
     )
+    notifications.on_request_mentor_accepted(student or item.student_id, user)
 
     db.session.commit()
 
@@ -853,6 +857,7 @@ def admin_decide_mentorship_request(request_id):
                 "relationship_id": str(relationship.id),
             },
         )
+        notifications.on_request_admin_declined(item.student_id, item.mentor_id, notes or None)
         db.session.commit()
         return success(
             data={
@@ -881,6 +886,7 @@ def admin_decide_mentorship_request(request_id):
                 "already_active": True,
             },
         )
+        notifications.on_request_admin_approved(item.student_id, item.mentor_id)
         db.session.commit()
         return success(
             data={
@@ -951,6 +957,7 @@ def admin_decide_mentorship_request(request_id):
             "relationship_id": str(relationship.id),
         },
     )
+    notifications.on_request_admin_approved(item.student_id, item.mentor_id)
 
     db.session.commit()
 

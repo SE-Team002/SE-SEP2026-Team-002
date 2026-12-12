@@ -19,6 +19,7 @@ from app.services.mentorship import (
     relationship_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -135,6 +136,7 @@ def create_reallotment_request(relationship_id):
             "reason_category": reason_category,
         },
     )
+    notifications.on_reallotment_requested(user, relationship.mentor_id)
     db.session.commit()
 
     return success(
@@ -290,6 +292,7 @@ def approve_reallotment(request_id):
             "new_relationship_id": str(new_relationship.id),
         },
     )
+    notifications.on_reallotment_approved(item.student_id, item.current_mentor_id, new_mentor)
 
     try:
         db.session.commit()
@@ -350,6 +353,7 @@ def decline_reallotment(request_id):
             "mentor_id": str(item.current_mentor_id),
         },
     )
+    notifications.on_reallotment_declined(item.student_id, admin_notes)
 
     db.session.commit()
 

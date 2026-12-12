@@ -20,6 +20,7 @@ from app.services.admin_common import (
 )
 from app.services.embeddings import build_mentor_profile_text, compute_embedding
 from app.services.profiles import user_completeness
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import enum_value
 from app.utils.validation import MAX_MENTOR_CAPACITY, paginate_query
@@ -278,10 +279,13 @@ def update_mentor(user, data, actor):
         account_status = str(data["account_status"]).strip().lower()
         if account_status not in ACCOUNT_STATUSES:
             raise AdminError("Invalid account_status.")
-        was_active = enum_value(user.account_status) == "active"
+        previous_status = enum_value(user.account_status)
+        was_active = previous_status == "active"
         user.account_status = account_status
         if was_active and account_status in INACTIVE_STATUSES:
             released = _release_mentor_mentees(user, account_status, actor)
+        if previous_status == "pending_approval" and account_status == "active":
+            notifications.on_mentor_account_approved(user)
 
     if profile is not None:
         _apply_profile_updates(profile, data)
@@ -325,6 +329,7 @@ def _release_mentor_mentees(mentor, account_status, actor):
         if student_profile is not None:
             student_profile.has_active_mentor = False
             student_profile.seeking_mentor = True
+        notifications.on_mentor_released(relationship.student_id, mentor)
 
     if mentor.mentor_profile is not None:
         mentor.mentor_profile.active_mentee_count = 0
@@ -333,6 +338,7 @@ def _release_mentor_mentees(mentor, account_status, actor):
     for item in open_requests:
         item.status = "cancelled"
         item.admin_notes = f"Cancelled because the mentor account was {account_status}."
+        notifications.on_open_request_cancelled(item.student_id, mentor)
 
     record_audit(
         "admin.mentor.release_mentees",
@@ -355,7 +361,10 @@ def verify_mentor(user, is_verified, actor):
     if not isinstance(is_verified, bool):
         raise AdminError("is_verified must be a boolean.")
 
+    was_verified = bool(profile.is_verified)
     profile.is_verified = is_verified
+    if is_verified and not was_verified:
+        notifications.on_mentor_verified(user)
     record_audit(
         "admin.mentor.verify",
         actor=actor,

@@ -18,6 +18,7 @@ from app.models.progress import ProgressUpdate
 from app.models.message import Message
 from app.models.audit import AuditLog
 from app.models.token_blocklist import TokenBlocklist
+from app.models.notification import Notification
 
 __all__ = [
     'User',
@@ -34,4 +35,5 @@ __all__ = [
     'Message',
     'AuditLog',
     'TokenBlocklist',
+    'Notification',
 ]

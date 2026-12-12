@@ -26,6 +26,7 @@ from app.api import sessions  # noqa: E402,F401
 from app.api import messages  # noqa: E402,F401
 from app.api import reallotment  # noqa: E402,F401
 from app.api import admin  # noqa: E402,F401
+from app.api import notifications  # noqa: E402,F401
 from app.api import docs  # noqa: E402,F401
 
 # Register child blueprints

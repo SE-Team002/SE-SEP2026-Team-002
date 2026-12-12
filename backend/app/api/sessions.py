@@ -18,6 +18,7 @@ from app.services.mentorship import (
     session_brief,
 )
 from app.services.session_planner import build_session_plan
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
 
@@ -115,6 +116,7 @@ def create_session(relationship_id):
     )
 
     db.session.add(session)
+    notifications.on_session_scheduled(session, relationship, user)
     db.session.commit()
 
     return success(
@@ -276,6 +278,7 @@ def confirm_attendance(session_id):
             session.status = "completed"
         session.completed_at = conducted_at or session.completed_at or now
 
+    notifications.on_attendance_confirmed(session, relationship, user)
     db.session.commit()
 
     return success(
@@ -677,6 +680,7 @@ def cancel_session(session_id):
         entity_id=session.id,
         details={"relationship_id": str(relationship.id), "reason": reason or None},
     )
+    notifications.on_session_cancelled(session, relationship, user, reason or None)
     db.session.commit()
     return success(data={"session": session_brief(session)}, message="Session cancelled.")
 
@@ -939,6 +943,7 @@ def create_progress_report(relationship_id):
             "overall_progress": overall_progress,
         },
     )
+    notifications.on_progress_report(relationship, user)
     db.session.commit()
 
     return success(
