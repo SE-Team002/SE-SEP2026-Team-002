@@ -60,7 +60,7 @@ export default function StudentProfile() {
         if (!profile) return;
         setForm({
           rollNumber: typeof profile.cohort === 'string' ? profile.cohort : '',
-          cgpa: '',
+          cgpa: profile.cgpa != null ? String(profile.cgpa) : '',
           degree: typeof profile.program === 'string' && profile.program ? profile.program : DEFAULT_FORM.degree,
           level: typeof profile.academic_level === 'string' && profile.academic_level ? profile.academic_level : DEFAULT_FORM.level,
           careerGoal: Array.isArray(profile.career_interests) ? profile.career_interests.join(', ') : '',
@@ -70,9 +70,9 @@ export default function StudentProfile() {
           targetRoles: Array.isArray(profile.target_roles) ? profile.target_roles : [],
           targetIndustries: Array.isArray(profile.target_industries) ? profile.target_industries : [],
           skills: Array.isArray(profile.skills) ? profile.skills : [],
-          bio: '',
-          linkedinUrl: '',
-          githubUrl: '',
+          bio: typeof profile.bio === 'string' ? profile.bio : '',
+          linkedinUrl: typeof profile.linkedin_url === 'string' ? profile.linkedin_url : '',
+          githubUrl: typeof profile.github_url === 'string' ? profile.github_url : '',
         });
       })
       .catch((error) => setSaveError(errorMessage(error, 'Unable to load student profile.')));
@@ -122,6 +122,10 @@ export default function StudentProfile() {
         mentoring_needs: form.mentoringNeeds,
         current_position: form.currentPosition.trim(),
         resume_url: form.resumeUrl.trim(),
+        cgpa: form.cgpa.trim() === '' ? null : Number(form.cgpa),
+        bio: form.bio.trim(),
+        linkedin_url: form.linkedinUrl.trim(),
+        github_url: form.githubUrl.trim(),
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -320,7 +324,7 @@ export default function StudentProfile() {
           </div>
           <div>
             <label className="label">Short Bio</label>
-            <textarea name="bio" value={form.bio} onChange={handleChange} rows={3} className="input resize-none" />
+            <textarea name="bio" value={form.bio} onChange={handleChange} rows={3} maxLength={1000} className="input resize-none" />
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>

@@ -46,6 +46,10 @@ def student_brief(user):
                 "mentoring_needs": profile.mentoring_needs,
                 "current_position": profile.current_position,
                 "resume_url": profile.resume_url,
+                "cgpa": float(profile.cgpa) if profile.cgpa is not None else None,
+                "bio": profile.bio,
+                "linkedin_url": profile.linkedin_url,
+                "github_url": profile.github_url,
                 "has_active_mentor": bool(profile.has_active_mentor),
             }
         )
@@ -653,6 +657,46 @@ def _build_gap_preview_for_unpaired(user):
     }
 
 
+# Words that appear in many job titles and say little about the field.
+_GENERIC_ROLE_WORDS = {"engineer", "analyst", "developer", "manager", "scientist", "specialist", "lead", "senior", "junior"}
+
+
+def _role_words(text):
+    return {w for w in re.findall(r"[a-z0-9+#]+", (text or "").lower()) if w not in _GENERIC_ROLE_WORDS}
+
+
+def _target_role_for_pair(target_roles, mentor_profile):
+    """Pick the student's target role that this mentor can best help with.
+
+    The suggested skills come from the mentor's stack, so the plan should name
+    the target role that matches the mentor (e.g. an ML Engineer mentor ->
+    "ML Engineer", even if the student listed "Data Analyst" first). Ties keep
+    the student's own order.
+    """
+    roles = [r.strip() for r in (target_roles or []) if isinstance(r, str) and r.strip()]
+    if not roles:
+        return None
+    if mentor_profile is None:
+        return roles[0]
+
+    mentor_role = (mentor_profile.current_role or "").strip().lower()
+    mentor_words = _role_words(" ".join(filter(None, [
+        mentor_profile.current_role,
+        mentor_profile.industry,
+        " ".join(mentor_profile.skills or []),
+        " ".join(mentor_profile.specializations or []),
+    ])))
+
+    def score(role):
+        lowered = role.lower()
+        if mentor_role and (lowered == mentor_role or lowered in mentor_role or mentor_role in lowered):
+            return 100
+        return len(_role_words(role) & mentor_words)
+
+    best = max(roles, key=lambda r: (score(r), -roles.index(r)))
+    return best
+
+
 def compute_skill_bridge(user, relationship=None):
     """Compute Skill-Bridge rings, alignment score, and synthesized next topic."""
     if relationship is None:
@@ -778,7 +822,7 @@ def compute_skill_bridge(user, relationship=None):
     )
 
     target_role = (
-        ((sp.target_roles or [None])[0] if sp else None)
+        _target_role_for_pair(sp.target_roles if sp else None, mp)
         or (mp.current_role if mp else None)
         or ((sp.career_interests or [None])[0] if sp else None)
         or "Target Role"

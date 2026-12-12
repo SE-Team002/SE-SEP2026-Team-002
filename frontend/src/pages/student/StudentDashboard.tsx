@@ -21,6 +21,7 @@ import {
   type SkillBridgeResponse,
 } from '@/api/mentorships';
 import SkillRadarChart from '@/components/common/SkillRadarChart';
+import { formatDateTime } from '@/utils/format';
 
 function formatTime(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -136,7 +137,7 @@ export default function StudentDashboard() {
                     <div className="flex items-center gap-2">
                       <Calendar size={14} className="text-emerald-500 shrink-0" />
                       <span>
-                        <strong>Next session:</strong> {nextSession.topic || 'Mentorship Sync'} ({nextSession.scheduled_at})
+                        <strong>Next session:</strong> {nextSession.topic || 'Mentorship Sync'} ({nextSession.scheduled_at ? formatDateTime(nextSession.scheduled_at) : 'time not set'})
                       </span>
                     </div>
                     {nextSession.meeting_link && (

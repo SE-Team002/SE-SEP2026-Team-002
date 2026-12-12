@@ -1,39 +1,57 @@
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
 
 // Auth pages
 import LoginPage from '@/pages/LoginPage';
-import RegisterPage from '@/pages/RegisterPage';
-import OnboardingPage from '@/pages/OnboardingPage';
+const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
 
 // Student pages
 import StudentLayout from '@/components/layout/StudentLayout';
-import StudentDashboard from '@/pages/student/StudentDashboard';
-import StudentProfile from '@/pages/student/StudentProfile';
-import MentorDiscovery from '@/pages/student/MentorDiscovery';
-import StudentRequests from '@/pages/student/StudentRequests';
-import StudentMentorship from '@/pages/student/StudentMentorship';
-import StudentMessages from '@/pages/student/StudentMessages';
+const StudentDashboard = lazy(() => import('@/pages/student/StudentDashboard'));
+const StudentProfile = lazy(() => import('@/pages/student/StudentProfile'));
+const MentorDiscovery = lazy(() => import('@/pages/student/MentorDiscovery'));
+const StudentRequests = lazy(() => import('@/pages/student/StudentRequests'));
+const StudentMentorship = lazy(() => import('@/pages/student/StudentMentorship'));
+const StudentMessages = lazy(() => import('@/pages/student/StudentMessages'));
 
 // Mentor pages
 import MentorLayout from '@/components/layout/MentorLayout';
-import MentorDashboard from '@/pages/mentor/MentorDashboard';
-import MentorProfilePage from '@/pages/mentor/MentorProfilePage';
-import MentorRequests from '@/pages/mentor/MentorRequests';
-import MentorMentees from '@/pages/mentor/MentorMentees';
-import MentorMessages from '@/pages/mentor/MentorMessages';
+const MentorDashboard = lazy(() => import('@/pages/mentor/MentorDashboard'));
+const MentorProfilePage = lazy(() => import('@/pages/mentor/MentorProfilePage'));
+const MentorRequests = lazy(() => import('@/pages/mentor/MentorRequests'));
+const MentorMentees = lazy(() => import('@/pages/mentor/MentorMentees'));
+const MentorMessages = lazy(() => import('@/pages/mentor/MentorMessages'));
 
 // Admin pages
 import AdminLayout from '@/components/layout/AdminLayout';
-import AdminDashboard from '@/pages/admin/AdminDashboard';
-import AdminConnections from '@/pages/admin/AdminConnections';
-import AdminRequests from '@/pages/admin/AdminRequests';
-import AdminMentors from '@/pages/admin/AdminMentors';
-import AdminUsers from '@/pages/admin/AdminUsers';
-import AdminReports from '@/pages/admin/AdminReports';
-import AdminProfile from '@/pages/admin/AdminProfile';
-import AdminMatchApprovals from '@/pages/admin/AdminMatchApprovals';
+const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboard'));
+const AdminConnections = lazy(() => import('@/pages/admin/AdminConnections'));
+const AdminRequests = lazy(() => import('@/pages/admin/AdminRequests'));
+const AdminMentors = lazy(() => import('@/pages/admin/AdminMentors'));
+const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
+const AdminReports = lazy(() => import('@/pages/admin/AdminReports'));
+const AdminProfile = lazy(() => import('@/pages/admin/AdminProfile'));
+const AdminMatchApprovals = lazy(() => import('@/pages/admin/AdminMatchApprovals'));
+
+// Pages are loaded on demand so each role only downloads its own screens.
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center py-24">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" />
+    </div>
+  );
+}
+
+function page(Component: LazyExoticComponent<ComponentType>) {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Component />
+    </Suspense>
+  );
+}
 
 function PrivateRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles: string[] }) {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -51,8 +69,8 @@ export default function App() {
       <Routes>
         {/* Public */}
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/register" element={page(RegisterPage)} />
+        <Route path="/onboarding" element={page(OnboardingPage)} />
 
         {/* Root redirect */}
         <Route
@@ -67,63 +85,63 @@ export default function App() {
         {/* Student routes — /dashboard/student is canonical; /student remains an alias */}
         <Route path="/dashboard/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<StudentDashboard />} />
-          <Route path="profile" element={<StudentProfile />} />
-          <Route path="mentorship" element={<StudentMentorship />} />
-          <Route path="messages" element={<StudentMessages />} />
-          <Route path="discover" element={<MentorDiscovery />} />
-          <Route path="requests" element={<StudentRequests />} />
+          <Route path="dashboard" element={page(StudentDashboard)} />
+          <Route path="profile" element={page(StudentProfile)} />
+          <Route path="mentorship" element={page(StudentMentorship)} />
+          <Route path="messages" element={page(StudentMessages)} />
+          <Route path="discover" element={page(MentorDiscovery)} />
+          <Route path="requests" element={page(StudentRequests)} />
         </Route>
         <Route path="/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<StudentDashboard />} />
-          <Route path="profile" element={<StudentProfile />} />
-          <Route path="mentorship" element={<StudentMentorship />} />
-          <Route path="messages" element={<StudentMessages />} />
-          <Route path="discover" element={<MentorDiscovery />} />
-          <Route path="requests" element={<StudentRequests />} />
+          <Route path="dashboard" element={page(StudentDashboard)} />
+          <Route path="profile" element={page(StudentProfile)} />
+          <Route path="mentorship" element={page(StudentMentorship)} />
+          <Route path="messages" element={page(StudentMessages)} />
+          <Route path="discover" element={page(MentorDiscovery)} />
+          <Route path="requests" element={page(StudentRequests)} />
         </Route>
 
         {/* Mentor routes */}
         <Route path="/dashboard/mentor" element={<PrivateRoute allowedRoles={['mentor']}><MentorLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<MentorDashboard />} />
-          <Route path="profile" element={<MentorProfilePage />} />
-          <Route path="requests" element={<MentorRequests />} />
-          <Route path="mentees" element={<MentorMentees />} />
-          <Route path="messages" element={<MentorMessages />} />
+          <Route path="dashboard" element={page(MentorDashboard)} />
+          <Route path="profile" element={page(MentorProfilePage)} />
+          <Route path="requests" element={page(MentorRequests)} />
+          <Route path="mentees" element={page(MentorMentees)} />
+          <Route path="messages" element={page(MentorMessages)} />
         </Route>
         <Route path="/mentor" element={<PrivateRoute allowedRoles={['mentor']}><MentorLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<MentorDashboard />} />
-          <Route path="profile" element={<MentorProfilePage />} />
-          <Route path="requests" element={<MentorRequests />} />
-          <Route path="mentees" element={<MentorMentees />} />
-          <Route path="messages" element={<MentorMessages />} />
+          <Route path="dashboard" element={page(MentorDashboard)} />
+          <Route path="profile" element={page(MentorProfilePage)} />
+          <Route path="requests" element={page(MentorRequests)} />
+          <Route path="mentees" element={page(MentorMentees)} />
+          <Route path="messages" element={page(MentorMessages)} />
         </Route>
 
         {/* Admin routes */}
         <Route path="/dashboard/admin" element={<PrivateRoute allowedRoles={['admin', 'iic']}><AdminLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="connections" element={<AdminConnections />} />
-          <Route path="matches" element={<AdminMatchApprovals />} />
-          <Route path="requests" element={<AdminRequests />} />
-          <Route path="mentors" element={<AdminMentors />} />
-          <Route path="users" element={<AdminUsers />} />
-          <Route path="reports" element={<AdminReports />} />
-          <Route path="profile" element={<AdminProfile />} />
+          <Route path="dashboard" element={page(AdminDashboard)} />
+          <Route path="connections" element={page(AdminConnections)} />
+          <Route path="matches" element={page(AdminMatchApprovals)} />
+          <Route path="requests" element={page(AdminRequests)} />
+          <Route path="mentors" element={page(AdminMentors)} />
+          <Route path="users" element={page(AdminUsers)} />
+          <Route path="reports" element={page(AdminReports)} />
+          <Route path="profile" element={page(AdminProfile)} />
         </Route>
         <Route path="/admin" element={<PrivateRoute allowedRoles={['admin', 'iic']}><AdminLayout /></PrivateRoute>}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="connections" element={<AdminConnections />} />
-          <Route path="matches" element={<AdminMatchApprovals />} />
-          <Route path="requests" element={<AdminRequests />} />
-          <Route path="mentors" element={<AdminMentors />} />
-          <Route path="users" element={<AdminUsers />} />
-          <Route path="reports" element={<AdminReports />} />
-          <Route path="profile" element={<AdminProfile />} />
+          <Route path="dashboard" element={page(AdminDashboard)} />
+          <Route path="connections" element={page(AdminConnections)} />
+          <Route path="matches" element={page(AdminMatchApprovals)} />
+          <Route path="requests" element={page(AdminRequests)} />
+          <Route path="mentors" element={page(AdminMentors)} />
+          <Route path="users" element={page(AdminUsers)} />
+          <Route path="reports" element={page(AdminReports)} />
+          <Route path="profile" element={page(AdminProfile)} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

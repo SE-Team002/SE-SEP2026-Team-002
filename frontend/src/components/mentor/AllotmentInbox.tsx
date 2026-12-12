@@ -3,6 +3,7 @@ import { Check, X } from 'lucide-react';
 import StudentProfileModal from '@/components/common/StudentProfileModal';
 import type { StudentDetails } from '@/api/students';
 import { mentorsApi, type MentorAllotmentItem } from '@/api/mentors';
+import { formatDate } from '@/utils/format';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -110,7 +111,7 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
               )}
               {relationship.started_at && (
                 <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
-                  Assigned {relationship.started_at}
+                  Assigned {formatDate(relationship.started_at)}
                 </p>
               )}
               {!compact && (student?.skills || []).length > 0 && (

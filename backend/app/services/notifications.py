@@ -166,7 +166,8 @@ def on_mentor_registered(mentor):
 
 def on_mentor_account_approved(mentor):
     notify(mentor, "admin.mentor.approve", "Your mentor account is approved",
-           "Welcome to MentorLink! Your mentor account is active. Complete your profile so students can find you.",
+           "Welcome to MentorLink! Your mentor account is active. Complete your profile; "
+           "an admin will then verify it so students can find you.",
            MENTOR_HOME)
 
 

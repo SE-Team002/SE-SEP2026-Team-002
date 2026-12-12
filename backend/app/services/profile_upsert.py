@@ -1,6 +1,8 @@
 """Create-or-update helpers for student and mentor profiles."""
 
+import math
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 from uuid import UUID
 
 from app.extensions import db
@@ -12,6 +14,34 @@ from app.services.embeddings import (
     build_student_profile_text,
     compute_embedding,
 )
+
+
+# Self-registered mentors are hidden from students until an admin verifies
+# them. (Tests that are not about verification switch this on.)
+NEW_MENTOR_PROFILE_VERIFIED = False
+
+STUDENT_LINK_HOSTS = {"linkedin_url": "linkedin.com", "github_url": "github.com"}
+BIO_MAX = 1000
+
+
+def _clean_profile_link(field, value):
+    """Return (clean_url_or_None, error_message_or_None) for a LinkedIn/GitHub link."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str) or len(value.strip()) > 300:
+        return None, f"{field} must be a link up to 300 characters"
+    value = value.strip()
+    if not value:
+        return None, None
+    if "://" not in value:
+        value = "https://" + value
+    parsed = urlparse(value)
+    host = (parsed.hostname or "").lower()
+    expected = STUDENT_LINK_HOSTS[field]
+    if parsed.scheme not in {"http", "https"} or not (host == expected or host.endswith("." + expected)):
+        site = "LinkedIn" if field == "linkedin_url" else "GitHub"
+        return None, f"{field} must be a {site} link ({expected})"
+    return value, None
 
 
 def create_or_update_student_profile(user_id, data):
@@ -32,6 +62,10 @@ def create_or_update_student_profile(user_id, data):
         "mentoring_needs",
         "current_position",
         "resume_url",
+        "cgpa",
+        "bio",
+        "linkedin_url",
+        "github_url",
         "has_active_mentor",
         "seeking_mentor",
     }
@@ -85,6 +119,33 @@ def create_or_update_student_profile(user_id, data):
                     "message": "current_position must be text up to 150 characters"
                 }, 400
             value = value.strip() or None
+
+        if field == "cgpa":
+            if value in (None, ""):
+                value = None
+            else:
+                try:
+                    value = round(float(value), 2)
+                except (TypeError, ValueError):
+                    value = -1
+                if isinstance(data[field], bool) or not math.isfinite(value) or not 0 <= value <= 10:
+                    return {
+                        "status": "error",
+                        "message": "cgpa must be a number between 0 and 10"
+                    }, 400
+
+        if field == "bio" and value is not None:
+            if not isinstance(value, str) or len(value.strip()) > BIO_MAX:
+                return {
+                    "status": "error",
+                    "message": f"bio must be text up to {BIO_MAX} characters"
+                }, 400
+            value = value.strip() or None
+
+        if field in STUDENT_LINK_HOSTS:
+            value, problem = _clean_profile_link(field, value)
+            if problem:
+                return {"status": "error", "message": problem, "field": field}, 400
 
         if field == "resume_url" and value is not None:
             if not isinstance(value, str):
@@ -264,7 +325,7 @@ def create_or_update_mentor_profile(user_id, data):
     is_new = profile is None
 
     if is_new:
-        profile = MentorProfile(user_id=user_uuid)
+        profile = MentorProfile(user_id=user_uuid, is_verified=NEW_MENTOR_PROFILE_VERIFIED)
     elif "max_mentees" in data and data["max_mentees"] < (profile.active_mentee_count or 0):
         return {
             "status": "error",

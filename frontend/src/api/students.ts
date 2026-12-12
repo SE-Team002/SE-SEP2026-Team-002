@@ -14,6 +14,10 @@ export interface MeStudentProfile {
   mentoring_needs?: string | null;
   current_position?: string | null;
   resume_url?: string | null;
+  cgpa?: number | null;
+  bio?: string | null;
+  linkedin_url?: string | null;
+  github_url?: string | null;
   has_active_mentor?: boolean;
   seeking_mentor: boolean;
   [key: string]: unknown;
@@ -110,6 +114,10 @@ export interface StudentDetails {
   academic_level?: string | null;
   cohort?: string | null;
   current_position?: string | null;
+  cgpa?: number | null;
+  bio?: string | null;
+  linkedin_url?: string | null;
+  github_url?: string | null;
   skills?: string[];
   career_interests?: string[];
   target_roles?: string[];

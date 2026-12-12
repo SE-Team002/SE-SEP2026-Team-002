@@ -38,7 +38,8 @@ def mentor_payload(user):
 
 def session_counts(relationship_id):
     query = MentorshipSession.query.filter_by(relationship_id=relationship_id)
-    total = query.count()
+    # Cancelled / no-show sessions are not part of the "x of y" progress.
+    total = query.filter(MentorshipSession.status.notin_(["cancelled", "no_show"])).count()
     completed = query.filter_by(status="completed").count()
     scheduled = query.filter_by(status="scheduled").count()
     return {"total": total, "completed": completed, "scheduled": scheduled}

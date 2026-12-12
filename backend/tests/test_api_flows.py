@@ -151,6 +151,13 @@ def setup_student_and_mentor(client, app, mentor_email="mentor@test.local"):
 
     assert put_student_profile(client, student_headers).status_code == 201
     assert put_mentor_profile(client, mentor_headers).status_code == 201
+    # Self-registered mentors start unverified; the admin verifies them.
+    verified = client.post(
+        f"/api/v1/admin/mentors/{user_id(app, mentor_email)}/verify",
+        headers=admin_headers,
+        json={"is_verified": True},
+    )
+    assert verified.status_code == 200, verified.get_json()
 
     return admin_headers, student_headers, mentor_headers
 

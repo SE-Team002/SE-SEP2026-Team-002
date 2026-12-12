@@ -1,6 +1,7 @@
 export function formatDate(dateStr: string): string {
   try {
     const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return dateStr;
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
@@ -14,6 +15,7 @@ export function formatDate(dateStr: string): string {
 export function formatDateTime(dateStr: string): string {
   try {
     const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return dateStr;
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',

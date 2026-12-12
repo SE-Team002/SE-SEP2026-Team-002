@@ -100,6 +100,21 @@ def create_app(config_object=None):
             response.headers["X-Request-ID"] = request_id
         return response
 
+    @app.after_request
+    def attach_security_headers(response):
+        headers = response.headers
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        # API JSON and file downloads never need to run scripts or be framed.
+        # HTML pages (the API docs) keep their own scripts working.
+        if response.mimetype != "text/html":
+            headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if request.is_secure:
+            headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
     # --------------------------------------------------
     # 3. Initialize CORS
     # --------------------------------------------------
@@ -321,7 +336,14 @@ def register_error_handlers(app):
 
     @app.errorhandler(429)
     def too_many_requests(error):
-        return _json_error(429, description(error, "Too many requests."), "too_many_requests")
+        # The limiter's own text ("10 per 1 minute") is not meant for users;
+        # keep it as ``limit`` for debugging and show a plain message instead.
+        return _json_error(
+            429,
+            "Too many attempts. Please wait a minute and try again.",
+            "too_many_requests",
+            limit=description(error, None),
+        )
 
     @app.errorhandler(500)
     def internal_error(error):

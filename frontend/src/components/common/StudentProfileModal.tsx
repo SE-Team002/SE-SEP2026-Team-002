@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, FileText, Briefcase, GraduationCap } from 'lucide-react';
+import { X, FileText, Briefcase, GraduationCap, ExternalLink } from 'lucide-react';
 import { studentsApi, type StudentDetails } from '@/api/students';
 
 interface StudentProfileModalProps {
@@ -81,6 +81,7 @@ export default function StudentProfileModal({ student, onClose }: StudentProfile
             <GraduationCap size={13} />
             {student.program || 'Program not set'}
             {student.academic_level ? ` · ${student.academic_level}` : ''}
+            {student.cgpa != null ? ` · CGPA ${student.cgpa}` : ''}
           </p>
           {student.current_position && (
             <p className="text-xs text-black/60 dark:text-white/60 mt-0.5 flex items-center gap-1.5">
@@ -88,6 +89,29 @@ export default function StudentProfileModal({ student, onClose }: StudentProfile
             </p>
           )}
         </div>
+
+        {student.bio && <p className="text-xs text-black/70 dark:text-white/70 whitespace-pre-line">{student.bio}</p>}
+
+        {(student.linkedin_url || student.github_url) && (
+          <div className="flex flex-wrap gap-3 text-xs">
+            {[
+              ['LinkedIn', student.linkedin_url],
+              ['GitHub', student.github_url],
+            ].map(([label, url]) =>
+              url ? (
+                <a
+                  key={label}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <ExternalLink size={12} /> {label}
+                </a>
+              ) : null,
+            )}
+          </div>
+        )}
 
         <div className="space-y-1">
           <p className="text-[11px] font-semibold text-black/60 dark:text-white/60">Skills</p>

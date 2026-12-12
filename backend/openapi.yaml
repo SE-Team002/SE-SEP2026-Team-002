@@ -150,7 +150,7 @@ x-error-handling:
     "409": State transition or uniqueness conflict.
     "415": Unsupported media type.
     "422": Semantic validation failure where applicable.
-    "429": Rate limit exceeded where applicable.
+    "429": "Rate limit exceeded where applicable. message is 'Too many attempts. Please wait a minute and try again.'; the raw limit (e.g. '10 per 1 minute') is in limit."
     "500": Unexpected server error; details are logged, not exposed.
     "503": Service or database dependency unavailable during readiness check.
 
@@ -2499,6 +2499,15 @@ components:
         resume_url:
           type: string
           description: "Google Drive (drive.google.com/file/d/...) or Google Docs (docs.google.com/document/d/...) link. Accepted only if Google serves it to a signed-out visitor ('Anyone with the link'); otherwise 400 with a fix-it message, or 503 if Google cannot be reached. Re-checked only when the link changes. Stored in a clean form. Empty string clears it."
+        cgpa:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: "CGPA on a 10-point scale, rounded to 2 decimals. null or empty string clears it."
+        bio: {type: string, maxLength: 1000, description: "Short bio. Empty string clears it."}
+        linkedin_url: {type: string, maxLength: 300, description: "linkedin.com link; https:// is added if missing. Empty string clears it."}
+        github_url: {type: string, maxLength: 300, description: "github.com link; https:// is added if missing. Empty string clears it."}
         has_active_mentor: {type: boolean}
 
     StudentProfile:
@@ -2517,6 +2526,10 @@ components:
         mentoring_needs: {type: string, nullable: true}
         current_position: {type: string, nullable: true}
         resume_url: {type: string, nullable: true, description: Public Google Drive / Docs link.}
+        cgpa: {type: number, nullable: true}
+        bio: {type: string, nullable: true}
+        linkedin_url: {type: string, nullable: true}
+        github_url: {type: string, nullable: true}
         has_active_mentor: {type: boolean}
         profile_updated_at: {type: string, format: date-time, nullable: true}
 

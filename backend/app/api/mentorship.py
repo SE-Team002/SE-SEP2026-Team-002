@@ -301,8 +301,10 @@ def mentor_mentees():
     results = []
     for relationship in items:
         student = db.session.get(User, relationship.student_id)
-        total_sessions = MentorshipSession.query.filter_by(
-            relationship_id=relationship.id
+        # Cancelled / no-show sessions are not part of the "x of y" progress.
+        total_sessions = MentorshipSession.query.filter(
+            MentorshipSession.relationship_id == relationship.id,
+            MentorshipSession.status.notin_(["cancelled", "no_show"]),
         ).count()
         completed_sessions = MentorshipSession.query.filter_by(
             relationship_id=relationship.id,

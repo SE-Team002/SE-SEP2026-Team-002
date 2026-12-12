@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), cspPlugin(env.VITE_API_URL)],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
+        '@': path.resolve(import.meta.dirname, './src'),
       },
     },
     server: {

@@ -92,7 +92,8 @@ export default function AdminDashboard() {
   }, [selectedYear, selectedTerm, contribType, userFilter]);
 
   const adminsCount = participants.filter((u) => u.role === 'admin').length;
-  const mentorsCount = participants.filter((u) => u.role === 'mentor').length;
+  // Suspended, rejected and pending mentors are not counted as active mentors.
+  const mentorsCount = participants.filter((u) => u.role === 'mentor' && u.account_status === 'active').length;
   const studentsCount = participants.filter((u) => u.role === 'student').length;
   const activePairs = health.active || 0;
 
@@ -104,7 +105,7 @@ export default function AdminDashboard() {
   const userDistribution = [
     { label: 'Total Users', value: participants.length.toLocaleString(), sub: 'Live PostgreSQL', icon: Users },
     { label: 'Admins', value: adminsCount.toLocaleString(), sub: 'Program oversight', icon: ShieldCheck },
-    { label: 'Mentors', value: mentorsCount.toLocaleString(), sub: 'Verified & active', icon: UserCheck },
+    { label: 'Mentors', value: mentorsCount.toLocaleString(), sub: 'Active accounts', icon: UserCheck },
     { label: 'Mentees', value: studentsCount.toLocaleString(), sub: 'IITM BS Students', icon: GraduationCap },
     { label: 'Active Pairs', value: activePairs.toLocaleString(), sub: 'Live mentorships', icon: Link2, highlight: true },
   ];

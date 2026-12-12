@@ -276,8 +276,14 @@ def reports_summary(date_from, date_to):
             "students_with_active_mentor": student_profiles.filter(
                 StudentProfile.has_active_mentor.is_(True)
             ).count(),
-            "mentors_available": mentor_profiles.filter(MentorProfile.is_available.is_(True)).count(),
+            # Only mentors students can actually be matched with.
+            "mentors_available": mentor_profiles.filter(
+                User.account_status == "active",
+                MentorProfile.is_verified.is_(True),
+                MentorProfile.is_available.is_(True),
+            ).count(),
             "mentors_at_capacity": mentor_profiles.filter(
+                User.account_status == "active",
                 func.coalesce(MentorProfile.active_mentee_count, 0)
                 >= func.coalesce(MentorProfile.max_mentees, 0)
             ).count(),

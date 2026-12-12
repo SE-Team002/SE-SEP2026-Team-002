@@ -9,6 +9,7 @@ import {
   type SessionPlan,
 } from '@/api/mentorships';
 import SessionPlanList from '@/components/common/SessionPlanList';
+import { formatDateTime } from '@/utils/format';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -197,7 +198,7 @@ export default function StudentMentorship() {
               <div key={s.id} className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <div>
                   <p className="font-semibold">{s.topic || 'Mentorship Session'}</p>
-                  <p className="text-[11px] text-black/50 dark:text-white/50">{s.scheduled_at || ''}</p>
+                  <p className="text-[11px] text-black/50 dark:text-white/50">{s.scheduled_at ? formatDateTime(s.scheduled_at) : ''}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {!s.student_confirmed && s.status !== 'cancelled' && s.scheduled_at && new Date(s.scheduled_at) <= new Date() && (

@@ -126,6 +126,7 @@ export default function AdminMentors() {
   }
 
   const pendingCount = mentors.filter((m) => m.account_status === 'pending_approval').length;
+  const unverifiedCount = mentors.filter((m) => m.account_status === 'active' && !m.is_verified).length;
 
   const visible = mentors.filter((m) => {
     const q = search.trim().toLowerCase();
@@ -146,6 +147,11 @@ export default function AdminMentors() {
             {pendingCount > 0 && (
               <span className="ml-2 font-semibold text-amber-600 dark:text-amber-400">
                 · {pendingCount} awaiting approval
+              </span>
+            )}
+            {unverifiedCount > 0 && (
+              <span className="ml-2 font-semibold text-amber-600 dark:text-amber-400">
+                · {unverifiedCount} awaiting verification
               </span>
             )}
           </p>

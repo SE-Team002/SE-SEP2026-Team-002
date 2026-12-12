@@ -24,7 +24,8 @@ from app.models.user import User
 from app.services.reference import ensure_reference_data
 
 DEMO_PASSWORD = "DemoPass123"
-DEMO_MENTOR_CAPACITY = 5
+# Must stay within the 1-4 range the API enforces for max_mentees.
+DEMO_MENTOR_CAPACITY = 4
 
 ADMIN = {
     "email": "admin@mentorlink.local",
@@ -499,10 +500,10 @@ def main():
         # expire so later lookups (counts, flags) see them.
         db.session.expire_all()
 
-        # Give every demo mentor enough capacity for the seeded mentees and inbox.
+        # Give every demo mentor the same capacity (also fixes older seeds that used 5).
         for seed in MENTORS:
             profile = users[seed["email"]].mentor_profile
-            if profile is not None and (profile.max_mentees or 0) < DEMO_MENTOR_CAPACITY:
+            if profile is not None and (profile.max_mentees or 0) != DEMO_MENTOR_CAPACITY:
                 profile.max_mentees = DEMO_MENTOR_CAPACITY
 
         student1 = users["aditi.rao@mentorlink.local"]

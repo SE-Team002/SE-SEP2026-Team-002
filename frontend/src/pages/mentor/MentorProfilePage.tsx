@@ -63,6 +63,7 @@ export default function MentorProfilePage() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
 
   useEffect(() => {
     mentorsApi
@@ -70,6 +71,7 @@ export default function MentorProfilePage() {
       .then((profile) => {
         if (!profile) return;
         const parsedSchedule = parseMentorAvailability(profile.availability, profile.available_slots);
+        setAwaitingVerification(profile.is_verified === false);
         setActiveMenteeCount(Number(profile.active_mentee_count || 0));
         setPendingRequestsCount(Number((profile as Record<string, unknown>).pending_requests_count || 0));
         setForm({
@@ -186,6 +188,12 @@ export default function MentorProfilePage() {
           </div>
         )}
       </div>
+
+      {awaitingVerification && (
+        <div className="card p-4 text-xs text-amber-700 dark:text-amber-400">
+          Your profile is waiting for admin verification. Students will be able to find you once it is verified.
+        </div>
+      )}
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Availability Card */}
