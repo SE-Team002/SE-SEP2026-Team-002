@@ -74,7 +74,7 @@ def test_request_flow_notifies_mentor_student_and_admin(client, app):
     student_titles = _titles(client, student_headers)
     assert "Mentorship request sent" in student_titles
     assert "Your mentorship is active" in student_titles
-    assert "New pairing to review" in _titles(client, admin_headers)
+    assert "New mentorship started" in _titles(client, admin_headers)
 
     # Emails went to the real addresses, with a link into the app.
     mentor_mail = _mails_to(MENTOR_MAIL)
@@ -87,6 +87,23 @@ def test_request_flow_notifies_mentor_student_and_admin(client, app):
     }
     # admin@test.local can never receive mail, so it gets the bell only.
     assert not _mails_to("admin@test.local")
+
+
+def test_admin_can_end_an_active_pairing_with_a_reason(client, app):
+    admin_headers, student_headers, mentor_headers, _ = _paired(client, app)
+    listed = client.get("/api/v1/admin/mentorship-requests?status=all", headers=admin_headers).get_json()["data"]
+    [item] = [r for r in listed["requests"] if r["flow_status"] == "approved"]
+    url = f"/api/v1/admin/mentorship-requests/{item['id']}/decision"
+
+    assert client.post(url, headers=admin_headers, json={"decision": "reject"}).status_code == 400
+    ended = client.post(url, headers=admin_headers, json={"decision": "reject", "notes": "Pairing is not working out."})
+    assert ended.status_code == 200, ended.get_json()
+
+    assert "Your mentorship was ended by the admin team" in _titles(client, student_headers)
+    assert "A mentorship was ended by the admin team" in _titles(client, mentor_headers)
+    after = client.get("/api/v1/students/me/mentorship", headers=student_headers).get_json()["data"]
+    assert after["mentorship"] is None
+    assert client.post(url, headers=admin_headers, json={"decision": "reject", "notes": "again"}).status_code == 409
 
 
 def test_sessions_notify_the_other_member_only(client, app):

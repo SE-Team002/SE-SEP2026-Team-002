@@ -812,6 +812,8 @@ def admin_decide_mentorship_request(request_id):
     notes = str(data.get("notes") or data.get("admin_notes") or "").strip()
     if len(notes) > 2000:
         return error("notes cannot exceed 2000 characters.", 400)
+    if decision == "reject" and rel_status == "active" and not notes:
+        return error("Please give a reason for ending an active mentorship.", 400)
 
     now = _now()
     item.admin_id = user.id
@@ -857,7 +859,7 @@ def admin_decide_mentorship_request(request_id):
                 "relationship_id": str(relationship.id),
             },
         )
-        notifications.on_request_admin_declined(item.student_id, item.mentor_id, notes or None)
+        notifications.on_request_admin_declined(item.student_id, item.mentor_id, notes or None, was_active=was_active)
         db.session.commit()
         return success(
             data={

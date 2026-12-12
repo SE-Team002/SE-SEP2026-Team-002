@@ -93,7 +93,12 @@ export const adminApi = {
       )
       .then((r) => r.data.data.requests || []),
 
-  getAllUsers: (params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
+  decideMentorshipRequest: (requestId: string, decision: 'approve' | 'reject', notes?: string) =>
+    apiClient
+      .post(`/v1/admin/mentorship-requests/${requestId}/decision`, { decision, notes })
+      .then((r) => r.data),
+
+  getAllUsers:(params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
     apiClient
       .get<{ data: { participants: AdminParticipant[]; pagination: Record<string, unknown> } }>(
         '/v1/admin/participants',

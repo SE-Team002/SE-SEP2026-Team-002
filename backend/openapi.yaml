@@ -1732,7 +1732,7 @@ paths:
     post:
       tags: [Mentorship Requests, Administration]
       summary: Admin approves or rejects a mentor-accepted match
-      description: "Records the administrator's final approval (activating the 1:1 mentorship) or rejection on a mentor-accepted request."
+      description: "Records the administrator's approval or rejection of a mentor-accepted request. Rejecting a request whose mentorship is already active ends that mentorship (Match Review \"End pairing\") and requires notes, which are shared with the student and mentor."
       operationId: decideMentorshipRequestAsAdmin
       x-api-id: API-055
       x-user-stories: [Story 2.3, Story 7.1]
