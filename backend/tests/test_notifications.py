@@ -9,7 +9,7 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.services import mailer
 from app.services.notifications import notify
-from tests.test_api_flows import bearer, register, setup_student_and_mentor, user_id
+from tests.test_api_flows import PASSWORD, bearer, register, setup_student_and_mentor, user_id
 
 STUDENT_MAIL = "student@mail.mentorlink.in"
 MENTOR_MAIL = "mentor@mail.mentorlink.in"
@@ -190,6 +190,20 @@ def test_mentor_signup_and_approval_notifications(client, app):
     )
     assert response.status_code == 200
     assert "Your mentor account is approved" in _titles(client, bearer(client, "newmentor@test.local"))
+
+
+def test_suspended_mentor_is_told_when_reactivated(client, app):
+    admin_headers, _, _ = setup_student_and_mentor(client, app)
+    register(client, "backagain@test.local", role="mentor", display_name="Back Again")
+    url = f"/api/v1/admin/mentors/{user_id(app, 'backagain@test.local')}"
+    for status in ("active", "suspended"):
+        assert client.patch(url, headers=admin_headers, json={"account_status": status}).status_code == 200
+    assert client.post("/api/v1/auth/login", json={"email": "backagain@test.local", "password": PASSWORD}).status_code == 403
+
+    response = client.patch(url, headers=admin_headers, json={"account_status": "active"})
+    assert response.status_code == 200
+    assert response.get_json()["data"]["mentor"]["account_status"] == "active"
+    assert "Your mentor account is active again" in _titles(client, bearer(client, "backagain@test.local"))
 
 
 def test_deliverable_addresses():

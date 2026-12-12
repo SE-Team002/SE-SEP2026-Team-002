@@ -160,6 +160,12 @@ def on_mentor_account_approved(mentor):
            MENTOR_HOME)
 
 
+def on_mentor_account_reactivated(mentor):
+    notify(mentor, "admin.mentor.reactivate", "Your mentor account is active again",
+           "An admin has reactivated your mentor account. You can sign in and accept mentees again.",
+           MENTOR_HOME)
+
+
 def on_mentor_verified(mentor):
     notify(mentor, "admin.mentor.verify", "Your mentor profile is verified",
            "Your profile is verified and now visible to students looking for a mentor.",

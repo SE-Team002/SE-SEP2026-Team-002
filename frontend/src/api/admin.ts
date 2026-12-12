@@ -122,6 +122,9 @@ export const adminApi = {
     bio?: string;
   }) => apiClient.post('/v1/admin/mentors', data).then((r) => r.data),
 
+  setMentorAccountStatus: (mentorId: string, account_status: 'active' | 'suspended' | 'deactivated') =>
+    apiClient.patch(`/v1/admin/mentors/${mentorId}`, { account_status }).then((r) => r.data),
+
   verifyMentor: (mentorId: string, is_verified = true) =>
     apiClient.post(`/v1/admin/mentors/${mentorId}/verify`, { is_verified }).then((r) => r.data),
 

@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Plus, X, Search } from 'lucide-react';
+import { CheckCircle2, Plus, X, Search, UserCheck, UserX, Ban, RotateCcw } from 'lucide-react';
 import { adminApi, type AdminMentorRow } from '@/api/admin';
+
+type AccountAction = 'active' | 'suspended' | 'deactivated';
+
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  pending_approval: { label: 'Pending approval', className: 'badge-yellow' },
+  suspended: { label: 'Suspended', className: 'badge-black' },
+  deactivated: { label: 'Rejected', className: 'badge-black' },
+};
+
+// Pending sign-ups first so the admin sees them straight away.
+const STATUS_ORDER: Record<string, number> = { pending_approval: 0, active: 1, suspended: 2, deactivated: 3 };
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -23,6 +34,8 @@ export default function AdminMentors() {
   const [skillsText, setSkillsText] = useState('');
   const [maxMentees, setMaxMentees] = useState(2);
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
 
   async function loadMentors() {
     setLoading(true);
@@ -78,6 +91,42 @@ export default function AdminMentors() {
     }
   }
 
+  async function handleAccountStatus(mentor: AdminMentorRow, next: AccountAction) {
+    const name = mentor.display_name;
+    if (next === 'suspended') {
+      const mentees = mentor.active_mentee_count || 0;
+      const warning = mentees
+        ? `Suspend ${name}? Their ${mentees} active mentorship(s) will end and those students will be notified.`
+        : `Suspend ${name}? They will not be able to sign in until reactivated.`;
+      if (!window.confirm(warning)) return;
+    }
+    if (next === 'deactivated' && !window.confirm(`Reject ${name}'s mentor sign-up? They will not be able to sign in.`)) return;
+
+    setBusyId(mentor.id);
+    setError('');
+    setNotice('');
+    try {
+      await adminApi.setMentorAccountStatus(mentor.id, next);
+      const previous = mentor.account_status;
+      setNotice(
+        next === 'suspended'
+          ? `${name} has been suspended.`
+          : next === 'deactivated'
+            ? `${name}'s sign-up has been rejected.`
+            : previous === 'pending_approval'
+              ? `${name} is approved and can now sign in.`
+              : `${name} has been reactivated.`,
+      );
+      await loadMentors();
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to update account status.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const pendingCount = mentors.filter((m) => m.account_status === 'pending_approval').length;
+
   const visible = mentors.filter((m) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -85,7 +134,7 @@ export default function AdminMentors() {
       .join(' ')
       .toLowerCase()
       .includes(q);
-  });
+  }).sort((a, b) => (STATUS_ORDER[a.account_status] ?? 9) - (STATUS_ORDER[b.account_status] ?? 9));
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
@@ -94,6 +143,11 @@ export default function AdminMentors() {
           <h1 className="text-2xl font-bold tracking-tight">Mentor Directory</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
             Live mentor roster, capacity, and verification status
+            {pendingCount > 0 && (
+              <span className="ml-2 font-semibold text-amber-600 dark:text-amber-400">
+                · {pendingCount} awaiting approval
+              </span>
+            )}
           </p>
         </div>
         <button type="button" onClick={() => setShowAdd(true)} className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 shrink-0">
@@ -102,6 +156,7 @@ export default function AdminMentors() {
       </div>
 
       {error && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>}
+      {notice && <div className="card p-4 text-xs text-emerald-700 dark:text-emerald-400">{notice}</div>}
 
       <div className="card p-4">
         <div className="relative">
@@ -129,9 +184,16 @@ export default function AdminMentors() {
                   </p>
                   <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">{m.email}</p>
                 </div>
-                <span className={m.is_verified ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
-                  {m.is_verified ? 'Verified' : 'Unverified'}
-                </span>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  {STATUS_BADGE[m.account_status] && (
+                    <span className={`${STATUS_BADGE[m.account_status].className} text-[10px]`}>
+                      {STATUS_BADGE[m.account_status].label}
+                    </span>
+                  )}
+                  <span className={m.is_verified ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                    {m.is_verified ? 'Verified' : 'Unverified'}
+                  </span>
+                </div>
               </div>
 
               {(m.skills || []).length > 0 && (
@@ -146,13 +208,55 @@ export default function AdminMentors() {
                 <span className="font-mono text-black/60 dark:text-white/60">
                   Capacity: {m.active_mentee_count || 0}/{m.max_mentees || 0}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleVerify(m.id, !m.is_verified)}
-                  className="btn-secondary text-xs py-1 px-3 flex items-center gap-1"
-                >
-                  <CheckCircle2 size={12} /> {m.is_verified ? 'Unverify' : 'Verify'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {m.account_status === 'pending_approval' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'active')}
+                        className="btn-primary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <UserCheck size={12} /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'deactivated')}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <UserX size={12} /> Reject
+                      </button>
+                    </>
+                  ) : m.account_status === 'active' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleVerify(m.id, !m.is_verified)}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1"
+                      >
+                        <CheckCircle2 size={12} /> {m.is_verified ? 'Unverify' : 'Verify'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'suspended')}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 text-red-600 dark:text-red-400 disabled:opacity-50"
+                      >
+                        <Ban size={12} /> Suspend
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyId === m.id}
+                      onClick={() => handleAccountStatus(m, 'active')}
+                      className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RotateCcw size={12} /> Reactivate
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}

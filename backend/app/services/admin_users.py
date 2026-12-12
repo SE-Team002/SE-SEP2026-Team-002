@@ -286,6 +286,8 @@ def update_mentor(user, data, actor):
             released = _release_mentor_mentees(user, account_status, actor)
         if previous_status == "pending_approval" and account_status == "active":
             notifications.on_mentor_account_approved(user)
+        elif previous_status in INACTIVE_STATUSES and account_status == "active":
+            notifications.on_mentor_account_reactivated(user)
 
     if profile is not None:
         _apply_profile_updates(profile, data)
