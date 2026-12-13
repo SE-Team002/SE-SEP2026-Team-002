@@ -32,6 +32,7 @@ async function goToProfileStep(user: ReturnType<typeof userEvent.setup>, role: '
 describe('OnboardingPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    authState.user = { id: 'u1', name: 'Asha', email: 'asha@study.iitm.ac.in', role: 'student', createdAt: '' };
     vi.spyOn(studentsApi, 'getMeProfile').mockResolvedValue(null);
     vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue(null);
   });
@@ -55,21 +56,113 @@ describe('OnboardingPage', () => {
     expect(update.mock.calls[0][0].seeking_mentor).toBe(true);
   });
 
-  it('blocks a mentor profile with no expertise selected', async () => {
+  it('supports Foundation/Diploma/Degree tags and degree-specific mentorship domains for students', async () => {
+    const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
+      {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: /Student/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(screen.getByRole('button', { name: 'Foundation Level' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diploma Level' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Degree Level' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Diploma Level' }));
+    await user.click(screen.getByRole('button', { name: 'Proceed' }));
+
+    const degreeSelect = screen.getByLabelText(/Degree Track/i);
+    expect(screen.getByRole('option', { name: 'BS in Data Science & Applications' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'BS in Electronic Systems' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'BS in Aeronautics & Space Technology' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'BS in Management & Data Science' })).toBeInTheDocument();
+
+    // Default Data Science specialities
+    expect(screen.getByRole('button', { name: 'Machine Learning & AI' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Software Engineering' })).toBeInTheDocument();
+
+    // Switch to Electronic Systems
+    await user.selectOptions(degreeSelect, 'BS in Electronic Systems');
+    expect(screen.queryByRole('button', { name: 'Machine Learning & AI' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Embedded Systems' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'VLSI & Chip Design' })).toBeInTheDocument();
+
+    // Switch to Management & Data Science
+    await user.selectOptions(degreeSelect, 'BS in Management & Data Science');
+    expect(screen.queryByRole('button', { name: 'Embedded Systems' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Product Management' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Business Analytics' })).toBeInTheDocument();
+
+    // Switch to Aeronautics & Space Technology
+    await user.selectOptions(degreeSelect, 'BS in Aeronautics & Space Technology');
+    expect(screen.queryByRole('button', { name: 'Product Management' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aerodynamics & CFD' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Propulsion Systems' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Aerodynamics & CFD' }));
+    await user.click(screen.getByRole('button', { name: 'Save Profile & Continue' }));
+
+    expect(await screen.findByText('Student Profile Ready')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0].program).toBe('BS in Aeronautics & Space Technology');
+    expect(update.mock.calls[0][0].academic_level).toBe('Diploma');
+    expect(update.mock.calls[0][0].career_interests).toEqual(['Aerodynamics & CFD']);
+    expect(update.mock.calls[0][0].preferred_domains).toEqual(['Aerodynamics & CFD']);
+  });
+
+  it('blocks a mentor profile with no expertise selected before moving to schedule', async () => {
     authState.user = { ...authState.user, role: 'mentor' };
     const update = vi.spyOn(mentorsApi, 'updateMeProfile');
     const user = userEvent.setup();
     renderPage();
 
     await goToProfileStep(user, 'BS Alumni');
+    expect(screen.getByText('Mentor Background & Expertise')).toBeInTheDocument();
+
     for (const domain of ['System Design', 'Production ML', 'Interview Prep']) {
-      const chip = screen.queryAllByRole('button', { name: new RegExp(domain) })[0];
-      if (chip) await user.click(chip);
+      const chips = screen.getAllByRole('button', { name: new RegExp(domain) });
+      expect(chips).toHaveLength(1);
+      await user.click(chips[0]);
     }
-    await user.click(screen.getByRole('button', { name: 'Save Schedule & Finish' }));
+    await user.click(screen.getByRole('button', { name: 'Continue to Schedule' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/domain expertise/i);
+    expect(screen.queryByText('Capacity & Weekly Schedule')).not.toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
-    authState.user = { ...authState.user, role: 'student' };
+  });
+
+  it('completes the multi-step mentor flow with simplified domain and schedule controls', async () => {
+    authState.user = { ...authState.user, role: 'mentor' };
+    const update = vi.spyOn(mentorsApi, 'updateMeProfile').mockResolvedValue(
+      {} as Awaited<ReturnType<typeof mentorsApi.updateMeProfile>>,
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await goToProfileStep(user, 'BS Alumni');
+    expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
+
+    // Add a custom domain and verify it renders once as an active chip
+    await user.type(screen.getByPlaceholderText(/Custom/i), 'FastAPI');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getAllByRole('button', { name: 'FastAPI' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Continue to Schedule' }));
+
+    expect(await screen.findByText('Capacity & Weekly Schedule')).toBeInTheDocument();
+    expect(screen.getByText(/Step 4 of 5/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/clock dial/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '3 students' }));
+    await user.click(screen.getByRole('button', { name: '17:00' }));
+    await user.click(screen.getByRole('button', { name: 'Save Schedule & Finish' }));
+
+    expect(await screen.findByText('Mentor Schedule & Capacity Saved')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0].max_mentees).toBe(3);
+    expect(update.mock.calls[0][0].skills).toContain('FastAPI');
+    expect((update.mock.calls[0][0].availability as { slots: string[] }).slots).toContain('Mon 17:00');
   });
 });

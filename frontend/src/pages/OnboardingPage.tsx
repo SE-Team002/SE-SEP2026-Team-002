@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
@@ -17,13 +17,22 @@ import RoleStep from '@/components/onboarding/RoleStep';
 import StatusStep from '@/components/onboarding/StatusStep';
 import StudentProfileFields from '@/components/onboarding/StudentProfileFields';
 import MentorProfileFields from '@/components/onboarding/MentorProfileFields';
+import MentorScheduleStep from '@/components/onboarding/MentorScheduleStep';
 import CompletionStep from '@/components/onboarding/CompletionStep';
 import {
-  stepIndexMap,
+  getStepProgress,
   type OnboardingStep,
   type Role,
   type StudentLevel,
 } from '@/components/onboarding/types';
+import {
+  DEGREE_DOMAIN_CONFIG,
+  STUDENT_DEGREE_PROGRAMS,
+  getDegreeDomainConfig,
+  isDefaultStudentGoal,
+  normalizeStudentDegree,
+  normalizeStudentLevel,
+} from '@/utils/studentPrograms';
 
 export default function OnboardingPage() {
   const { user, token, loginDemo } = useAuth();
@@ -34,18 +43,30 @@ export default function OnboardingPage() {
 
   const [step, setStep] = useState<OnboardingStep>('role');
   const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
+  const stepFocusRef = useRef<HTMLDivElement | null>(null);
+  const previousStepRef = useRef<OnboardingStep>(step);
+
   const googleAccount = {
     name: user?.name || 'New user',
     email: user?.email || 'Google account not connected',
   };
 
-  const [studentLevel, setStudentLevel] = useState<StudentLevel>('degree_approaching_grad');
+  const [studentLevel, setStudentLevel] = useState<StudentLevel>('Degree');
 
   // Student Profile fields
-  const [studentDegree, setStudentDegree] = useState('BS in Data Science & Applications');
-  const [studentInterests, setStudentInterests] = useState<string[]>(['Machine Learning & AI', 'System Design']);
-  const [studentNeeds, setStudentNeeds] = useState<string[]>(['Resume & Portfolio Review', 'Mock Technical Interviews']);
-  const [studentGoal, setStudentGoal] = useState('Transition from BS coursework into an industry ML Engineering role.');
+  const defaultProgram = STUDENT_DEGREE_PROGRAMS[0];
+  const [studentDegree, setStudentDegree] = useState<string>(defaultProgram);
+  const [studentInterests, setStudentInterests] = useState<string[]>([
+    'Machine Learning & AI',
+    'System Design',
+  ]);
+  const [studentNeeds, setStudentNeeds] = useState<string[]>([
+    'Resume Review',
+    'Mock Technical Interviews',
+  ]);
+  const [studentGoal, setStudentGoal] = useState(
+    DEGREE_DOMAIN_CONFIG[defaultProgram].defaultGoal,
+  );
 
   // Mentor Profile fields
   const [mentorGradYear, setMentorGradYear] = useState(2021);
@@ -61,6 +82,13 @@ export default function OnboardingPage() {
   const [mentorExpertise, setMentorExpertise] = useState<string[]>(['System Design', 'Production ML', 'Interview Prep']);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    if (previousStepRef.current !== step) {
+      previousStepRef.current = step;
+      stepFocusRef.current?.focus();
+    }
+  }, [step]);
 
   useEffect(() => {
     if (!token || !user) return;
@@ -94,7 +122,8 @@ export default function OnboardingPage() {
         .getMeProfile()
         .then((profile) => {
           if (!profile) return;
-          if (profile.program) setStudentDegree(profile.program);
+          if (profile.program) setStudentDegree(normalizeStudentDegree(profile.program));
+          if (profile.academic_level) setStudentLevel(normalizeStudentLevel(profile.academic_level));
           if (Array.isArray(profile.career_interests) && profile.career_interests.length > 0) {
             setStudentInterests(profile.career_interests);
           }
@@ -109,6 +138,43 @@ export default function OnboardingPage() {
   function handleSelectRole(newRole: Role) {
     setProfileError('');
     setRole(newRole);
+    if (newRole === 'student' && step === 'schedule') {
+      setStep('profile');
+    }
+  }
+
+  function handleStudentDegreeChange(nextDegree: string) {
+    const nextConfig = getDegreeDomainConfig(nextDegree);
+    setStudentDegree(nextDegree);
+    setStudentInterests((prev) => prev.filter((item) => nextConfig.domains.includes(item)));
+    setStudentNeeds((prev) => {
+      const kept = prev.filter((item) => nextConfig.mentorshipNeeds.includes(item));
+      return kept.length > 0 ? kept : [nextConfig.mentorshipNeeds[0]];
+    });
+    if (isDefaultStudentGoal(studentGoal)) {
+      setStudentGoal(nextConfig.defaultGoal);
+    }
+    if (profileError) setProfileError('');
+  }
+
+  function validateMentorProfileStep(): string | null {
+    if (!mentorRole.trim()) return 'Enter your current role.';
+    if (!mentorCompany.trim()) return 'Enter your company or organization.';
+    if (mentorExpertise.length === 0) {
+      return 'Select or add at least one domain expertise so students can match with you.';
+    }
+    return null;
+  }
+
+  function validateMentorScheduleStep(): string | null {
+    const minAllowed = Math.max(1, activeMenteeCount);
+    if (mentorCapacity < minAllowed || mentorCapacity > MAX_MENTOR_CAPACITY) {
+      return `Student capacity must be between ${minAllowed} and ${MAX_MENTOR_CAPACITY} mentees.`;
+    }
+    if (mentorSlots.length === 0 && (mentorDays.length === 0 || mentorTimeSlots.length === 0)) {
+      return 'Select at least one preferred day and time slot so students can request matching sessions.';
+    }
+    return null;
   }
 
   async function saveProfile() {
@@ -116,9 +182,10 @@ export default function OnboardingPage() {
       await studentsApi.updateMeProfile({
         cohort: 'Sept-2026',
         program: studentDegree,
-        academic_level: studentLevel === 'degree_approaching_grad' ? 'Degree' : 'Diploma',
+        academic_level: studentLevel,
         career_interests: studentInterests,
-        mentoring_needs: studentNeeds.join(', ') || studentGoal,
+        preferred_domains: studentInterests,
+        mentoring_needs: studentNeeds.join(', ') || studentGoal.trim(),
         seeking_mentor: true,
       });
     } else {
@@ -145,29 +212,7 @@ export default function OnboardingPage() {
     }
   }
 
-  // Handle Profile Submit -> Completion summary step
-  async function handleProfileSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setProfileError('');
-
-    if (role === 'mentor') {
-      const minAllowed = Math.max(1, activeMenteeCount);
-      if (mentorCapacity < minAllowed || mentorCapacity > MAX_MENTOR_CAPACITY) {
-        setProfileError(
-          `Student capacity must be between ${minAllowed} and ${MAX_MENTOR_CAPACITY} mentees.`,
-        );
-        return;
-      }
-      if (mentorSlots.length === 0 && (mentorDays.length === 0 || mentorTimeSlots.length === 0)) {
-        setProfileError('Select at least one preferred day and time slot so students can request matching sessions.');
-        return;
-      }
-      if (mentorExpertise.length === 0) {
-        setProfileError('Select or add at least one domain expertise so students can match with you.');
-        return;
-      }
-    }
-
+  async function persistAndComplete() {
     setSavingProfile(true);
     try {
       if (!token || user?.role !== role) {
@@ -183,10 +228,57 @@ export default function OnboardingPage() {
     }
   }
 
+  async function handleProfileSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileError('');
+
+    if (role === 'mentor') {
+      const err = validateMentorProfileStep();
+      if (err) {
+        setProfileError(err);
+        return;
+      }
+      setStep('schedule');
+      return;
+    }
+
+    if (studentInterests.length === 0) {
+      setProfileError('Select at least one domain speciality for your degree track.');
+      return;
+    }
+    if (!studentGoal.trim()) {
+      setProfileError('Enter your primary mentoring goal.');
+      return;
+    }
+
+    await persistAndComplete();
+  }
+
+  async function handleScheduleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileError('');
+
+    const profileErr = validateMentorProfileStep();
+    if (profileErr) {
+      setProfileError(profileErr);
+      setStep('profile');
+      return;
+    }
+
+    const scheduleErr = validateMentorScheduleStep();
+    if (scheduleErr) {
+      setProfileError(scheduleErr);
+      return;
+    }
+
+    await persistAndComplete();
+  }
+
   function toggleInterest(item: string) {
     setStudentInterests((prev) =>
       prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
     );
+    if (profileError) setProfileError('');
   }
 
   function toggleNeed(item: string) {
@@ -211,9 +303,11 @@ export default function OnboardingPage() {
     }
   }
 
+  const progress = getStepProgress(role, step);
+
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white">
-      {/* Artwork Showcase (locked to viewport height on desktop so image never scales/zooms on form changes) */}
+      {/* Artwork Showcase */}
       <section className="relative w-full lg:w-[38%] h-[220px] lg:h-screen lg:sticky lg:top-0 shrink-0 flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
         <div className="absolute inset-0 z-0">
           <img
@@ -236,14 +330,14 @@ export default function OnboardingPage() {
             Onboarding &amp; Preferences
           </h1>
           <p className="text-sm sm:text-base hero-white-muted mt-2 font-medium">
-            Step {stepIndexMap[step]} of 4 &bull; IIT Madras BS Degree Mentoring Ecosystem
+            Step {progress.current} of {progress.total} &bull; IIT Madras BS Degree Mentoring Ecosystem
           </p>
         </div>
       </section>
 
-      <main className="dotted-grid-canvas w-full lg:w-[62%] min-h-screen flex flex-col justify-between p-4 sm:px-8 sm:py-5 relative">
+      <main className="dotted-grid-canvas w-full lg:w-[62%] min-h-screen flex flex-col justify-between p-4 sm:px-8 sm:py-6 relative">
         {/* Top Navigation */}
-        <div className="flex items-center justify-between mb-3 relative z-10">
+        <div className="flex items-center justify-between mb-4 relative z-10">
           <Link
             to="/login"
             className="inline-flex items-center gap-1.5 text-xs font-semibold hazy-subtitle hover:opacity-100 transition"
@@ -263,8 +357,19 @@ export default function OnboardingPage() {
         </div>
 
         {/* Form Container */}
-        <div className="mb-auto pt-1 max-w-2xl w-full mx-auto space-y-3">
-          <OnboardingStepper step={step} setStep={setStep} />
+        <div
+          ref={stepFocusRef}
+          tabIndex={-1}
+          className="my-auto max-w-2xl w-full mx-auto space-y-4 outline-none"
+        >
+          <OnboardingStepper
+            role={role}
+            step={step}
+            setStep={(nextStep) => {
+              setProfileError('');
+              setStep(nextStep);
+            }}
+          />
 
           {step === 'role' && (
             <RoleStep
@@ -285,22 +390,27 @@ export default function OnboardingPage() {
             />
           )}
 
-          {/* STEP 3: Profile Setup */}
+          {/* STEP 3: Profile Setup (Student full profile OR Mentor Background & Expertise) */}
           {step === 'profile' && (
-            <form onSubmit={handleProfileSubmit} className="hazy-glass-card p-4 sm:p-5 space-y-3 relative z-10">
+            <form
+              onSubmit={handleProfileSubmit}
+              className="hazy-glass-card p-5 sm:p-7 space-y-5 relative z-10"
+            >
               <div>
-                <h3 className="text-lg font-semibold hazy-title">
-                  {role === 'student' ? 'Student Profile & Preferences' : 'Mentor Profile, Schedule & Capacity'}
-                </h3>
-                <p className="text-xs hazy-subtitle mt-0.5">
-                  Used by the matching engine and mentorship requests — editable anytime in your profile
+                <h2 className="text-lg sm:text-xl font-semibold hazy-title">
+                  {role === 'student' ? 'Student Profile & Preferences' : 'Mentor Background & Expertise'}
+                </h2>
+                <p className="text-xs sm:text-sm hazy-subtitle mt-1">
+                  {role === 'student'
+                    ? 'Used by the matching engine and mentorship requests — editable anytime in your profile'
+                    : 'Share your alumni background and the domains where you can guide students'}
                 </p>
               </div>
 
               {role === 'student' && (
                 <StudentProfileFields
                   studentDegree={studentDegree}
-                  setStudentDegree={setStudentDegree}
+                  onDegreeChange={handleStudentDegreeChange}
                   studentInterests={studentInterests}
                   toggleInterest={toggleInterest}
                   studentNeeds={studentNeeds}
@@ -320,23 +430,7 @@ export default function OnboardingPage() {
                   setMentorRole={setMentorRole}
                   mentorCompany={mentorCompany}
                   setMentorCompany={setMentorCompany}
-                  mentorDays={mentorDays}
-                  mentorTimeSlots={mentorTimeSlots}
-                  mentorSlots={mentorSlots}
-                  mentorCapacity={mentorCapacity}
-                  activeMenteeCount={activeMenteeCount}
-                  pendingRequestsCount={pendingRequestsCount}
                   mentorExpertise={mentorExpertise}
-                  onScheduleChange={({ days, timeSlots, slots }) => {
-                    setMentorDays(days);
-                    setMentorTimeSlots(timeSlots);
-                    setMentorSlots(slots);
-                    if (profileError) setProfileError('');
-                  }}
-                  onCapacityChange={(nextCap) => {
-                    setMentorCapacity(nextCap);
-                    if (profileError) setProfileError('');
-                  }}
                   onExpertiseChange={(nextDomains) => {
                     setMentorExpertise(nextDomains);
                     if (profileError) setProfileError('');
@@ -353,7 +447,10 @@ export default function OnboardingPage() {
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStep('verify')}
+                  onClick={() => {
+                    setProfileError('');
+                    setStep('verify');
+                  }}
                   disabled={savingProfile}
                   className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
@@ -369,9 +466,74 @@ export default function OnboardingPage() {
                     {savingProfile
                       ? 'Saving Preferences...'
                       : role === 'mentor'
-                      ? 'Save Schedule & Finish'
+                      ? 'Continue to Schedule'
                       : 'Save Profile & Continue'}
                   </span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* STEP 4 (Mentor only): Capacity & Weekly Schedule */}
+          {step === 'schedule' && role === 'mentor' && (
+            <form
+              onSubmit={handleScheduleSubmit}
+              className="hazy-glass-card p-5 sm:p-7 space-y-5 relative z-10"
+            >
+              <div>
+                <h2 className="text-lg sm:text-xl font-semibold hazy-title">
+                  Capacity &amp; Weekly Schedule
+                </h2>
+                <p className="text-xs sm:text-sm hazy-subtitle mt-1">
+                  Set how many students you can guide and pick your preferred IST time slots
+                </p>
+              </div>
+
+              <MentorScheduleStep
+                days={mentorDays}
+                timeSlots={mentorTimeSlots}
+                slots={mentorSlots}
+                maxMentees={mentorCapacity}
+                activeMenteeCount={activeMenteeCount}
+                pendingRequestsCount={pendingRequestsCount}
+                onScheduleChange={({ days, timeSlots, slots }) => {
+                  setMentorDays(days);
+                  setMentorTimeSlots(timeSlots);
+                  setMentorSlots(slots);
+                  if (profileError) setProfileError('');
+                }}
+                onMaxMenteesChange={(nextCap) => {
+                  setMentorCapacity(nextCap);
+                  if (profileError) setProfileError('');
+                }}
+              />
+
+              {profileError && (
+                <p role="alert" className="text-xs text-red-600 dark:text-red-400 font-medium">
+                  {profileError}
+                </p>
+              )}
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileError('');
+                    setStep('profile');
+                  }}
+                  disabled={savingProfile}
+                  className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  <span>{savingProfile ? 'Saving Schedule...' : 'Save Schedule & Finish'}</span>
                   <ArrowRight size={14} />
                 </button>
               </div>

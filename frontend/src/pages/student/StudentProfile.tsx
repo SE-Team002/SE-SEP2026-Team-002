@@ -36,7 +36,15 @@ const DEFAULT_FORM: StudentProfileForm = {
   githubUrl: '',
 };
 
-const degreeOptions = ['BS in Data Science & Applications', 'BS Data Science', 'BS Electronic Systems', 'BS Programming and Data Science'];
+const degreeOptions = [
+  'BS in Data Science & Applications',
+  'BS in Electronic Systems',
+  'BS in Aeronautics & Space Technology',
+  'BS in Management & Data Science',
+  'BS Data Science',
+  'BS Electronic Systems',
+  'BS Programming and Data Science',
+];
 const levelOptions = ['Foundation', 'Diploma', 'Degree', 'Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Consumer Tech', 'Healthcare'];
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
