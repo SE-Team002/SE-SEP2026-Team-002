@@ -36,11 +36,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: backend/requirements*.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
 
       - name: Validate OpenAPI specification
         run: |
@@ -48,4 +49,4 @@ jobs:
 
       - name: Run pytest test suite
         run: |
-          pytest tests/ -v
+          python -m pytest tests/ -v
