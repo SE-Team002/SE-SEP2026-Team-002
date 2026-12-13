@@ -22,6 +22,7 @@ class Message(db.Model):
         UUID(as_uuid=True),
         db.ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
+        index=True,
     )
 
     body = db.Column(db.Text, nullable=False, default="")

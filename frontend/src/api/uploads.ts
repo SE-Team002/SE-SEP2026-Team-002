@@ -1,9 +1,5 @@
 import { apiClient } from './client';
 
-/**
- * Convert a backend upload path (e.g. `/api/v1/uploads/resumes/...`) into
- * a path relative to `apiClient` (`baseURL` already includes `/api`).
- */
 export function normalizeUploadEndpoint(uploadUrl: string): string {
   if (uploadUrl.startsWith('/api/v1/')) {
     return uploadUrl.slice('/api/v1'.length);
@@ -14,10 +10,6 @@ export function normalizeUploadEndpoint(uploadUrl: string): string {
   return uploadUrl;
 }
 
-/**
- * Fetch an access-controlled upload via Axios (attaching JWT Bearer token)
- * and trigger browser download or new-tab preview.
- */
 export async function openAuthenticatedUpload(
   uploadUrl: string,
   options?: { download?: boolean; filename?: string }

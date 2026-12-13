@@ -90,6 +90,16 @@ def create_relationship(app, student_email, mentor_email, status="pending"):
         return str(relationship.id)
 
 
+def backdate_session(app, session_id, hours=1):
+    """Move a session's start into the past so attendance can be confirmed."""
+    from app.models.session import MentorshipSession
+
+    with app.app_context():
+        session = db.session.get(MentorshipSession, uuid.UUID(session_id))
+        session.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=hours)
+        db.session.commit()
+
+
 def put_student_profile(client, headers):
     return client.put(
         "/api/v1/students/me/profile",
@@ -141,6 +151,13 @@ def setup_student_and_mentor(client, app, mentor_email="mentor@test.local"):
 
     assert put_student_profile(client, student_headers).status_code == 201
     assert put_mentor_profile(client, mentor_headers).status_code == 201
+    # Self-registered mentors start unverified; the admin verifies them.
+    verified = client.post(
+        f"/api/v1/admin/mentors/{user_id(app, mentor_email)}/verify",
+        headers=admin_headers,
+        json={"is_verified": True},
+    )
+    assert verified.status_code == 200, verified.get_json()
 
     return admin_headers, student_headers, mentor_headers
 
@@ -344,6 +361,7 @@ def test_mentorship_accept_and_close(client, app):
     )
     assert active_view.status_code == 200
     assert active_view.get_json()["data"]["mentorship"]["id"] == relationship_id
+    assert active_view.get_json()["data"]["sessions"] == []
 
     missing_reason = client.post(
         f"/api/v1/mentorships/{relationship_id}/close",
@@ -477,13 +495,22 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
     )
     assert wrong_admin_actor.status_code == 403
 
-    # Approving an already mentor-activated match returns 409
-    already_active = client.post(
+    # Approving an already mentor-activated match records the admin sign-off
+    signed_off = client.post(
         f"/api/v1/admin/mentorship-requests/{request_id}/decision",
         headers=admin_headers,
         json={"decision": "approve", "notes": "Already active."},
     )
-    assert already_active.status_code == 409
+    assert signed_off.status_code == 200, signed_off.get_json()
+    assert signed_off.get_json()["data"]["relationship"]["status"] == "active"
+
+    # A second approval is a duplicate decision
+    duplicate_approval = client.post(
+        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
+        headers=admin_headers,
+        json={"decision": "approve"},
+    )
+    assert duplicate_approval.status_code == 409
 
     approved_list = client.get(
         "/api/v1/students/me/mentorship-requests?status=approved",
@@ -599,6 +626,7 @@ def test_sessions_progress_and_message_history(client, app):
     )
     assert created.status_code == 201
     session_id = created.get_json()["data"]["session"]["id"]
+    backdate_session(app, session_id)
 
     past = client.post(
         f"/api/v1/mentorships/{relationship_id}/sessions",
@@ -920,6 +948,18 @@ def test_subendpoints_session_log_read_receipts_and_admin_mentors(client, app):
     )
     assert verify_res.status_code == 200
     assert verify_res.get_json()["data"]["mentor"]["is_verified"] is True
+
+
+def test_auth_validate_and_role_endpoints(client, app):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+
+    assert client.get("/api/v1/auth/validate", headers=student_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/student", headers=student_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/mentor", headers=student_headers).status_code == 403
+
+    assert client.get("/api/v1/auth/validate", headers=mentor_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/mentor", headers=mentor_headers).status_code == 200
+    assert client.get("/api/v1/auth/validate/student", headers=mentor_headers).status_code == 403
 
 
 

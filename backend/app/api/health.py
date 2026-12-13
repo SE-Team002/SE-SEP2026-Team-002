@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, current_app
 from sqlalchemy import text
 from app.extensions import db
+from app.services.embeddings import embedding_status
 
 health_bp = Blueprint('health', __name__)
 
@@ -26,7 +27,8 @@ def liveness():
         'version': '1.0.0',
         'environment': current_app.config.get('ENV', 'development'),
         'timestamp': datetime.now(timezone.utc).isoformat(),
-        'uptime_seconds': uptime_seconds
+        'uptime_seconds': uptime_seconds,
+        'embedding_model': embedding_status(),
     }), 200
 
 

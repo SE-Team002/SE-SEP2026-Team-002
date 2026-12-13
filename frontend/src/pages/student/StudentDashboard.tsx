@@ -1,514 +1,304 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { studentsApi } from '@/api/students';
-import { mentorsApi } from '@/api/mentors';
-import { apiClient } from '@/api/client';
-import ConfirmAttendanceModal, { type PendingAttendanceSession } from '@/components/student/ConfirmAttendanceModal';
-import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
 import {
-  Calendar, CheckCircle2, Clock, ArrowUpRight,
-  Video, Sparkles, Target, Zap,
-  Plus, Check, ChevronRight, FileText, Code2, Cpu, ShieldCheck,
-  MessageSquare
+  Calendar,
+  ArrowUpRight,
+  Video,
+  Sparkles,
+  Play,
+  Pause,
+  Square,
+  MessageSquare,
+  CheckCircle2,
+  Target,
 } from 'lucide-react';
+import { studentsApi } from '@/api/students';
+import {
+  mentorshipsApi,
+  type MentorshipSessionItem,
+  type SessionMetricsResponse,
+  type SkillBridgeResponse,
+} from '@/api/mentorships';
+import SkillRadarChart from '@/components/common/SkillRadarChart';
+import { formatDateTime } from '@/utils/format';
 
-interface MentorGuidance {
-  mentorName: string;
-  mentorRole: string;
-  mentorInitial: string;
-  affiliation: string;
-  latestNote: string;
-  focusAreas: string[];
-  nextSession: string;
-}
-
-interface UpcomingSession {
-  topic: string;
-  scheduledAt: string;
-}
-
-interface TaskItem {
-  id: string;
-  title: string;
-  due: string;
-  done: boolean;
+function formatTime(totalSeconds: number) {
+  const hrs = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+  const mins = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+  const secs = (totalSeconds % 60).toString().padStart(2, '0');
+  return `${hrs}:${mins}:${secs}`;
 }
 
 export default function StudentDashboard() {
   const { user } = useAuth();
+  const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
+  const [relationship, setRelationship] = useState<Record<string, unknown> | null>(null);
+  const [pendingMentor, setPendingMentor] = useState<Record<string, unknown> | null>(null);
+  const [sessions, setSessions] = useState<MentorshipSessionItem[]>([]);
+  const [metrics, setMetrics] = useState<SessionMetricsResponse | null>(null);
+  const [skillBridge, setSkillBridge] = useState<SkillBridgeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const [metrics, setMetrics] = useState({
-    totalSessions: 0,
-    conductedSessions: 0,
-    attendanceRate: 100,
-    nextSessionStr: 'No upcoming sessions',
-  });
-  const [mentorGuidance, setMentorGuidance] = useState<MentorGuidance | null>(null);
-  const [upcomingSession, setUpcomingSession] = useState<UpcomingSession | null>(null);
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [pendingConfirmSession, setPendingConfirmSession] = useState<PendingAttendanceSession | null>(null);
-
-  const refreshSessionMetrics = useCallback(async () => {
-    try {
-      const metricsRes = await apiClient.get('/dashboard/me/session-metrics');
-      const metricData = metricsRes.data?.data;
-      if (metricData?.metrics) {
-        const m = metricData.metrics;
-        const nextSess = metricData.next_session;
-        const formattedNext = nextSess?.scheduled_at
-          ? new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          : 'No upcoming sessions';
-        setMetrics({
-          totalSessions: m.total_sessions ?? 0,
-          conductedSessions: m.conducted_sessions ?? 0,
-          attendanceRate: m.attendance_rate !== undefined ? Math.round(m.attendance_rate) : 100,
-          nextSessionStr: formattedNext,
-        });
-
-        if (nextSess?.scheduled_at) {
-          const schedStr = new Date(nextSess.scheduled_at).toLocaleDateString('en-US', {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setUpcomingSession({
-            topic: nextSess.topic || 'Mentorship Sync',
-            scheduledAt: schedStr,
-          });
-          setMentorGuidance((prev) => (prev ? { ...prev, nextSession: schedStr } : prev));
-          return schedStr;
-        }
-      }
-    } catch (err) {
-      console.warn('Dashboard metrics fetch error', err);
-    }
-    return null;
-  }, []);
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(0);
 
   useEffect(() => {
-    let isMounted = true;
+    if (!timerRunning) return;
+    const interval = setInterval(() => setTimerSeconds((prev) => prev + 1), 1000);
+    return () => clearInterval(interval);
+  }, [timerRunning]);
 
-    async function loadDashboardData() {
-      const nextFormatted = await refreshSessionMetrics();
-      if (!isMounted) return;
-
-      try {
-        // Fetch active mentorship
-        const mentorshipData = await studentsApi.getActiveMentorship();
-        if (mentorshipData?.mentor && isMounted) {
-          const mentor = mentorshipData.mentor;
-          const name = mentor.display_name || 'Mentor';
-          const initials = name
-            .split(' ')
-            .map((p: string) => p[0])
-            .join('')
-            .toUpperCase()
-            .slice(0, 2);
-          setMentorGuidance({
-            mentorName: name,
-            mentorRole: `${mentor.current_role || 'Mentor'}${mentor.company ? ' • ' + mentor.company : ''}`,
-            mentorInitial: initials || 'ME',
-            affiliation: `${mentor.category || 'MentorLink Mentor'} • Skill-Matched`,
-            latestNote: mentorshipData.mentorship?.career_goal || 'Focus on milestone tasks and prepare your discussion points.',
-            focusAreas: mentor.skills?.length ? mentor.skills.slice(0, 3) : ['Career Growth', 'Skill Building'],
-            nextSession: nextFormatted || 'To be scheduled',
-          });
-
-          // Fetch progress updates & pending attendance confirmations
-          if (mentorshipData.mentorship?.id) {
-            try {
-              const [res, sessionsList] = await Promise.all([
-                apiClient.get(`/mentorships/${mentorshipData.mentorship.id}/progress`).catch(() => null),
-                mentorsApi.getSessions(mentorshipData.mentorship.id).catch(() => []),
-              ]);
-              const pList = res?.data?.data?.progress_updates || [];
-              if (Array.isArray(pList) && pList.length > 0 && isMounted) {
-                setTasks(
-                  pList.map((p: any) => ({
-                    id: p.id,
-                    title: p.goal_title || p.milestone || 'Mentorship Milestone',
-                    due: p.created_at ? p.created_at.split('T')[0] : 'Current Cycle',
-                    done: Boolean(p.task_completed),
-                  }))
-                );
-              }
-              if (Array.isArray(sessionsList) && isMounted) {
-                const pendingIdx = sessionsList.findIndex(
-                  (s: any) => s.mentor_confirmed && !s.student_confirmed
-                );
-                if (pendingIdx >= 0) {
-                  const s = sessionsList[pendingIdx];
-                  setPendingConfirmSession({
-                    id: s.id,
-                    topic: s.topic || 'Mentorship Sync',
-                    scheduledAtIso: s.scheduled_at,
-                    mentorFeedback: s.mentor_feedback || null,
-                    meetingNumber: pendingIdx + 1,
-                  });
-                }
-              }
-            } catch (pErr) {
-              console.warn('Progress updates fetch error', pErr);
-            }
-          }
+  useEffect(() => {
+    Promise.all([
+      studentsApi.getMeMentorship().catch(() => null),
+      mentorshipsApi.getSessionMetrics().catch(() => null),
+      mentorshipsApi.getSkillBridge().catch(() => null),
+    ])
+      .then(([mentorship, sessMetrics, bridge]) => {
+        setMetrics(sessMetrics);
+        setSkillBridge(bridge);
+        if (mentorship) {
+          setRelationship(mentorship.relationship || null);
+          setMentor(mentorship.mentor || null);
+          setPendingMentor(mentorship.pendingMentor || null);
+          setSessions((mentorship.sessions as unknown as MentorshipSessionItem[]) || []);
         }
-      } catch (err) {
-        console.warn('Dashboard mentorship fetch error', err);
-      }
-    }
-
-    loadDashboardData();
-    return () => {
-      isMounted = false;
-    };
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((t) => t.done).length;
-  const taskCompletionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+  const totalSessions = metrics?.metrics.total_sessions ?? sessions.length;
+  const conductedSessions = metrics?.metrics.conducted_sessions ?? 0;
+  const scheduledSessions = metrics?.metrics.scheduled_sessions ?? 0;
+  const completionRate = totalSessions > 0 ? Math.round((conductedSessions / totalSessions) * 100) : 0;
+  const nextSession = metrics?.next_session || sessions.find((s) => s.status === 'scheduled') || null;
+  const actionItems = sessions.flatMap((s) => s.action_items || []).slice(0, 5);
+  const mentorName = mentor ? String(mentor.display_name || 'Assigned Mentor') : null;
+  const mentorInitials = mentorName
+    ? mentorName
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'ML';
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
-          Dashboard
-        </h1>
-        <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
-          Plan, prioritize, and track your mentorship sessions with ease.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/90">Total Sessions</span>
-            <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-              <ArrowUpRight size={14} className="text-white" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <p className="text-3xl font-bold font-mono">{String(metrics.totalSessions).padStart(2, '0')}</p>
-            <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white">
-                +4
-              </span>
-              <span className="text-xs text-white/80">Active Program Cadence</span>
-            </div>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Student Workspace</h1>
+          <p className="text-xs text-black/60 dark:text-white/50 mt-0.5">
+            Welcome back, {user?.name || 'Student'}. Live mentorship progress and Skill-Bridge overview.
+          </p>
         </div>
-
-        <div className="card p-5 flex flex-col justify-between hover-lift">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Conducted Sessions</span>
-            <div className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
-              <ArrowUpRight size={14} className="text-black/70 dark:text-white/70" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">{String(metrics.conductedSessions).padStart(2, '0')}</p>
-            <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                +2
-              </span>
-              <span className="text-xs text-black/50 dark:text-white/50">Verified by mutual sign-off</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="card p-5 flex flex-col justify-between hover-lift">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Attendance Verification</span>
-            <div className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
-              <ArrowUpRight size={14} className="text-black/70 dark:text-white/70" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">{metrics.attendanceRate}%</p>
-            <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                Verified
-              </span>
-              <span className="text-xs text-black/50 dark:text-white/50">{metrics.conductedSessions} syncs verified</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="card p-5 flex flex-col justify-between hover-lift">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">Next Session</span>
-            <div className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
-              <ArrowUpRight size={14} className="text-black/70 dark:text-white/70" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <p className="text-3xl font-bold font-mono text-black dark:text-white">01</p>
-            <div className="flex items-center gap-1.5 mt-2">
-              <span className="text-xs text-yellow-500 dark:text-yellow-400 font-semibold">{metrics.nextSessionStr}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2.5">
-        <Link to="/dashboard/student/mentorship" className="btn-primary py-2 px-3.5 flex items-center gap-1.5 text-xs font-bold">
-          <Plus size={14} /> Log Progress
-        </Link>
-        <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3.5 text-xs">
-          Message Mentor
-        </Link>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <div className="card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-black dark:text-white text-sm">Reminders</h3>
-              <span className={upcomingSession ? 'badge-yellow' : 'badge-black'}>
-                {upcomingSession ? 'Upcoming' : 'No Schedule'}
-              </span>
-            </div>
-
-            <div className="mt-2 space-y-1">
-              <h4 className="text-lg font-bold text-black dark:text-white leading-tight">
-                {upcomingSession ? `Meeting with ${mentorGuidance?.mentorName || 'Mentor'}` : 'No Upcoming Meetings'}
-              </h4>
-              <p className="text-xs text-black/50 dark:text-white/50 mt-1">
-                {upcomingSession ? `Scheduled: ${upcomingSession.scheduledAt}` : 'Coordinate with your mentor in Messages to schedule your next session.'}
-              </p>
-              {upcomingSession && (
-                <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed">
-                  Topic: {upcomingSession.topic}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10">
-            {upcomingSession ? (
-              <a
-                href="https://meet.google.com"
-                target="_blank"
-                rel="noreferrer"
-                className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Video size={15} />
-                <span>Start Meeting</span>
-              </a>
-            ) : (
-              <Link
-                to="/dashboard/student/messages"
-                className="btn-secondary w-full py-2.5 flex items-center justify-center gap-2"
-              >
-                <MessageSquare size={15} />
-                <span>Open Chat</span>
-              </Link>
-            )}
-          </div>
-        </div>
-
-        <div className="card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h3>
-              <Link to="/dashboard/student/mentorship" className="btn-secondary py-1 px-2.5 text-[11px] flex items-center gap-1">
-                <Plus size={12} /> New
-              </Link>
-            </div>
-
-            {tasks.length > 0 ? (
-              <div className="space-y-2 mt-2">
-                {tasks.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-2.5 rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-between bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 flex items-center justify-center text-black dark:text-white shrink-0">
-                        <Target size={14} className={item.done ? 'text-emerald-500 dark:text-emerald-400' : 'text-yellow-500 dark:text-yellow-400'} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className={`text-xs font-semibold truncate ${item.done ? 'line-through text-black/40 dark:text-white/40' : 'text-black dark:text-white'}`}>
-                          {item.title}
-                        </p>
-                        <p className="text-[10px] text-black/40 dark:text-white/40 font-mono">
-                          Target date: {item.due}
-                        </p>
-                      </div>
-                    </div>
-                    {item.done ? (
-                      <Check size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0 ml-2" />
-                    ) : (
-                      <span className="w-2 h-2 rounded-full bg-yellow-400 shrink-0 ml-2" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center text-xs text-black/50 dark:text-white/50 space-y-1">
-                <p className="font-medium">No tasks logged for this cycle.</p>
-                <p className="text-[11px]">Tasks assigned by your mentor will show up here.</p>
-              </div>
-            )}
-          </div>
-
-          <Link
-            to="/dashboard/student/mentorship"
-            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block"
-          >
-            All Tasks &rarr;
+        <div className="flex items-center gap-2">
+          <Link to="/dashboard/student/discover" className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5">
+            <Sparkles size={14} /> Find Mentors
+          </Link>
+          <Link to="/dashboard/student/messages" className="btn-primary text-xs py-2 px-3 flex items-center gap-1.5">
+            <MessageSquare size={14} /> Messages
           </Link>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="card p-5 flex flex-col justify-between">
-          {mentorGuidance ? (
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={16} className="text-emerald-500 dark:text-emerald-400" />
-                  <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
+      {loading ? (
+        <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">Loading dashboard...</div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-5">
+          {/* Left 2 columns */}
+          <div className="lg:col-span-2 space-y-5">
+            {/* Mentor Guidance Card */}
+            {relationship && mentor ? (
+              <div className="card p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                      {mentorInitials}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="font-bold text-base">{mentorName}</h2>
+                        <span className="badge-emerald text-[10px]">Active Mentor</span>
+                      </div>
+                      <p className="text-xs text-black/60 dark:text-white/60">
+                        {String(mentor.current_role || '')} {mentor.company ? `• ${String(mentor.company)}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <Link to="/dashboard/student/mentorship" className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1">
+                    Tracker <ArrowUpRight size={13} />
+                  </Link>
                 </div>
-                <span className="badge-emerald text-[10px] font-mono">Assigned</span>
-              </div>
 
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
-                    {mentorGuidance.mentorInitial}
+                {nextSession ? (
+                  <div className="p-3.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <Calendar size={14} className="text-emerald-500 shrink-0" />
+                      <span>
+                        <strong>Next session:</strong> {nextSession.topic || 'Mentorship Sync'} ({nextSession.scheduled_at ? formatDateTime(nextSession.scheduled_at) : 'time not set'})
+                      </span>
+                    </div>
+                    {nextSession.meeting_link && (
+                      <a href={nextSession.meeting_link} target="_blank" rel="noreferrer" className="btn-primary text-[11px] py-1 px-2.5 inline-flex items-center gap-1">
+                        <Video size={12} /> Join
+                      </a>
+                    )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-black dark:text-white truncate">{mentorGuidance.mentorName}</p>
-                    <p className="text-[10px] text-black/60 dark:text-white/50 truncate">{mentorGuidance.mentorRole}</p>
-                  </div>
+                ) : (
+                  <p className="text-xs text-black/50 dark:text-white/50">No upcoming session scheduled yet.</p>
+                )}
+              </div>
+            ) : pendingMentor ? (
+              <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="badge-yellow text-[10px]">Pending Allotment</span>
+                  <h2 className="font-bold text-base mt-1">
+                    Waiting for {String(pendingMentor.display_name || 'your assigned mentor')} to accept
+                  </h2>
+                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                    Your mentor match has been assigned and will activate once the mentor accepts it.
+                    You cannot request another mentor until then.
+                  </p>
                 </div>
-                <Link
-                  to="/dashboard/student/messages"
-                  className="p-1.5 rounded-lg text-xs hover:bg-black/5 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 shrink-0 transition"
-                  title="Send Message"
-                >
-                  <MessageSquare size={14} />
+                <Link to="/dashboard/student/requests" className="btn-secondary text-xs py-2 px-4 shrink-0">
+                  View Status
                 </Link>
               </div>
-
-              <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2">
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-bold text-black/70 dark:text-white/70 uppercase tracking-wider">Goal Focus</span>
+            ) : (
+              <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-bold text-base">No active mentor paired yet</h2>
+                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                    Browse AI-ranked mentors in Mentor Discovery and submit a mentorship request.
+                  </p>
                 </div>
-                <p className="text-xs text-black/80 dark:text-white/80 leading-relaxed italic">
-                  &ldquo;{mentorGuidance.latestNote}&rdquo;
-                </p>
+                <Link to="/dashboard/student/discover" className="btn-primary text-xs py-2 px-4 shrink-0">
+                  Browse Mentors
+                </Link>
+              </div>
+            )}
+
+            {/* Session Action Items & Skill-Bridge */}
+            <div className="grid sm:grid-cols-2 gap-5">
+              <div className="card p-5 space-y-3">
+                <h3 className="font-bold text-sm flex items-center gap-1.5">
+                  <CheckCircle2 size={15} className="text-emerald-500" /> Session Action Items
+                </h3>
+                {actionItems.length === 0 ? (
+                  <p className="text-xs text-black/50 dark:text-white/50">
+                    Action items from logged sessions will appear here.
+                  </p>
+                ) : (
+                  <ul className="space-y-2 text-xs">
+                    {actionItems.map((item, idx) => (
+                      <li key={idx} className="p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-                {mentorGuidance.focusAreas.map((tag) => (
-                  <span
-                    key={tag}
-                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                  >
-                    #{tag}
-                  </span>
-                ))}
+              <div className="card p-5 space-y-3">
+                <h3 className="font-bold text-sm flex items-center gap-1.5">
+                  <Target size={15} className="text-emerald-500" /> Skill-Bridge Alignment
+                </h3>
+                {skillBridge?.next_topic ? (
+                  <div className="space-y-1">
+                    <p className="text-xs text-black/70 dark:text-white/70">
+                      <strong>Next topic:</strong>{' '}
+                      {typeof skillBridge.next_topic === 'string'
+                        ? skillBridge.next_topic
+                        : skillBridge.next_topic.title}
+                    </p>
+                    {typeof skillBridge.next_topic !== 'string' && skillBridge.next_topic.reason && (
+                      <p className="text-[11px] text-black/50 dark:text-white/50">
+                        {skillBridge.next_topic.reason}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-black/50 dark:text-white/50">
+                    Update your skills in Profile to compute your Skill-Bridge alignment.
+                  </p>
+                )}
+                {typeof skillBridge?.alignment_percent === 'number' && (
+                  <p className="text-xl font-bold font-mono text-emerald-500">
+                    {Math.round(skillBridge.alignment_percent)}% aligned
+                  </p>
+                )}
+                {(skillBridge?.axes || []).length >= 3 && (
+                  <SkillRadarChart axes={skillBridge?.axes || []} size={210} />
+                )}
+                {(skillBridge?.rings?.target_gaps || []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(skillBridge?.rings?.target_gaps || []).slice(0, 5).map((sk) => (
+                      <span key={sk} className="badge-yellow text-[10px] px-2 py-0.5">{sk}</span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          ) : (
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={16} className="text-emerald-500 dark:text-emerald-400" />
-                  <h3 className="font-bold text-black dark:text-white text-sm">Mentor Guidance</h3>
-                </div>
-                <span className="badge-yellow text-[10px] font-mono">Unassigned</span>
-              </div>
-              <p className="text-xs text-black/60 dark:text-white/60 mb-3 leading-relaxed">
-                You do not have an active mentor allotted yet. Discover and connect with mentors matched to your degree track.
+          </div>
+
+          {/* Right column: Task/Session Progress SVG Gauge + Live Session Timer */}
+          <div className="space-y-5">
+            <div className="card p-5 flex flex-col items-center text-center space-y-3">
+              <h3 className="font-bold text-sm self-start">Session Progress</h3>
+              <svg className="w-48 h-28" viewBox="0 0 200 110">
+                <path
+                  d="M 20 100 A 80 80 0 0 1 180 100"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="14"
+                  className="text-black/10 dark:text-white/10"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 20 100 A 80 80 0 0 1 180 100"
+                  fill="none"
+                  stroke="#059669"
+                  strokeWidth="14"
+                  strokeDasharray="251.2"
+                  strokeDashoffset={251.2 * (1 - completionRate / 100)}
+                  strokeLinecap="round"
+                />
+              </svg>
+              <p className="text-2xl font-bold font-mono -mt-6">{completionRate}%</p>
+              <p className="text-xs text-black/50 dark:text-white/50">
+                {conductedSessions} completed · {scheduledSessions} scheduled
               </p>
-              <Link to="/dashboard/student/discover" className="btn-primary py-2 px-3 text-xs flex items-center justify-center gap-1.5 font-bold">
-                Browse Mentors &rarr;
-              </Link>
             </div>
-          )}
 
-          <div className="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-xs text-black/50 dark:text-white/50 mt-3">
-            <span>Next Check-in: {mentorGuidance?.nextSession || 'Not scheduled'}</span>
-            <Link to="/dashboard/student/messages" className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline">
-              Chat &rarr;
-            </Link>
-          </div>
-        </div>
-
-        <div className="card p-5 flex flex-col items-center justify-between text-center">
-          <div className="w-full flex items-center justify-between mb-1">
-            <h3 className="font-bold text-black dark:text-white text-sm">Task Progress</h3>
-            <span className="badge-emerald text-[10px]">{totalTasks > 0 ? 'Active Cycle' : 'No Tasks'}</span>
-          </div>
-
-          <div className="relative w-48 h-28 flex flex-col items-center justify-end my-2">
-            <svg className="w-48 h-28" viewBox="0 0 200 110">
-              <path
-                d="M 20 100 A 80 80 0 0 1 180 100"
-                fill="none"
-                stroke="rgba(0, 0, 0, 0.08)"
-                className="stroke-black/10 dark:stroke-white/10"
-                strokeWidth="20"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 20 100 A 80 80 0 0 1 180 100"
-                fill="none"
-                stroke="#059669"
-                strokeWidth="20"
-                strokeDasharray="251.2"
-                strokeDashoffset={251.2 * (1 - taskCompletionRate / 100)}
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="absolute bottom-2 flex flex-col items-center">
-              <span className="text-3xl font-black text-black dark:text-white leading-none">
-                {taskCompletionRate}%
-              </span>
-              <span className="text-[10px] text-black/50 dark:text-white/50 font-bold tracking-wider mt-1 uppercase">
-                {completedTasks} of {totalTasks} Tasks Done
-              </span>
+            <div className="card p-5 space-y-3">
+              <h3 className="font-bold text-sm">Study / Session Timer</h3>
+              <p className="text-3xl font-bold font-mono text-center py-2">{formatTime(timerSeconds)}</p>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((v) => !v)}
+                  className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1"
+                >
+                  {timerRunning ? <Pause size={13} /> : <Play size={13} />}
+                  {timerRunning ? 'Pause' : 'Start'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerSeconds(0);
+                  }}
+                  className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
+                >
+                  <Square size={13} /> Reset
+                </button>
+              </div>
             </div>
           </div>
-
-          <div className="w-full pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-center gap-4 text-[11px] text-black/60 dark:text-white/60">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Completed ({completedTasks})
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-yellow-400" />
-              Pending ({totalTasks - completedTasks})
-            </span>
-          </div>
         </div>
-
-        <SkillBridgeCard
-          perspective="student"
-          onSessionBooked={() => {
-            refreshSessionMetrics();
-          }}
-        />
-      </div>
-
-      <ConfirmAttendanceModal
-        session={pendingConfirmSession}
-        onClose={() => setPendingConfirmSession(null)}
-        onConfirmed={async () => {
-          setPendingConfirmSession(null);
-          await refreshSessionMetrics();
-        }}
-      />
+      )}
     </div>
   );
 }

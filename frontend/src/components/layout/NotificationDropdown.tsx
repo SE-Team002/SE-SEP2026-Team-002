@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -6,6 +6,10 @@ import {
   ClipboardList, MessageSquare, Sparkles, Trash2, X
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { notificationsApi, type AppNotification } from '@/api/notifications';
+
+/** How often the bell checks for new notifications. */
+const POLL_MS = 60_000;
 
 export interface NotificationItem {
   id: string;
@@ -17,128 +21,42 @@ export interface NotificationItem {
   link?: string;
 }
 
-function getInitialNotifications(role?: string): NotificationItem[] {
-  if (role === 'mentor') {
-    return [
-      {
-        id: 'm1',
-        title: 'New Mentee Allotted',
-        description: 'Aman Sagar (Term 9, Data Science) was allotted to your cohort.',
-        time: '12m ago',
-        read: false,
-        type: 'allotment',
-        link: '/dashboard/mentor/mentees',
-      },
-      {
-        id: 'm2',
-        title: 'Task Submission Ready',
-        description: 'Ananya Sharma submitted the FastAPI Architecture review task.',
-        time: '45m ago',
-        read: false,
-        type: 'task',
-        link: '/dashboard/mentor/dashboard',
-      },
-      {
-        id: 'm3',
-        title: 'Upcoming Mentoring Sync',
-        description: '1-on-1 strategy sync scheduled with Aman Sagar tomorrow at 6:00 PM.',
-        time: '2h ago',
-        read: true,
-        type: 'session',
-        link: '/dashboard/mentor/messages',
-      },
-      {
-        id: 'm4',
-        title: 'Mentorship Guidelines',
-        description: 'Term 2026-T3 evaluation rubrics and progress milestones have been updated.',
-        time: '1d ago',
-        read: true,
-        type: 'system',
-        link: '/dashboard/mentor/dashboard',
-      },
-    ];
-  }
+function typeForEvent(event: string): NotificationItem['type'] {
+  if (event.startsWith('mentorship.session')) return 'session';
+  if (event.includes('progress_report')) return 'task';
+  if (event.startsWith('mentorship_request') || event.startsWith('reallotment') || event.startsWith('mentorship.'))
+    return 'allotment';
+  return 'system';
+}
 
-  if (role === 'admin') {
-    return [
-      {
-        id: 'a1',
-        title: 'Batch Allotment Complete',
-        description: '14 mentor-mentee pairs were autonomously matched and notified.',
-        time: '5m ago',
-        read: false,
-        type: 'allotment',
-        link: '/dashboard/admin/connections',
-      },
-      {
-        id: 'a2',
-        title: 'Academic Verification Query',
-        description: '2 students approaching graduation require manual degree audit.',
-        time: '30m ago',
-        read: false,
-        type: 'system',
-        link: '/dashboard/admin/users',
-      },
-      {
-        id: 'a3',
-        title: 'New Mentor Registered',
-        description: 'Priya Nair (Google, Class of 2022) completed alumni onboarding.',
-        time: '3h ago',
-        read: true,
-        type: 'allotment',
-        link: '/dashboard/admin/users',
-      },
-    ];
-  }
+function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return 'now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)}d`;
+  return new Date(iso).toLocaleDateString();
+}
 
-  // Default: student
-  return [
-    {
-      id: 's1',
-      title: 'Upcoming Mentoring Session',
-      description: 'System Design Review with Rahul Verma (Google) tomorrow at 6:00 PM.',
-      time: '10m ago',
-      read: false,
-      type: 'session',
-      link: '/dashboard/student/messages',
-    },
-    {
-      id: 's2',
-      title: 'New Task Allotted',
-      description: 'Complete LeetCode System Design Module #3 and attach notes.',
-      time: '1h ago',
-      read: false,
-      type: 'task',
-      link: '/dashboard/student/dashboard',
-    },
-    {
-      id: 's3',
-      title: 'Priority Allotment Confirmed',
-      description: 'Term 9 approaching graduation verified with academic records.',
-      time: '1d ago',
-      read: true,
-      type: 'allotment',
-      link: '/dashboard/student/profile',
-    },
-    {
-      id: 's4',
-      title: 'Message from Rahul Verma',
-      description: '"Reviewed your resume portfolio, let\'s discuss in tomorrow\'s call."',
-      time: '2d ago',
-      read: true,
-      type: 'message',
-      link: '/dashboard/student/messages',
-    },
-  ];
+function toItem(n: AppNotification): NotificationItem {
+  return {
+    id: n.id,
+    title: n.title,
+    description: n.body,
+    time: timeAgo(n.created_at),
+    read: n.is_read,
+    type: typeForEvent(n.event),
+    link: n.link || undefined,
+  };
 }
 
 export default function NotificationDropdown() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
-    getInitialNotifications(user?.role)
-  );
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [panelPos, setPanelPos] = useState({ top: 0, right: 0 });
@@ -164,6 +82,34 @@ export default function NotificationDropdown() {
       window.removeEventListener('scroll', place, true);
     };
   }, [isOpen]);
+
+  const refresh = useCallback(() => {
+    if (!user) return;
+    notificationsApi
+      .list()
+      .then((data) => {
+        setNotifications(data.notifications.map(toItem));
+        setEmailEnabled(data.email_notifications);
+      })
+      .catch(() => undefined);
+  }, [user]);
+
+  // Load now, poll while the tab is visible, and refresh when it regains focus.
+  useEffect(() => {
+    refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, POLL_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (isOpen) refresh();
+  }, [isOpen, refresh]);
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -196,12 +142,16 @@ export default function NotificationDropdown() {
 
   function markAllAsRead() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    notificationsApi.markAllRead().catch(refresh);
   }
 
   function handleItemClick(item: NotificationItem) {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-    );
+    if (!item.read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+      );
+      notificationsApi.markRead(item.id).catch(refresh);
+    }
     if (item.link) {
       navigate(item.link);
       setIsOpen(false);
@@ -211,10 +161,19 @@ export default function NotificationDropdown() {
   function deleteNotification(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
+    notificationsApi.remove(id).catch(refresh);
   }
 
   function clearAll() {
     setNotifications([]);
+    notificationsApi.clearAll().catch(refresh);
+  }
+
+  function toggleEmail() {
+    if (emailEnabled === null) return;
+    const next = !emailEnabled;
+    setEmailEnabled(next);
+    notificationsApi.setEmailEnabled(next).catch(() => setEmailEnabled(!next));
   }
 
   function renderIcon(type: NotificationItem['type']) {
@@ -248,7 +207,7 @@ export default function NotificationDropdown() {
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative shrink-0" ref={dropdownRef}>
       {/* Bell Trigger Button */}
       <button
         ref={buttonRef}
@@ -263,8 +222,8 @@ export default function NotificationDropdown() {
         }`}
       >
         <Bell size={15} />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#08090c] shadow-xs animate-in zoom-in-50">
+        {notifications.length > 0 && unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#08090c] shadow-xs">
             {unreadCount}
           </span>
         )}
@@ -274,12 +233,12 @@ export default function NotificationDropdown() {
         <div
           ref={panelRef}
           style={{ top: panelPos.top, right: panelPos.right }}
-          className="fixed z-[100] w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none"
+          className="fixed z-[100] w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-2xl bg-white/95 dark:bg-[#0c140e]/95 backdrop-blur-2xl border border-black/10 dark:border-white/15 shadow-2xl shadow-emerald-950/25 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150 select-none"
         >
           {/* Header */}
-          <div className="p-3.5 px-4 border-b border-black/10 dark:border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-sm tracking-tight text-black dark:text-white">
+          <div className="p-3.5 px-4 border-b border-black/10 dark:border-white/10 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="font-bold text-sm tracking-tight text-black dark:text-white truncate">
                 Notifications
               </h3>
               {unreadCount > 0 && (
@@ -313,7 +272,7 @@ export default function NotificationDropdown() {
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1 px-3 py-1.5 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02]">
+          <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-b border-black/5 dark:border-white/5 bg-black/[0.02] dark:bg-white/[0.02]">
             <button
               type="button"
               onClick={() => setFilter('all')}
@@ -405,10 +364,22 @@ export default function NotificationDropdown() {
           </div>
 
           {/* Footer */}
-          <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex items-center justify-between text-[11px]">
-            <span className="text-black/50 dark:text-white/50 text-[10px]">
-              {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
-            </span>
+          <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+            {emailEnabled === null ? (
+              <span className="text-black/50 dark:text-white/50 text-[10px]">
+                {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
+              </span>
+            ) : (
+              <label className="flex items-center gap-1.5 text-black/60 dark:text-white/60 text-[10px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={emailEnabled}
+                  onChange={toggleEmail}
+                  className="accent-emerald-600 cursor-pointer"
+                />
+                Email me these updates
+              </label>
+            )}
             {notifications.length > 0 && (
               <button
                 type="button"

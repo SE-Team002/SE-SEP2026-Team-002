@@ -7,13 +7,19 @@ from flask import request
 from app.api import api_bp
 from app.extensions import db
 from app.models.mentor import MentorProfile
-from app.models.relationship import MentorshipRelationship, ReallotmentRequest
+from app.models.relationship import (
+    MentorshipRelationship,
+    MentorshipRequest,
+    ReallotmentRequest,
+)
 from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
+    pending_allotment_counts,
     relationship_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -119,6 +125,7 @@ def create_reallotment_request(relationship_id):
     )
 
     db.session.add(item)
+    db.session.flush()  # assign item.id before it is written to the audit log
     record_audit(
         "reallotment.request",
         actor=user,
@@ -129,6 +136,7 @@ def create_reallotment_request(relationship_id):
             "reason_category": reason_category,
         },
     )
+    notifications.on_reallotment_requested(user, relationship.mentor_id)
     db.session.commit()
 
     return success(
@@ -201,7 +209,7 @@ def approve_reallotment(request_id):
     if relationship is None:
         return error("Active mentorship for this request was not found.", 409)
 
-    new_mentor = (
+    candidates = (
         User.query
         .join(MentorProfile, MentorProfile.user_id == User.id)
         .filter(
@@ -213,8 +221,30 @@ def approve_reallotment(request_id):
             MentorProfile.active_mentee_count < MentorProfile.max_mentees,
         )
         .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
-        .first()
+        .with_for_update()
+        .all()
     )
+
+    # Slots already spoken for: open requests in the mentor's inbox plus
+    # pending allotments created by earlier reallotments. "accepted" requests
+    # are not counted because they are already in active_mentee_count.
+    request_rows = (
+        db.session.query(MentorshipRequest.mentor_id, db.func.count(MentorshipRequest.id))
+        .filter(MentorshipRequest.status == "submitted")
+        .group_by(MentorshipRequest.mentor_id)
+        .all()
+    )
+    reserved_counts = {str(mid): cnt for mid, cnt in request_rows}
+    for mid, cnt in pending_allotment_counts().items():
+        reserved_counts[mid] = reserved_counts.get(mid, 0) + cnt
+
+    new_mentor = None
+    for candidate in candidates:
+        m_prof = candidate.mentor_profile
+        reserved = reserved_counts.get(str(candidate.id), 0)
+        if (m_prof.active_mentee_count or 0) + reserved < (m_prof.max_mentees or 0):
+            new_mentor = candidate
+            break
 
     if new_mentor is None:
         return error("No available mentor is currently able to take a new mentee.", 409)
@@ -243,6 +273,7 @@ def approve_reallotment(request_id):
         started_at=now,
     )
     db.session.add(new_relationship)
+    db.session.flush()  # assign new_relationship.id for the audit log
 
     item.status = "approved_reallotted"
     item.admin_notes = admin_notes
@@ -261,6 +292,7 @@ def approve_reallotment(request_id):
             "new_relationship_id": str(new_relationship.id),
         },
     )
+    notifications.on_reallotment_approved(item.student_id, item.current_mentor_id, new_mentor)
 
     try:
         db.session.commit()
@@ -321,6 +353,7 @@ def decline_reallotment(request_id):
             "mentor_id": str(item.current_mentor_id),
         },
     )
+    notifications.on_reallotment_declined(item.student_id, admin_notes)
 
     db.session.commit()
 

@@ -12,8 +12,10 @@ from app.models.user import User
 from app.services.mentorship import (
     mentor_brief,
     relationship_brief,
+    session_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -60,20 +62,31 @@ def student_active_mentorship():
             .order_by(MentorshipRelationship.started_at.desc())
             .first()
         )
+        pending_mentor = (
+            db.session.get(User, pending.mentor_id) if pending is not None else None
+        )
         return success(
             data={
                 "mentorship": None,
                 "pending_allotment": relationship_brief(pending) if pending else None,
+                "pending_mentor": mentor_brief(pending_mentor) if pending_mentor else None,
             },
             message="No active mentorship assigned yet.",
         )
 
     mentor = db.session.get(User, relationship.mentor_id)
+    sessions = (
+        MentorshipSession.query
+        .filter_by(relationship_id=relationship.id)
+        .order_by(MentorshipSession.scheduled_at.asc())
+        .all()
+    )
 
     return success(
         data={
             "mentorship": relationship_brief(relationship),
             "mentor": mentor_brief(mentor),
+            "sessions": [session_brief(session) for session in sessions],
         }
     )
 
@@ -193,6 +206,7 @@ def accept_mentorship(relationship_id):
             "mentor_id": str(relationship.mentor_id),
         },
     )
+    notifications.on_allotment_accepted(relationship)
 
     db.session.commit()
 
@@ -254,6 +268,7 @@ def reject_mentorship(relationship_id):
             "reason_category": data.get("reason_category"),
         },
     )
+    notifications.on_allotment_rejected(relationship)
 
     db.session.commit()
 
@@ -286,8 +301,10 @@ def mentor_mentees():
     results = []
     for relationship in items:
         student = db.session.get(User, relationship.student_id)
-        total_sessions = MentorshipSession.query.filter_by(
-            relationship_id=relationship.id
+        # Cancelled / no-show sessions are not part of the "x of y" progress.
+        total_sessions = MentorshipSession.query.filter(
+            MentorshipSession.relationship_id == relationship.id,
+            MentorshipSession.status.notin_(["cancelled", "no_show"]),
         ).count()
         completed_sessions = MentorshipSession.query.filter_by(
             relationship_id=relationship.id,
@@ -371,6 +388,7 @@ def close_mentorship(relationship_id):
             "reason": reason,
         },
     )
+    notifications.on_mentorship_closed(relationship, role, reason)
 
     db.session.commit()
 

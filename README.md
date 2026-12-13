@@ -2,9 +2,9 @@
 
 Course project for Software Engineering, September 2026. IIT Madras Online BS.
 
-Team name is Tech Titans. Team code is SE-SEP2026-Team-002. This repository is the frontend.
+Team name is Tech Titans. Team code is SE-SEP2026-Team-002. This repository holds both the frontend (`frontend/`) and the backend API (`backend/`).
 
-MentorLink is for BS Data Science students who want a mentor, and for alumni who take them on. A student writes what they need help with, sends a request, the mentor accepts or declines, and an admin has to approve the match before it is active. Chat between a student and a mentor stays private.
+MentorLink is for BS Data Science students who want a mentor, and for alumni who take them on. A student writes what they need help with and sends a request to a mentor. When the mentor accepts, the mentorship becomes active straight away; an admin can later sign off on it or revoke it. A student can have only one active mentor at a time. Chat between a student and a mentor stays private, and admins cannot read it.
 
 ## Team
 
@@ -18,7 +18,21 @@ MentorLink is for BS Data Science students who want a mentor, and for alumni who
 
 ## Run it
 
-From this folder:
+The backend has to be running; the frontend has no mock data.
+
+**Backend** (port 8000). Full setup, including PostgreSQL, is in [`backend/README.md`](backend/README.md). Without PostgreSQL it falls back to a local SQLite file.
+
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate          # Windows; use `source venv/bin/activate` elsewhere
+pip install -r requirements-dev.txt
+copy .env.example .env         # `cp` elsewhere
+python seed_demo.py            # optional: demo student, mentor and admin accounts
+python run.py
+```
+
+**Frontend** (port 5173), in a second terminal:
 
 ```bash
 cd frontend
@@ -26,115 +40,25 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. On the login page, the Student, Mentor, and Admin buttons sign you in without a backend, which is what we use for demos.
+Open http://localhost:5173. Vite forwards `/api` and the chat WebSocket to the backend. After `seed_demo.py`, the Student, Mentor and Admin buttons on the login page sign in with the demo accounts.
 
-`npm run build` makes the production build.
+`npm run build` makes the production build. Backend tests: `cd backend && python -m pytest`. API docs are served at http://localhost:8000/api/docs.
 
-If a backend is running on port 8000, Vite forwards `/api` to it. If it is not, most screens still work off the mock data in `frontend/src/mock`.
+## What is on the screens
 
-## What is actually on the screens
+- **Students:** dashboard, profile and CV upload, mentor discovery with suggested mentors, requests, the active mentorship (sessions, progress, reallotment request), and real-time messages with attachments.
+- **Mentors:** dashboard, profile and availability, incoming requests, mentees, sessions and progress reports, and messages.
+- **Admins:** dashboard and activity heatmap, connections, match approvals, requests, mentors (add, verify, edit, suspend), users, reports and CSV export.
 
-Students get a dashboard, a profile, mentor discovery, requests, the active mentorship, and messages. Discovery ranks a few alumni from the goal you type. That ranking happens in the browser. There is also a Guide chat on the student side that uses the same ranking. It does not assign a mentor.
+Mentor suggestions combine rule-based overlap (skills, goals, time slots) with text similarity from the `all-MiniLM-L6-v2` embedding model, computed on the backend.
 
-Mentors see their mentees, incoming requests, and messages. Admins see connections, match approvals, the mentor list, users, and reports.
+The UI has a light theme and a dark theme.
 
-The UI has a light theme and a dark theme. The green bars follow whichever one is on.
-
-## 📂 Repository Structure
-
-Same folders and files as this repo. `frontend/node_modules` is left out, since that only shows up after `npm install`.
+## Repository structure
 
 ```text
-SE-SEP2026-Team-002-frontend/
-├── docs/
-│   ├── class_diagram.png
-│   ├── illustration.jpg
-│   └── Signin.jpg
-├── frontend/
-│   ├── public/
-│   │   ├── favicon.svg
-│   │   ├── illustration.jpg
-│   │   ├── logo.png
-│   │   └── signin.jpg
-│   ├── src/
-│   │   ├── api/
-│   │   │   ├── admin.ts
-│   │   │   ├── auth.ts
-│   │   │   ├── client.ts
-│   │   │   ├── feedback.ts
-│   │   │   ├── mentors.ts
-│   │   │   ├── messages.ts
-│   │   │   └── students.ts
-│   │   ├── components/
-│   │   │   ├── ai/
-│   │   │   │   └── MentorAssistant.tsx
-│   │   │   ├── common/
-│   │   │   │   ├── BrandMark.tsx
-│   │   │   │   └── ThemeToggle.tsx
-│   │   │   ├── layout/
-│   │   │   │   ├── AdminLayout.tsx
-│   │   │   │   ├── MentorLayout.tsx
-│   │   │   │   ├── NotificationDropdown.tsx
-│   │   │   │   ├── StudentLayout.tsx
-│   │   │   │   └── TopHeader.tsx
-│   │   │   └── mentor/
-│   │   │       └── IncomingRequestsPanel.tsx
-│   │   ├── context/
-│   │   │   ├── AuthContext.tsx
-│   │   │   └── ThemeContext.tsx
-│   │   ├── mock/
-│   │   │   ├── mentorData.ts
-│   │   │   ├── mentorSettings.ts
-│   │   │   ├── mentorshipFlow.ts
-│   │   │   └── studentProfile.ts
-│   │   ├── pages/
-│   │   │   ├── admin/
-│   │   │   │   ├── AdminConnections.tsx
-│   │   │   │   ├── AdminDashboard.tsx
-│   │   │   │   ├── AdminMatchApprovals.tsx
-│   │   │   │   ├── AdminMentors.tsx
-│   │   │   │   ├── AdminProfile.tsx
-│   │   │   │   ├── AdminReports.tsx
-│   │   │   │   ├── AdminRequests.tsx
-│   │   │   │   └── AdminUsers.tsx
-│   │   │   ├── mentor/
-│   │   │   │   ├── MentorDashboard.tsx
-│   │   │   │   ├── MentorMentees.tsx
-│   │   │   │   ├── MentorMessages.tsx
-│   │   │   │   ├── MentorProfilePage.tsx
-│   │   │   │   └── MentorRequests.tsx
-│   │   │   ├── student/
-│   │   │   │   ├── MentorDiscovery.tsx
-│   │   │   │   ├── StudentDashboard.tsx
-│   │   │   │   ├── StudentMentorship.tsx
-│   │   │   │   ├── StudentMessages.tsx
-│   │   │   │   ├── StudentProfile.tsx
-│   │   │   │   └── StudentRequests.tsx
-│   │   │   ├── LoginPage.tsx
-│   │   │   ├── OnboardingPage.tsx
-│   │   │   └── RegisterPage.tsx
-│   │   ├── types/
-│   │   │   └── index.ts
-│   │   ├── utils/
-│   │   │   ├── cn.ts
-│   │   │   ├── format.ts
-│   │   │   ├── mentorAssistant.ts
-│   │   │   ├── mentorMatch.ts
-│   │   │   └── routes.ts
-│   │   ├── App.tsx
-│   │   ├── index.css
-│   │   ├── main.tsx
-│   │   └── vite-env.d.ts
-│   ├── .env.example
-│   ├── index.html
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── postcss.config.js
-│   ├── README.md
-│   ├── tailwind.config.js
-│   ├── tsconfig.json
-│   ├── tsconfig.node.json
-│   └── vite.config.ts
-├── .gitignore
+├── backend/            Flask API: app/ (api, models, services, utils), migrations/, tests/
+├── frontend/           React + Vite + TypeScript + Tailwind: src/ (api, components, pages, context)
+├── docs/               Milestone deliverables, class diagram, API plan
 └── README.md
 ```

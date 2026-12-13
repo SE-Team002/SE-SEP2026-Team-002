@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from app.extensions import db
+from app.utils.validation import extract_available_slots
 
 
 class MentorProfile(db.Model):
@@ -39,7 +40,10 @@ class MentorProfile(db.Model):
     max_mentees = db.Column(db.Integer, default=1)
     active_mentee_count = db.Column(db.Integer, default=0)
     preferred_communication = db.Column(db.String(50), default='async_messaging')
-    is_verified = db.Column(db.Boolean, default=True)
+    # Self-registered mentors start unverified (hidden from students) until an
+    # admin checks the profile; admin-onboarded and seeded mentors pass True.
+    is_verified = db.Column(db.Boolean, default=False)
+    embedding = db.Column(db.JSON, nullable=True)
     
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
@@ -57,11 +61,7 @@ class MentorProfile(db.Model):
             'skills': self.skills or [],
             'specializations': self.specializations or [],
             'availability': self.availability or {},
-            'available_slots': (
-                self.availability.get('slots', [])
-                if isinstance(self.availability, dict) and isinstance(self.availability.get('slots'), list)
-                else (self.availability if isinstance(self.availability, list) else [])
-            ),
+            'available_slots': extract_available_slots(self.availability or {}),
             'bio': self.bio,
             'linkedin_url': self.linkedin_url,
             'is_available': bool(self.is_available),

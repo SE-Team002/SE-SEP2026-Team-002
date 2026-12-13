@@ -1,138 +1,284 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { portalHome } from '@/utils/routes';
+import BrandMark from '@/components/common/BrandMark';
+import { studentsApi } from '@/api/students';
+import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
 import {
-  GraduationCap, CheckCircle2, ShieldCheck, ArrowRight, ArrowLeft,
-  Briefcase, Loader2, ChevronRight, Sun, Moon
-} from 'lucide-react';
-
-type OnboardingStep = 'role' | 'verify' | 'profile' | 'allotment';
-type Role = 'student' | 'mentor';
-type StudentLevel = 'degree_approaching_grad' | 'diploma_foundation';
-
-const stepIndexMap: Record<OnboardingStep, number> = {
-  role: 1,
-  verify: 2,
-  profile: 3,
-  allotment: 4,
-};
+  buildAvailabilityPayload,
+  parseMentorAvailability,
+} from '@/utils/mentorAvailability';
+import { MAX_MENTOR_CAPACITY } from '@/components/mentor/MentorAvailabilityPicker';
+import { ArrowLeft, ArrowRight, Moon, Sun } from 'lucide-react';
+import OnboardingStepper from '@/components/onboarding/OnboardingStepper';
+import RoleStep from '@/components/onboarding/RoleStep';
+import StatusStep from '@/components/onboarding/StatusStep';
+import StudentProfileFields from '@/components/onboarding/StudentProfileFields';
+import MentorProfileFields from '@/components/onboarding/MentorProfileFields';
+import MentorScheduleStep from '@/components/onboarding/MentorScheduleStep';
+import CompletionStep from '@/components/onboarding/CompletionStep';
+import {
+  getStepProgress,
+  type OnboardingStep,
+  type Role,
+  type StudentLevel,
+} from '@/components/onboarding/types';
+import {
+  DEGREE_DOMAIN_CONFIG,
+  STUDENT_DEGREE_PROGRAMS,
+  getDegreeDomainConfig,
+  isDefaultStudentGoal,
+  normalizeStudentDegree,
+  normalizeStudentLevel,
+} from '@/utils/studentPrograms';
 
 export default function OnboardingPage() {
-  const { loginDemo } = useAuth();
+  const { user, token, loginDemo } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
-  const mainRef = useRef<HTMLElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
-  const [isHovered, setIsHovered] = useState(false);
-
-  function handleMouseMove(e: React.MouseEvent) {
-    if (!mainRef.current) return;
-    const rect = mainRef.current.getBoundingClientRect();
-    setMousePos({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
-  }
+  const [authError, setAuthError] = useState('');
 
   const [step, setStep] = useState<OnboardingStep>('role');
-  const [role, setRole] = useState<Role>('student');
-  const [googleAccount, setGoogleAccount] = useState({
-    name: 'Aman Sagar',
-    email: '23f3001369@ds.study.iitm.ac.in',
-  });
+  const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
+  const stepFocusRef = useRef<HTMLDivElement | null>(null);
+  const previousStepRef = useRef<OnboardingStep>(step);
 
-  // Verification state
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [, setVerificationPassed] = useState(false);
-  const [studentLevel, setStudentLevel] = useState<StudentLevel>('degree_approaching_grad');
+  const googleAccount = {
+    name: user?.name || 'New user',
+    email: user?.email || 'Google account not connected',
+  };
+
+  const [studentLevel, setStudentLevel] = useState<StudentLevel>('Degree');
 
   // Student Profile fields
-  const [studentDegree, setStudentDegree] = useState('BS in Data Science & Applications');
-  const [studentInterests, setStudentInterests] = useState<string[]>(['Machine Learning & AI', 'System Design']);
-  const [studentNeeds, setStudentNeeds] = useState<string[]>(['Resume & Portfolio Review', 'Mock Technical Interviews']);
-  const [studentGoal, setStudentGoal] = useState('Transition from BS coursework into an industry ML Engineering role.');
+  const defaultProgram = STUDENT_DEGREE_PROGRAMS[0];
+  const [studentDegree, setStudentDegree] = useState<string>(defaultProgram);
+  const [studentInterests, setStudentInterests] = useState<string[]>([
+    'Machine Learning & AI',
+    'System Design',
+  ]);
+  const [studentNeeds, setStudentNeeds] = useState<string[]>([
+    'Resume Review',
+    'Mock Technical Interviews',
+  ]);
+  const [studentGoal, setStudentGoal] = useState(
+    DEGREE_DOMAIN_CONFIG[defaultProgram].defaultGoal,
+  );
 
   // Mentor Profile fields
   const [mentorGradYear, setMentorGradYear] = useState(2021);
   const [mentorRole, setMentorRole] = useState('ML Engineer');
   const [mentorCompany, setMentorCompany] = useState('Google');
-  const [mentorCapacity, setMentorCapacity] = useState(1);
+  const [mentorIndustry, setMentorIndustry] = useState('Technology');
+  const [mentorCapacity, setMentorCapacity] = useState(2);
+  const [activeMenteeCount, setActiveMenteeCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const [mentorDays, setMentorDays] = useState<string[]>(['Mon', 'Wed']);
+  const [mentorTimeSlots, setMentorTimeSlots] = useState<string[]>(['19:00']);
+  const [mentorSlots, setMentorSlots] = useState<string[]>(['Mon 19:00', 'Wed 19:00']);
   const [mentorExpertise, setMentorExpertise] = useState<string[]>(['System Design', 'Production ML', 'Interview Prep']);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
-  // Allotment Simulation state
-  const [allotmentStatus, setAllotmentStatus] = useState<'pending' | 'matching' | 'allotted'>('matching');
-  const [allottedMatch, setAllottedMatch] = useState<{ name: string; title: string; company: string; note: string } | null>(null);
-
-  // Switch role defaults
-  function handleSelectRole(newRole: Role) {
-    setRole(newRole);
-    if (newRole === 'student') {
-      setGoogleAccount({
-        name: 'Aman Sagar',
-        email: '23f3001369@ds.study.iitm.ac.in',
-      });
-    } else {
-      setGoogleAccount({
-        name: 'Rahul Verma',
-        email: 'rahul.verma@alumni.iitm.ac.in',
-      });
-    }
-  }
-
-  // Trigger automated backend verification
-  function runBackendVerification() {
-    setIsVerifying(true);
-    setVerificationPassed(false);
-    setTimeout(() => {
-      setIsVerifying(false);
-      setVerificationPassed(true);
-    }, 1200);
-  }
-
-  // Auto-run verification on entering verify step
   useEffect(() => {
-    if (step === 'verify') {
-      runBackendVerification();
+    if (previousStepRef.current !== step) {
+      previousStepRef.current = step;
+      stepFocusRef.current?.focus();
     }
   }, [step]);
 
-  // Handle Profile Submit -> Allotment step
-  function handleProfileSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setStep('allotment');
-    setAllotmentStatus('matching');
+  useEffect(() => {
+    if (!token || !user) return;
+    if (user.role === 'mentor') {
+      mentorsApi
+        .getMeProfile()
+        .then((profile) => {
+          if (!profile) return;
+          if (profile.graduation_year) setMentorGradYear(profile.graduation_year);
+          if (profile.current_role) setMentorRole(profile.current_role);
+          if (profile.company) setMentorCompany(profile.company);
+          if (profile.industry) setMentorIndustry(profile.industry);
+          if (typeof profile.max_mentees === 'number' && profile.max_mentees >= 1) {
+            setMentorCapacity(Math.min(MAX_MENTOR_CAPACITY, profile.max_mentees));
+          }
+          setActiveMenteeCount(Number(profile.active_mentee_count || 0));
+          setPendingRequestsCount(Number((profile as Record<string, unknown>).pending_requests_count || 0));
+          if (Array.isArray(profile.skills) && profile.skills.length > 0) {
+            setMentorExpertise(profile.skills);
+          }
+          const parsed = parseMentorAvailability(profile.availability, profile.available_slots);
+          if (parsed.slots.length > 0 || parsed.days.length > 0 || parsed.timeSlots.length > 0) {
+            setMentorDays(parsed.days);
+            setMentorTimeSlots(parsed.timeSlots);
+            setMentorSlots(parsed.slots);
+          }
+        })
+        .catch(() => {});
+    } else if (user.role === 'student') {
+      studentsApi
+        .getMeProfile()
+        .then((profile) => {
+          if (!profile) return;
+          if (profile.program) setStudentDegree(normalizeStudentDegree(profile.program));
+          if (profile.academic_level) setStudentLevel(normalizeStudentLevel(profile.academic_level));
+          if (Array.isArray(profile.career_interests) && profile.career_interests.length > 0) {
+            setStudentInterests(profile.career_interests);
+          }
+          if (profile.mentoring_needs) {
+            setStudentGoal(profile.mentoring_needs);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [token, user]);
 
-    setTimeout(() => {
-      if (role === 'student') {
-        setAllottedMatch({
-          name: 'Rahul Verma',
-          title: 'ML Engineer',
-          company: 'Google',
-          note: 'IITM BS Alum (Class of 2021) • Matches your ML & System Design preference',
-        });
-      } else {
-        setAllottedMatch({
-          name: 'Ananya Sharma',
-          title: 'BS in Data Science & Applications',
-          company: 'Term 9 (Approaching Graduation)',
-          note: `Allotted as 1 of your ${mentorCapacity} chosen mentee capacity`,
-        });
+  function handleSelectRole(newRole: Role) {
+    setProfileError('');
+    setRole(newRole);
+    if (newRole === 'student' && step === 'schedule') {
+      setStep('profile');
+    }
+  }
+
+  function handleStudentDegreeChange(nextDegree: string) {
+    const nextConfig = getDegreeDomainConfig(nextDegree);
+    setStudentDegree(nextDegree);
+    setStudentInterests((prev) => prev.filter((item) => nextConfig.domains.includes(item)));
+    setStudentNeeds((prev) => {
+      const kept = prev.filter((item) => nextConfig.mentorshipNeeds.includes(item));
+      return kept.length > 0 ? kept : [nextConfig.mentorshipNeeds[0]];
+    });
+    if (isDefaultStudentGoal(studentGoal)) {
+      setStudentGoal(nextConfig.defaultGoal);
+    }
+    if (profileError) setProfileError('');
+  }
+
+  function validateMentorProfileStep(): string | null {
+    if (!mentorRole.trim()) return 'Enter your current role.';
+    if (!mentorCompany.trim()) return 'Enter your company or organization.';
+    if (mentorExpertise.length === 0) {
+      return 'Select or add at least one domain expertise so students can match with you.';
+    }
+    return null;
+  }
+
+  function validateMentorScheduleStep(): string | null {
+    const minAllowed = Math.max(1, activeMenteeCount);
+    if (mentorCapacity < minAllowed || mentorCapacity > MAX_MENTOR_CAPACITY) {
+      return `Student capacity must be between ${minAllowed} and ${MAX_MENTOR_CAPACITY} mentees.`;
+    }
+    if (mentorSlots.length === 0 && (mentorDays.length === 0 || mentorTimeSlots.length === 0)) {
+      return 'Select at least one preferred day and time slot so students can request matching sessions.';
+    }
+    return null;
+  }
+
+  async function saveProfile() {
+    if (role === 'student') {
+      await studentsApi.updateMeProfile({
+        cohort: 'Sept-2026',
+        program: studentDegree,
+        academic_level: studentLevel,
+        career_interests: studentInterests,
+        preferred_domains: studentInterests,
+        mentoring_needs: studentNeeds.join(', ') || studentGoal.trim(),
+        seeking_mentor: true,
+      });
+    } else {
+      const availabilityPayload = buildAvailabilityPayload(mentorDays, mentorTimeSlots, mentorSlots);
+      const updated = await mentorsApi.updateMeProfile({
+        graduation_year: mentorGradYear,
+        current_role: mentorRole.trim(),
+        company: mentorCompany.trim(),
+        industry: mentorIndustry,
+        max_mentees: mentorCapacity,
+        is_available: true,
+        skills: mentorExpertise,
+        availability: availabilityPayload,
+      });
+      if (updated) {
+        const parsed = parseMentorAvailability(updated.availability, updated.available_slots);
+        setMentorDays(parsed.days);
+        setMentorTimeSlots(parsed.timeSlots);
+        setMentorSlots(parsed.slots);
+        if (typeof updated.max_mentees === 'number' && updated.max_mentees >= 1) {
+          setMentorCapacity(Math.min(MAX_MENTOR_CAPACITY, updated.max_mentees));
+        }
       }
-      setAllotmentStatus('allotted');
-    }, 2200);
+    }
+  }
+
+  async function persistAndComplete() {
+    setSavingProfile(true);
+    try {
+      if (!token || user?.role !== role) {
+        await loginDemo(role);
+      }
+      await saveProfile();
+      setStep('allotment');
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      setProfileError(apiErr?.response?.data?.message || apiErr?.message || 'Unable to save profile settings.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleProfileSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileError('');
+
+    if (role === 'mentor') {
+      const err = validateMentorProfileStep();
+      if (err) {
+        setProfileError(err);
+        return;
+      }
+      setStep('schedule');
+      return;
+    }
+
+    if (studentInterests.length === 0) {
+      setProfileError('Select at least one domain speciality for your degree track.');
+      return;
+    }
+    if (!studentGoal.trim()) {
+      setProfileError('Enter your primary mentoring goal.');
+      return;
+    }
+
+    await persistAndComplete();
+  }
+
+  async function handleScheduleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileError('');
+
+    const profileErr = validateMentorProfileStep();
+    if (profileErr) {
+      setProfileError(profileErr);
+      setStep('profile');
+      return;
+    }
+
+    const scheduleErr = validateMentorScheduleStep();
+    if (scheduleErr) {
+      setProfileError(scheduleErr);
+      return;
+    }
+
+    await persistAndComplete();
   }
 
   function toggleInterest(item: string) {
     setStudentInterests((prev) =>
       prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
     );
+    if (profileError) setProfileError('');
   }
 
   function toggleNeed(item: string) {
@@ -141,67 +287,55 @@ export default function OnboardingPage() {
     );
   }
 
-  function toggleExpertise(item: string) {
-    setMentorExpertise((prev) =>
-      prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]
-    );
+  async function handleCompleteAndGoDashboard() {
+    setAuthError('');
+    try {
+      if (user && token) {
+        navigate(portalHome(user.role));
+        return;
+      }
+      await loginDemo(role);
+      await saveProfile();
+      navigate(portalHome(role));
+    } catch (err) {
+      const authError = err as { response?: { data?: { message?: string } }; message?: string };
+      setAuthError(authError.response?.data?.message || authError.message || 'Sign in failed.');
+    }
   }
 
-  function handleCompleteAndGoDashboard() {
-    loginDemo(role);
-    navigate(`/${role}/dashboard`);
-  }
+  const progress = getStepProgress(role, step);
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white transition-colors duration-200">
-      {/* Artwork Showcase: 60% */}
-      <section className="relative w-full lg:w-[60%] min-h-[300px] lg:min-h-screen flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white">
+      {/* Artwork Showcase */}
+      <section className="relative w-full lg:w-[38%] h-[220px] lg:h-screen lg:sticky lg:top-0 shrink-0 flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
         <div className="absolute inset-0 z-0">
           <img
             src="/signin.jpg"
             alt="MentorLink"
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#142417]/90 via-[#142417]/30 to-[#142417]/50 dark:from-[#08090c]/90 dark:via-[#08090c]/30 dark:to-[#08090c]/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1c12]/95 via-[#102216]/55 to-[#102216]/65 dark:from-[#08090c]/95 dark:via-[#08090c]/45 dark:to-[#08090c]/60" />
         </div>
 
         {/* Brand */}
         <div className="relative z-10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-lg shadow-emerald-900/30">
-            <GraduationCap size={22} />
-          </div>
-          <span className="font-bold text-white text-xl tracking-tight">MentorLink</span>
+          <BrandMark className="h-12 w-16" />
+          <span className="font-bold hero-white text-xl tracking-tight">MentorLink</span>
         </div>
 
         {/* Minimal Bottom Info */}
         <div className="relative z-10 max-w-xl">
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
-            Onboarding &amp; Allotment
+          <h1 className="text-3xl sm:text-4xl font-extrabold hero-white tracking-tight leading-tight">
+            Onboarding &amp; Preferences
           </h1>
-          <p className="text-sm sm:text-base text-white/80 mt-2 font-medium">
-            Step {stepIndexMap[step]} of 4 &bull; IIT Madras BS Degree Mentoring Ecosystem
+          <p className="text-sm sm:text-base hero-white-muted mt-2 font-medium">
+            Step {progress.current} of {progress.total} &bull; IIT Madras BS Degree Mentoring Ecosystem
           </p>
         </div>
       </section>
 
-      {/* 40% Dotted Grid with Swirly Cursor Hue */}
-      <main
-        ref={mainRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={handleMouseLeave}
-        className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none"
-      >
-        {/* Swirly hue tracking cursor */}
-        <div
-          className="swirly-cursor-hue"
-          style={{
-            left: `${mousePos.x}px`,
-            top: `${mousePos.y}px`,
-            opacity: isHovered ? 1 : 0.75,
-          }}
-        />
-
+      <main className="dotted-grid-canvas w-full lg:w-[62%] min-h-screen flex flex-col justify-between p-4 sm:px-8 sm:py-6 relative">
         {/* Top Navigation */}
         <div className="flex items-center justify-between mb-4 relative z-10">
           <Link
@@ -223,485 +357,205 @@ export default function OnboardingPage() {
         </div>
 
         {/* Form Container */}
-        <div className="my-auto max-w-lg w-full mx-auto space-y-4">
-          {/* Stepper Progress */}
-          <div className="flex items-center gap-1 sm:gap-1.5 mb-2 text-[11px] font-mono font-bold select-none overflow-x-auto pb-1 relative z-10 scrollbar-none">
-            <button
-              type="button"
-              onClick={() => step !== 'role' && setStep('role')}
-              disabled={step === 'role'}
-              className={`px-2.5 py-1 rounded-full transition-all shrink-0 ${
-                step === 'role'
-                  ? 'bg-emerald-600 text-white shadow-xs font-bold'
-                  : 'hazy-control text-black/60 dark:text-white/60 hover:opacity-100 cursor-pointer'
-              }`}
-            >
-              1. Account
-            </button>
-            <ChevronRight size={12} className="hazy-subtitle shrink-0 opacity-40" />
-            <button
-              type="button"
-              onClick={() => (step === 'profile' || step === 'allotment') && setStep('verify')}
-              disabled={step === 'role' || step === 'verify'}
-              className={`px-2.5 py-1 rounded-full transition-all shrink-0 ${
-                step === 'verify'
-                  ? 'bg-emerald-600 text-white shadow-xs font-bold'
-                  : step === 'profile' || step === 'allotment'
-                  ? 'hazy-control text-black/60 dark:text-white/60 hover:opacity-100 cursor-pointer'
-                  : 'opacity-40 cursor-not-allowed text-black/30 dark:text-white/30'
-              }`}
-            >
-              2. Verify
-            </button>
-            <ChevronRight size={12} className="hazy-subtitle shrink-0 opacity-40" />
-            <button
-              type="button"
-              onClick={() => step === 'allotment' && setStep('profile')}
-              disabled={step !== 'allotment'}
-              className={`px-2.5 py-1 rounded-full transition-all shrink-0 ${
-                step === 'profile'
-                  ? 'bg-emerald-600 text-white shadow-xs font-bold'
-                  : step === 'allotment'
-                  ? 'hazy-control text-black/60 dark:text-white/60 hover:opacity-100 cursor-pointer'
-                  : 'opacity-40 cursor-not-allowed text-black/30 dark:text-white/30'
-              }`}
-            >
-              3. Profile
-            </button>
-            <ChevronRight size={12} className="hazy-subtitle shrink-0 opacity-40" />
-            <span
-              className={`px-2.5 py-1 rounded-full transition-all shrink-0 ${
-                step === 'allotment' ? 'bg-emerald-600 text-white shadow-xs font-bold' : 'opacity-40 text-black/40 dark:text-white/40'
-              }`}
-            >
-              4. Allot
-            </span>
-          </div>
+        <div
+          ref={stepFocusRef}
+          tabIndex={-1}
+          className="my-auto max-w-2xl w-full mx-auto space-y-4 outline-none"
+        >
+          <OnboardingStepper
+            role={role}
+            step={step}
+            setStep={(nextStep) => {
+              setProfileError('');
+              setStep(nextStep);
+            }}
+          />
 
-          {/* STEP 1: Account Selection */}
           {step === 'role' && (
-            <div className="hazy-glass-card p-5 sm:p-6 space-y-4 animate-in fade-in relative z-10">
-              <div>
-                <h3 className="text-lg font-semibold hazy-title">Choose Your Role</h3>
-                <p className="text-xs hazy-subtitle mt-0.5">
-                  Select your account type to proceed
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole('student')}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer hazy-control ${
-                    role === 'student'
-                      ? 'border-emerald-500/80 bg-emerald-500/15 ring-1 ring-emerald-500/30'
-                      : 'border-black/10 dark:border-white/10'
-                  }`}
-                >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center mb-2 shadow-xs">
-                    <GraduationCap size={18} />
-                  </div>
-                  <p className="font-semibold text-sm hazy-title">Student</p>
-                  <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
-                    @study.iitm.ac.in
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole('mentor')}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer hazy-control ${
-                    role === 'mentor'
-                      ? 'border-yellow-400/80 bg-yellow-400/15 ring-1 ring-yellow-400/30'
-                      : 'border-black/10 dark:border-white/10'
-                  }`}
-                >
-                  <div className="w-8 h-8 rounded-lg bg-yellow-400 text-black flex items-center justify-center mb-2 font-bold shadow-xs">
-                    <Briefcase size={18} />
-                  </div>
-                  <p className="font-semibold text-sm hazy-title">BS Alumni</p>
-                  <span className="text-[10px] font-mono text-yellow-600 dark:text-yellow-400">
-                    @alumni.iitm.ac.in
-                  </span>
-                </button>
-              </div>
-
-              {/* Google Identity Preview */}
-              <div className="p-3.5 rounded-2xl hazy-control flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold hazy-title">{googleAccount.name}</p>
-                  <p className="text-[10px] hazy-subtitle font-mono">{googleAccount.email}</p>
-                </div>
-                <span className="badge-emerald text-[9px] font-mono">Google SSO</span>
-              </div>
-
-              <button
-                onClick={() => setStep('verify')}
-                className="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-              >
-                <span>Continue</span>
-                <ArrowRight size={14} />
-              </button>
-
-              <div className="pt-2 text-center">
-                <Link to="/login" className="text-xs hazy-subtitle hover:underline">
-                  Already registered? Return to Sign In
-                </Link>
-              </div>
-            </div>
+            <RoleStep
+              role={role}
+              googleAccount={googleAccount}
+              handleSelectRole={handleSelectRole}
+              setStep={setStep}
+            />
           )}
 
-          {/* STEP 2: Academic Status Verification */}
           {step === 'verify' && (
-            <div className="hazy-glass-card p-5 sm:p-6 space-y-4 animate-in fade-in relative z-10">
-              <div>
-                <h3 className="text-lg font-semibold hazy-title">Academic Status Verification</h3>
-                <p className="text-xs hazy-subtitle mt-0.5">
-                  Checking official IITM BS degree records
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl hazy-control space-y-2.5 text-xs">
-                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                  <CheckCircle2 size={14} className="shrink-0" />
-                  <span>Google Account: {googleAccount.email}</span>
-                </div>
-
-                {role === 'student' ? (
-                  <>
-                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                      <CheckCircle2 size={14} className="shrink-0" />
-                      <span>IIT Madras BS Enrollment: Verified Active (Roll: 23F3001369)</span>
-                    </div>
-
-                    <div className="flex items-start gap-2 pt-1">
-                      {isVerifying ? (
-                        <Loader2 size={14} className="animate-spin text-yellow-500 shrink-0 mt-0.5" />
-                      ) : (
-                        <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <span className="font-semibold hazy-title">Academic Level:</span>
-                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
-                          {studentLevel === 'degree_approaching_grad'
-                            ? 'Approaching Graduation (Term 9) • Priority Allotment Qualified'
-                            : 'Foundation / Diploma Level • Academic Pacing Qualified'}
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                    <CheckCircle2 size={14} className="shrink-0" />
-                    <span>IIT Madras BS Alumni: Verified</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Demo Toggle */}
-              {role === 'student' && (
-                <div className="p-3 rounded-xl hazy-control text-xs flex items-center justify-between">
-                  <span className="hazy-subtitle">Demo Academic Flag:</span>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setStudentLevel('degree_approaching_grad')}
-                      className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer ${
-                        studentLevel === 'degree_approaching_grad' ? 'bg-emerald-600 text-white shadow-xs' : 'hazy-subtitle hover:opacity-100'
-                      }`}
-                    >
-                      Graduating
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStudentLevel('diploma_foundation')}
-                      className={`px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer ${
-                        studentLevel === 'diploma_foundation' ? 'bg-yellow-400 text-black shadow-xs' : 'hazy-subtitle hover:opacity-100'
-                      }`}
-                    >
-                      Foundation
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep('role')}
-                  className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ArrowLeft size={14} />
-                  <span>Change Role</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStep('profile')}
-                  disabled={isVerifying}
-                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-                >
-                  <span>Proceed</span>
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-
-              <div className="pt-2 text-center">
-                <Link to="/login" className="text-xs hazy-subtitle hover:underline">
-                  Misclicked? Return to Sign In
-                </Link>
-              </div>
-            </div>
+            <StatusStep
+              role={role}
+              googleAccount={googleAccount}
+              studentLevel={studentLevel}
+              setStudentLevel={setStudentLevel}
+              setStep={setStep}
+            />
           )}
 
-          {/* STEP 3: Profile Setup */}
+          {/* STEP 3: Profile Setup (Student full profile OR Mentor Background & Expertise) */}
           {step === 'profile' && (
-            <form onSubmit={handleProfileSubmit} className="hazy-glass-card p-5 sm:p-6 space-y-4 animate-in fade-in relative z-10">
+            <form
+              onSubmit={handleProfileSubmit}
+              className="hazy-glass-card p-5 sm:p-7 space-y-5 relative z-10"
+            >
               <div>
-                <h3 className="text-lg font-semibold hazy-title">
-                  {role === 'student' ? 'Student Profile & Preferences' : 'Mentor Profile & Capacity'}
-                </h3>
-                <p className="text-xs hazy-subtitle mt-0.5">
-                  Used by the matching engine
+                <h2 className="text-lg sm:text-xl font-semibold hazy-title">
+                  {role === 'student' ? 'Student Profile & Preferences' : 'Mentor Background & Expertise'}
+                </h2>
+                <p className="text-xs sm:text-sm hazy-subtitle mt-1">
+                  {role === 'student'
+                    ? 'Used by the matching engine and mentorship requests — editable anytime in your profile'
+                    : 'Share your alumni background and the domains where you can guide students'}
                 </p>
               </div>
 
               {role === 'student' && (
-                <>
-                  <div>
-                    <label className="label hazy-label text-[10px]">Degree Track</label>
-                    <select
-                      value={studentDegree}
-                      onChange={(e) => setStudentDegree(e.target.value)}
-                      className="input text-xs"
-                    >
-                      <option value="BS in Data Science & Applications">BS in Data Science & Applications</option>
-                      <option value="BS in Electronic Systems">BS in Electronic Systems</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="label hazy-label text-[10px]">Interests (Select 2+)</label>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {[
-                        'Machine Learning & AI', 'Software Engineering', 'System Design',
-                        'Data Engineering', 'Product Management', 'Cloud Architecture'
-                      ].map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleInterest(tag)}
-                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                            studentInterests.includes(tag)
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                              : 'hazy-control text-black/70 dark:text-white/70'
-                          }`}
-                        >
-                          {tag}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="label hazy-label text-[10px]">Mentorship Preferences</label>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {[
-                        'Resume Review', 'Mock Technical Interviews',
-                        'Career Transition', 'System Design Guidance'
-                      ].map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => toggleNeed(item)}
-                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                            studentNeeds.includes(item)
-                              ? 'bg-yellow-400 text-black border-yellow-400 font-bold shadow-xs'
-                              : 'hazy-control text-black/70 dark:text-white/70'
-                          }`}
-                        >
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="label hazy-label text-[10px]">Primary Goal</label>
-                    <textarea
-                      rows={2}
-                      required
-                      value={studentGoal}
-                      onChange={(e) => setStudentGoal(e.target.value)}
-                      className="input text-xs resize-none"
-                      placeholder="e.g. Prepare for ML engineer roles and mock interviews."
-                    />
-                  </div>
-                </>
+                <StudentProfileFields
+                  studentDegree={studentDegree}
+                  onDegreeChange={handleStudentDegreeChange}
+                  studentInterests={studentInterests}
+                  toggleInterest={toggleInterest}
+                  studentNeeds={studentNeeds}
+                  toggleNeed={toggleNeed}
+                  studentGoal={studentGoal}
+                  setStudentGoal={setStudentGoal}
+                />
               )}
 
               {role === 'mentor' && (
-                <>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="label hazy-label text-[10px]">Graduation Cohort</label>
-                      <select
-                        value={mentorGradYear}
-                        onChange={(e) => setMentorGradYear(Number(e.target.value))}
-                        className="input text-xs font-mono"
-                      >
-                        <option value={2021}>Class of 2021</option>
-                        <option value={2022}>Class of 2022</option>
-                        <option value={2023}>Class of 2023</option>
-                        <option value={2024}>Class of 2024</option>
-                      </select>
-                    </div>
+                <MentorProfileFields
+                  mentorGradYear={mentorGradYear}
+                  setMentorGradYear={setMentorGradYear}
+                  mentorIndustry={mentorIndustry}
+                  setMentorIndustry={setMentorIndustry}
+                  mentorRole={mentorRole}
+                  setMentorRole={setMentorRole}
+                  mentorCompany={mentorCompany}
+                  setMentorCompany={setMentorCompany}
+                  mentorExpertise={mentorExpertise}
+                  onExpertiseChange={(nextDomains) => {
+                    setMentorExpertise(nextDomains);
+                    if (profileError) setProfileError('');
+                  }}
+                />
+              )}
 
-                    <div>
-                      <label className="label hazy-label text-[10px]">Mentee Capacity</label>
-                      <select
-                        value={mentorCapacity}
-                        onChange={(e) => setMentorCapacity(Number(e.target.value))}
-                        className="input text-xs font-mono"
-                      >
-                        <option value={1}>1 Mentee</option>
-                        <option value={2}>2 Mentees</option>
-                        <option value={3}>3 Mentees</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="label hazy-label text-[10px]">Current Role</label>
-                      <input
-                        required
-                        value={mentorRole}
-                        onChange={(e) => setMentorRole(e.target.value)}
-                        className="input text-xs"
-                        placeholder="e.g. ML Engineer"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="label hazy-label text-[10px]">Company</label>
-                      <input
-                        required
-                        value={mentorCompany}
-                        onChange={(e) => setMentorCompany(e.target.value)}
-                        className="input text-xs"
-                        placeholder="e.g. Google"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="label hazy-label text-[10px]">Domains of Expertise</label>
-                    <div className="flex flex-wrap gap-1.5 mt-1">
-                      {[
-                        'System Design', 'Production ML', 'Interview Prep',
-                        'Cloud Infrastructure', 'Career Transition'
-                      ].map((item) => (
-                        <button
-                          key={item}
-                          type="button"
-                          onClick={() => toggleExpertise(item)}
-                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                            mentorExpertise.includes(item)
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                              : 'hazy-control text-black/70 dark:text-white/70'
-                          }`}
-                        >
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
+              {profileError && (
+                <p role="alert" className="text-xs text-red-600 dark:text-red-400 font-medium">
+                  {profileError}
+                </p>
               )}
 
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStep('verify')}
-                  className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    setProfileError('');
+                    setStep('verify');
+                  }}
+                  disabled={savingProfile}
+                  className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <ArrowLeft size={14} />
                   <span>Back</span>
                 </button>
                 <button
                   type="submit"
-                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  disabled={savingProfile}
+                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
-                  <span>Submit &amp; Allot</span>
+                  <span>
+                    {savingProfile
+                      ? 'Saving Preferences...'
+                      : role === 'mentor'
+                      ? 'Continue to Schedule'
+                      : 'Save Profile & Continue'}
+                  </span>
                   <ArrowRight size={14} />
                 </button>
-              </div>
-
-              <div className="pt-2 text-center">
-                <Link to="/login" className="text-xs hazy-subtitle hover:underline">
-                  Misclicked? Return to Sign In
-                </Link>
               </div>
             </form>
           )}
 
-          {/* STEP 4: Allotment Status */}
-          {step === 'allotment' && (
-            <div className="hazy-glass-card p-5 sm:p-6 space-y-4 animate-in fade-in text-center relative z-10">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-md">
-                <CheckCircle2 size={26} />
-              </div>
-
+          {/* STEP 4 (Mentor only): Capacity & Weekly Schedule */}
+          {step === 'schedule' && role === 'mentor' && (
+            <form
+              onSubmit={handleScheduleSubmit}
+              className="hazy-glass-card p-5 sm:p-7 space-y-5 relative z-10"
+            >
               <div>
-                <h3 className="text-xl font-semibold hazy-title">
-                  Registration Complete
-                </h3>
-                <p className="text-xs hazy-subtitle mt-1">
-                  Your profile has been saved. Your match has been assigned.
+                <h2 className="text-lg sm:text-xl font-semibold hazy-title">
+                  Capacity &amp; Weekly Schedule
+                </h2>
+                <p className="text-xs sm:text-sm hazy-subtitle mt-1">
+                  Set how many students you can guide and pick your preferred IST time slots
                 </p>
               </div>
 
-              {allotmentStatus === 'matching' ? (
-                <div className="py-6 flex flex-col items-center justify-center space-y-2">
-                  <Loader2 size={24} className="animate-spin text-emerald-600 dark:text-emerald-400" />
-                  <p className="text-xs hazy-subtitle font-mono">
-                    Matching in progress...
-                  </p>
-                </div>
-              ) : (
-                allottedMatch && (
-                  <div className="p-4 rounded-xl hazy-control text-left space-y-1">
-                    <p className="text-xs font-semibold hazy-title">{allottedMatch.name}</p>
-                    <p className="text-[11px] hazy-subtitle">
-                      {allottedMatch.title} &bull; {allottedMatch.company}
-                    </p>
-                    <p className="text-[11px] hazy-subtitle italic pt-1">
-                      &ldquo;{allottedMatch.note}&rdquo;
-                    </p>
-                  </div>
-                )
+              <MentorScheduleStep
+                days={mentorDays}
+                timeSlots={mentorTimeSlots}
+                slots={mentorSlots}
+                maxMentees={mentorCapacity}
+                activeMenteeCount={activeMenteeCount}
+                pendingRequestsCount={pendingRequestsCount}
+                onScheduleChange={({ days, timeSlots, slots }) => {
+                  setMentorDays(days);
+                  setMentorTimeSlots(timeSlots);
+                  setMentorSlots(slots);
+                  if (profileError) setProfileError('');
+                }}
+                onMaxMenteesChange={(nextCap) => {
+                  setMentorCapacity(nextCap);
+                  if (profileError) setProfileError('');
+                }}
+              />
+
+              {profileError && (
+                <p role="alert" className="text-xs text-red-600 dark:text-red-400 font-medium">
+                  {profileError}
+                </p>
               )}
 
-              {allotmentStatus === 'allotted' ? (
+              <div className="flex gap-2.5 pt-2">
                 <button
-                  onClick={handleCompleteAndGoDashboard}
-                  className="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  type="button"
+                  onClick={() => {
+                    setProfileError('');
+                    setStep('profile');
+                  }}
+                  disabled={savingProfile}
+                  className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <span>Go to Dashboard</span>
+                  <ArrowLeft size={14} />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                >
+                  <span>{savingProfile ? 'Saving Schedule...' : 'Save Schedule & Finish'}</span>
                   <ArrowRight size={14} />
                 </button>
-              ) : null}
-
-              <div className="pt-2 text-center text-xs hazy-subtitle">
-                <Link to="/login" className="hover:underline">
-                  Return to Sign In
-                </Link>
               </div>
-            </div>
+            </form>
+          )}
+
+          {step === 'allotment' && (
+            <CompletionStep
+              role={role}
+              mentorCapacity={mentorCapacity}
+              mentorDays={mentorDays}
+              mentorTimeSlots={mentorTimeSlots}
+              mentorSlots={mentorSlots}
+              mentorExpertise={mentorExpertise}
+              authError={authError}
+              onEditMentorProfile={() => navigate('/dashboard/mentor/profile')}
+              handleCompleteAndGoDashboard={handleCompleteAndGoDashboard}
+            />
           )}
         </div>
 
-        <div className="text-center text-[11px] hazy-subtitle opacity-75 pt-4 relative z-10">
+        <div className="text-center text-[11px] hazy-subtitle pt-4 relative z-10">
           IIT Madras BS Mentoring
         </div>
       </main>

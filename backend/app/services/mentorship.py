@@ -8,8 +8,9 @@ from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
 from app.models.user import User
+from app.services.embeddings import compute_embedding, cosine_similarity, model_ready
 from app.utils.auth import enum_value
-from app.utils.validation import iso
+from app.utils.validation import extract_available_slots, iso
 
 
 def user_brief(user):
@@ -22,35 +23,6 @@ def user_brief(user):
         "role": enum_value(user.role),
         "account_status": enum_value(user.account_status),
     }
-
-
-def extract_available_slots(availability):
-    """Normalize mentor availability into a clean list of readable slot labels."""
-    if isinstance(availability, list):
-        return [str(slot).strip() for slot in availability if str(slot).strip()]
-    if isinstance(availability, dict):
-        if isinstance(availability.get("slots"), list):
-            return [str(slot).strip() for slot in availability["slots"] if str(slot).strip()]
-        days = availability.get("days")
-        time_slots = availability.get("time_slots")
-        if isinstance(days, list) or isinstance(time_slots, list):
-            day_list = [str(d).strip() for d in (days or []) if str(d).strip()]
-            time_list = [str(t).strip() for t in (time_slots or []) if str(t).strip()]
-            if day_list and time_list:
-                return [f"{d} {t}" for d in day_list for t in time_list]
-            return day_list or time_list
-
-        slots = []
-        for day, times in availability.items():
-            if isinstance(times, list):
-                for t in times:
-                    val = f"{day} {t}".strip()
-                    if val:
-                        slots.append(val)
-            elif times:
-                slots.append(f"{day} {times}".strip())
-        return slots
-    return []
 
 
 def student_brief(user):
@@ -71,7 +43,13 @@ def student_brief(user):
                 "target_industries": profile.target_industries or [],
                 "preferred_domains": profile.preferred_domains or [],
                 "preferred_slots": profile.preferred_slots or [],
+                "mentoring_needs": profile.mentoring_needs,
+                "current_position": profile.current_position,
                 "resume_url": profile.resume_url,
+                "cgpa": float(profile.cgpa) if profile.cgpa is not None else None,
+                "bio": profile.bio,
+                "linkedin_url": profile.linkedin_url,
+                "github_url": profile.github_url,
                 "has_active_mentor": bool(profile.has_active_mentor),
             }
         )
@@ -235,6 +213,21 @@ def get_relationship(relationship_id):
     return db.session.get(MentorshipRelationship, relationship_id)
 
 
+def pending_allotment_counts():
+    """Map mentor_id (str) -> number of ``pending`` relationships awaiting that mentor.
+
+    Pending allotments (from reallotment) hold a mentor slot until the mentor
+    accepts or rejects them, so capacity checks must count them.
+    """
+    rows = (
+        db.session.query(MentorshipRelationship.mentor_id, db.func.count(MentorshipRelationship.id))
+        .filter(MentorshipRelationship.status == "pending")
+        .group_by(MentorshipRelationship.mentor_id)
+        .all()
+    )
+    return {str(mentor_id): count for mentor_id, count in rows}
+
+
 def pair_role(relationship, user_id):
     """Return 'student', 'mentor' or None for the given relationship."""
     if relationship is None:
@@ -261,19 +254,114 @@ def _dedupe_skills(raw_skills):
     return ordered
 
 
-def _skill_mentioned(skill, text_blob):
-    """Match a skill label in session/milestone text using token boundaries."""
-    needle = skill.strip().lower()
-    if not needle or not text_blob:
+# Skills are free text typed by students and mentors, in any domain, so two
+# labels can mean the same skill ("ML" / "Machine Learning", "Data Analysis" /
+# "Data Analytics", "Excel" / "Spreadsheets"). Matching is lexical first
+# (exact, spacing, acronym) and then semantic with the MiniLM model when it is
+# loaded. The threshold was chosen from measured pairs: true synonyms score
+# 0.73-0.83, while related-but-different skills stay below 0.70
+# (e.g. Machine Learning / Deep Learning 0.69, Python / Java 0.45).
+SEMANTIC_SKILL_THRESHOLD = 0.72
+_SEMANTIC_MAX_WORDS = 8
+_EMBEDDING_CACHE = {}
+_EMBEDDING_CACHE_LIMIT = 2048
+
+
+def _skill_key(label):
+    """Lowercase a label and collapse punctuation/spacing: 'Power-BI ' -> 'power bi'."""
+    return " ".join(re.split(r"[^a-z0-9+#]+", str(label or "").lower())).strip()
+
+
+def _acronym(key):
+    """'machine learning' -> 'ml'; single words have no acronym."""
+    words = [w for w in key.split() if w not in {"and", "of", "the", "for", "&"}]
+    return "".join(w[0] for w in words) if len(words) >= 2 else ""
+
+
+def _cached_embedding(text):
+    key = _skill_key(text)
+    if key not in _EMBEDDING_CACHE:
+        if len(_EMBEDDING_CACHE) >= _EMBEDDING_CACHE_LIMIT:
+            _EMBEDDING_CACHE.clear()
+        _EMBEDDING_CACHE[key] = compute_embedding(text, require_model=True)
+    return _EMBEDDING_CACHE[key]
+
+
+def _semantic_similarity(text_a, text_b):
+    """MiniLM similarity in [0, 1], or None when the model is not loaded.
+
+    The token-hash fallback is lexical only, so it is never used here.
+    """
+    if not model_ready():
+        return None
+    vec_a, vec_b = _cached_embedding(text_a), _cached_embedding(text_b)
+    if not vec_a or not vec_b:
+        return None
+    return cosine_similarity(vec_a, vec_b)
+
+
+def skills_equivalent(skill_a, skill_b):
+    """True when two skill labels name the same skill."""
+    key_a, key_b = _skill_key(skill_a), _skill_key(skill_b)
+    if not key_a or not key_b:
         return False
-    haystack = text_blob.lower()
+    if key_a == key_b or key_a.replace(" ", "") == key_b.replace(" ", ""):
+        return True
+    if _acronym(key_a) == key_b.replace(" ", "") or _acronym(key_b) == key_a.replace(" ", ""):
+        return True
+    similarity = _semantic_similarity(key_a, key_b)
+    return similarity is not None and similarity >= SEMANTIC_SKILL_THRESHOLD
+
+
+def _skill_in(skill, pool):
+    """True when ``skill`` matches any label in ``pool``."""
+    return any(skills_equivalent(skill, other) for other in pool)
+
+
+def _lexical_mention(needle, haystack):
     if re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", haystack):
         return True
-    tokens = [t for t in re.split(r"[^a-z0-9+#]+", needle) if len(t) >= 3]
+    tokens = [t for t in needle.split() if len(t) >= 3]
     return len(tokens) >= 2 and all(
         re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", haystack)
         for tok in tokens
     )
+
+
+def _skill_mentioned(skill, text_blob):
+    """True when session/milestone text talks about ``skill``.
+
+    Checks the label, its acronym ('ML' for 'Machine Learning') or its
+    expansion, and then short phrases in the text that mean the same skill
+    (e.g. a session titled 'Spreadsheets practice' counts for 'Excel').
+    """
+    needle = _skill_key(skill)
+    if not needle or not text_blob:
+        return False
+    haystack = _skill_key(text_blob)
+    if _lexical_mention(needle, haystack):
+        return True
+    acronym = _acronym(needle)
+    if len(acronym) >= 2 and _lexical_mention(acronym, haystack):
+        return True
+    raw = str(skill).strip()
+    if raw.isupper() and " " not in needle and 2 <= len(needle) <= 5:
+        # 'ML' as the skill: look for a phrase of real words whose acronym is 'ml'.
+        words = haystack.split()
+        size = len(needle)
+        for start in range(len(words) - size + 1):
+            window = words[start:start + size]
+            if all(len(w) >= 3 for w in window) and "".join(w[0] for w in window) == needle:
+                return True
+    if not model_ready():
+        return False
+    for segment in re.split(r"[\n.;,:|/()\-]+", str(text_blob)):
+        segment = segment.strip()
+        if segment and len(segment.split()) <= _SEMANTIC_MAX_WORDS:
+            similarity = _semantic_similarity(needle, segment)
+            if similarity is not None and similarity >= SEMANTIC_SKILL_THRESHOLD:
+                return True
+    return False
 
 
 def _synthesize_next_topic(
@@ -343,40 +431,93 @@ def _synthesize_next_topic(
     }
 
 
-def _build_radar_axes(shared_core, bridged, in_progress, target_gaps, mentor_keys):
-    """Build clustered radar polygon spokes (target_score vs current_score in [0, 1])."""
-    axes = []
-    seen = set()
+# Radar scoring. Each spoke starts from where the skill sits (already known,
+# covered in a completed session, being worked on, or still a gap) and is then
+# moved by evidence: confirmed sessions, completed tasks and the mentor's
+# qualitative progress status. No numeric ratings are used.
+_TIER_BASE_SCORE = {
+    "shared_core": 0.70,
+    "bridged": 0.65,
+    "in_progress": 0.35,
+    "target_gaps": 0.10,
+}
+_SESSION_STEP, _SESSION_CAP = 0.10, 0.20
+_TASK_STEP, _TASK_CAP = 0.10, 0.20
+_STATUS_ADJUSTMENT = {"excellent": 0.08, "on_track": 0.04, "needs_attention": -0.08}
 
-    def _add(skill, tier, target_val, current_val):
-        key = skill.lower()
-        if key in seen:
+
+def skill_evidence(skill, completed_session_texts=(), task_texts=(), status_reports=()):
+    """Count the progress evidence that mentions ``skill``.
+
+    ``status_reports`` is a newest-first list of (text, overall_progress) pairs.
+    """
+    latest_status = None
+    for text, status in status_reports:
+        if status and _skill_mentioned(skill, text):
+            latest_status = status
+            break
+    return {
+        "sessions_completed": sum(1 for t in completed_session_texts if _skill_mentioned(skill, t)),
+        "tasks_completed": sum(1 for t in task_texts if _skill_mentioned(skill, t)),
+        "latest_status": latest_status,
+    }
+
+
+def score_skill(tier, evidence=None):
+    """Return the 0-1 radar score for one skill from its tier and evidence."""
+    evidence = evidence or {}
+    score = _TIER_BASE_SCORE.get(tier, 0.10)
+    score += min(_SESSION_STEP * evidence.get("sessions_completed", 0), _SESSION_CAP)
+    score += min(_TASK_STEP * evidence.get("tasks_completed", 0), _TASK_CAP)
+    score += _STATUS_ADJUSTMENT.get(evidence.get("latest_status"), 0)
+    return round(min(max(score, 0.05), 1.0), 2)
+
+
+def _build_radar_axes(
+    shared_core,
+    bridged,
+    in_progress,
+    target_gaps,
+    mentor_keys,
+    evidence_for=None,
+    goal_blob="",
+):
+    """Build radar spokes: ``target_score`` (where the student is heading) vs
+    ``current_score`` (evidence-based progress), both in [0, 1]."""
+    axes = []
+    seen = []
+
+    def _add(skill, tier):
+        if _skill_in(skill, seen):
             return
-        seen.add(key)
+        seen.append(skill)
+        evidence = evidence_for(skill) if evidence_for else {}
+        is_target = _skill_in(skill, mentor_keys) or _skill_mentioned(skill, goal_blob)
         axes.append(
             {
                 "skill": skill,
                 "tier": tier,
-                "target_score": target_val,
-                "current_score": current_val,
+                "target_score": 1.0 if is_target else 0.85,
+                "current_score": score_skill(tier, evidence),
+                "evidence": evidence,
             }
         )
 
     for skill in shared_core:
-        in_mentor = skill.lower() in mentor_keys
-        _add(skill, "shared_core", 0.92 if in_mentor else 0.78, 0.86 if in_mentor else 0.72)
+        _add(skill, "shared_core")
     for skill in bridged:
-        _add(skill, "bridged", 0.92, 0.80)
+        _add(skill, "bridged")
     for skill in in_progress:
-        _add(skill, "in_progress", 0.94, 0.48)
+        _add(skill, "in_progress")
     for skill in target_gaps:
-        _add(skill, "target_gaps", 0.95, 0.16)
+        _add(skill, "target_gaps")
 
-    fallback_benchmarks = ["System Design", "Data Modeling", "Problem Solving", "Architecture"]
+    # A radar needs at least three spokes to draw a shape.
+    fallback_benchmarks = ["Problem Solving", "Communication", "Goal Setting"]
     for bench in fallback_benchmarks:
-        if len(axes) >= 5:
+        if len(axes) >= 3:
             break
-        _add(bench, "target_gaps", 0.85, 0.20)
+        _add(bench, "target_gaps")
 
     return axes[:10]
 
@@ -433,7 +574,6 @@ def _build_gap_preview_for_unpaired(user):
 
     sp = getattr(user, "student_profile", None)
     student_skills = _dedupe_skills(sp.skills if sp else [])
-    student_keys = {s.lower() for s in student_skills}
     target_role = (
         (sp.target_roles or [None])[0]
         or (sp.career_interests or [None])[0]
@@ -449,8 +589,8 @@ def _build_gap_preview_for_unpaired(user):
         if len(tok) >= 2
     }
     for mp in candidate_mentors:
-        m_stack = {s.lower() for s in (mp.skills or []) + (mp.specializations or [])}
-        overlap = len(student_keys & m_stack)
+        m_stack = _dedupe_skills((mp.skills or []) + (mp.specializations or []))
+        overlap = len([s for s in student_skills if _skill_in(s, m_stack)])
         role_bonus = 2 if any(t in (mp.current_role or "").lower() for t in target_tokens) else 0
         score = overlap + role_bonus
         if score > best_overlap:
@@ -461,14 +601,14 @@ def _build_gap_preview_for_unpaired(user):
     mentor_stack = (
         _dedupe_skills((best_mentor.skills or []) + (best_mentor.specializations or []))
         if best_mentor
-        else ["System Design", "Data Modeling", "Interview Readiness"]
+        else ["Problem Solving", "Communication", "Interview Readiness"]
     )
-    shared = [s for s in student_skills if s.lower() in {m.lower() for m in mentor_stack}]
+    shared = [s for s in student_skills if _skill_in(s, mentor_stack)]
     if not shared and student_skills:
         shared = student_skills[:3]
-    gaps = [s for s in mentor_stack if s.lower() not in student_keys]
+    gaps = [s for s in mentor_stack if not _skill_in(s, student_skills)]
     total = max(1, len(mentor_stack))
-    overlap_with_benchmark = len([s for s in mentor_stack if s.lower() in student_keys])
+    overlap_with_benchmark = len([s for s in mentor_stack if _skill_in(s, student_skills)])
     alignment = min(100, round(overlap_with_benchmark * 100 / total)) if student_skills else 0
 
     nodes = [
@@ -517,6 +657,46 @@ def _build_gap_preview_for_unpaired(user):
     }
 
 
+# Words that appear in many job titles and say little about the field.
+_GENERIC_ROLE_WORDS = {"engineer", "analyst", "developer", "manager", "scientist", "specialist", "lead", "senior", "junior"}
+
+
+def _role_words(text):
+    return {w for w in re.findall(r"[a-z0-9+#]+", (text or "").lower()) if w not in _GENERIC_ROLE_WORDS}
+
+
+def _target_role_for_pair(target_roles, mentor_profile):
+    """Pick the student's target role that this mentor can best help with.
+
+    The suggested skills come from the mentor's stack, so the plan should name
+    the target role that matches the mentor (e.g. an ML Engineer mentor ->
+    "ML Engineer", even if the student listed "Data Analyst" first). Ties keep
+    the student's own order.
+    """
+    roles = [r.strip() for r in (target_roles or []) if isinstance(r, str) and r.strip()]
+    if not roles:
+        return None
+    if mentor_profile is None:
+        return roles[0]
+
+    mentor_role = (mentor_profile.current_role or "").strip().lower()
+    mentor_words = _role_words(" ".join(filter(None, [
+        mentor_profile.current_role,
+        mentor_profile.industry,
+        " ".join(mentor_profile.skills or []),
+        " ".join(mentor_profile.specializations or []),
+    ])))
+
+    def score(role):
+        lowered = role.lower()
+        if mentor_role and (lowered == mentor_role or lowered in mentor_role or mentor_role in lowered):
+            return 100
+        return len(_role_words(role) & mentor_words)
+
+    best = max(roles, key=lambda r: (score(r), -roles.index(r)))
+    return best
+
+
 def compute_skill_bridge(user, relationship=None):
     """Compute Skill-Bridge rings, alignment score, and synthesized next topic."""
     if relationship is None:
@@ -529,7 +709,6 @@ def compute_skill_bridge(user, relationship=None):
 
     student_skills = _dedupe_skills(sp.skills if sp else [])
     mentor_stack = _dedupe_skills(((mp.skills or []) + (mp.specializations or [])) if mp else [])
-    student_keys = {s.lower() for s in student_skills}
     mentor_keys = {s.lower() for s in mentor_stack}
 
     sessions = (
@@ -545,13 +724,18 @@ def compute_skill_bridge(user, relationship=None):
 
     completed_texts = []
     active_texts = []
+    completed_session_texts = []
+    task_texts = []
+    status_reports = []
     latest_feedback = None
     latest_report = None
 
     for sess in sessions:
         status_val = enum_value(sess.status)
         if status_val == "completed" and sess.mentor_confirmed and sess.student_confirmed:
-            completed_texts.append(" ".join(filter(None, [sess.topic, sess.notes])))
+            session_text = " ".join(filter(None, [sess.topic, sess.notes]))
+            completed_texts.append(session_text)
+            completed_session_texts.append(session_text)
         elif status_val == "scheduled":
             active_texts.append(" ".join(filter(None, [sess.topic, sess.notes])))
         if latest_feedback is None and (sess.mentor_feedback or "").strip():
@@ -564,6 +748,13 @@ def compute_skill_bridge(user, relationship=None):
         pending_snippet = " ".join(
             filter(None, [upd.goal_title, upd.milestone, upd.notes])
         )
+        report_text = " ".join(
+            filter(None, [upd.goal_title, upd.milestone, upd.notes, upd.goals_achieved])
+        )
+        if upd.task_completed:
+            task_texts.append(report_text)
+        if upd.overall_progress:
+            status_reports.append((report_text, upd.overall_progress))
         if upd.task_completed or upd.overall_progress in {"on_track", "excellent"}:
             completed_texts.append(achieved_snippet)
         else:
@@ -585,9 +776,9 @@ def compute_skill_bridge(user, relationship=None):
         )
     )
 
-    shared_core = [s for s in mentor_stack if s.lower() in student_keys]
+    shared_core = [s for s in mentor_stack if _skill_in(s, student_skills)]
     for s in student_skills:
-        if s.lower() not in mentor_keys:
+        if not _skill_in(s, mentor_stack):
             shared_core.append(s)
 
     bridged = []
@@ -606,7 +797,7 @@ def compute_skill_bridge(user, relationship=None):
     )
 
     for skill in mentor_stack:
-        if skill.lower() in student_keys:
+        if _skill_in(skill, student_skills):
             continue
         if _skill_mentioned(skill, completed_blob):
             bridged.append(skill)
@@ -623,7 +814,7 @@ def compute_skill_bridge(user, relationship=None):
         )
     )
 
-    overlap_with_mentor = len([s for s in mentor_stack if s.lower() in student_keys])
+    overlap_with_mentor = len([s for s in mentor_stack if _skill_in(s, student_skills)])
     denominator = max(1, len(mentor_stack))
     weighted = overlap_with_mentor + 0.9 * len(bridged) + 0.4 * len(in_progress)
     alignment_percent = min(100, round((weighted / denominator) * 100)) if mentor_stack else (
@@ -631,7 +822,7 @@ def compute_skill_bridge(user, relationship=None):
     )
 
     target_role = (
-        ((sp.target_roles or [None])[0] if sp else None)
+        _target_role_for_pair(sp.target_roles if sp else None, mp)
         or (mp.current_role if mp else None)
         or ((sp.career_interests or [None])[0] if sp else None)
         or "Target Role"
@@ -686,7 +877,17 @@ def compute_skill_bridge(user, relationship=None):
             "target_gaps": target_gaps,
         },
         "nodes": nodes[:10],
-        "axes": _build_radar_axes(shared_core, bridged, in_progress, target_gaps, mentor_keys),
+        "axes": _build_radar_axes(
+            shared_core,
+            bridged,
+            in_progress,
+            target_gaps,
+            mentor_keys,
+            evidence_for=lambda skill: skill_evidence(
+                skill, completed_session_texts, task_texts, status_reports
+            ),
+            goal_blob=goal_blob,
+        ),
         "latest_signal": latest_signal,
         "next_topic": _synthesize_next_topic(
             focus_skill=focus_skill,

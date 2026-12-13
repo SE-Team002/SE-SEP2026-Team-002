@@ -1,300 +1,164 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  Users, UserCheck, ShieldCheck, Download,
-  Calendar, Search, ChevronDown, Play, GraduationCap, Link2
+  Users,
+  UserCheck,
+  ShieldCheck,
+  Download,
+  Calendar,
+  Search,
+  ChevronDown,
+  GraduationCap,
+  Link2,
+  Sparkles,
 } from 'lucide-react';
-import { adminApi } from '@/api/admin';
-
-const defaultUserDistribution = [
-  { label: 'Total Users', value: '0', sub: 'Database records', icon: Users },
-  { label: 'Admins', value: '0', sub: 'Program administration', icon: ShieldCheck },
-  { label: 'Mentors', value: '0', sub: 'Alumni pool', icon: UserCheck },
-  { label: 'Mentees', value: '0', sub: 'Enrolled students', icon: GraduationCap },
-  { label: 'Total Pairs', value: '0', sub: 'Active pairings', icon: Link2, highlight: true },
-];
+import {
+  adminApi,
+  type AdminConnectionRow,
+  type AdminParticipant,
+  type HeatmapCell,
+} from '@/api/admin';
 
 type TermId = 'jan' | 'may' | 'sep';
 type YearId = 2024 | 2025 | 2026;
+type ContribType = 'all' | 'meetings' | 'messages';
+type UserFilter = 'all' | 'mentees' | 'mentors';
 
-interface TermMeta {
-  id: TermId;
-  label: string;
-  name: string;
-  months: [string, string, string, string];
-  startMonth: number;
-}
-
-const termsConfig: Record<TermId, TermMeta> = {
-  jan: {
-    id: 'jan',
-    label: 'Jan Term',
-    name: 'January Term',
-    months: ['Jan', 'Feb', 'Mar', 'Apr'],
-    startMonth: 0,
-  },
-  may: {
-    id: 'may',
-    label: 'May Term',
-    name: 'May Term',
-    months: ['May', 'Jun', 'Jul', 'Aug'],
-    startMonth: 4,
-  },
-  sep: {
-    id: 'sep',
-    label: 'September Term',
-    name: 'September Term',
-    months: ['Sep', 'Oct', 'Nov', 'Dec'],
-    startMonth: 8,
-  },
+const termsConfig: Record<TermId, { label: string; months: [string, string, string, string] }> = {
+  jan: { label: 'Jan Term', months: ['Jan', 'Feb', 'Mar', 'Apr'] },
+  may: { label: 'May Term', months: ['May', 'Jun', 'Jul', 'Aug'] },
+  sep: { label: 'Sep Term', months: ['Sep', 'Oct', 'Nov', 'Dec'] },
 };
 
-interface HeatmapCell {
-  dayIndex: number;
-  weekIndex: number;
-  dayName: string;
-  date: string;
-  level: number;
-  count: number;
-  meetingsCount?: number;
-  messagesCount?: number;
-}
-
-function buildEmptyHeatmapMatrix(year: YearId, termId: TermId): HeatmapCell[][] {
-  const meta = termsConfig[termId];
-  const startDt = new Date(year, meta.startMonth, 1);
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const matrix: HeatmapCell[][] = [];
-
-  for (let d = 0; d < 7; d++) {
-    const row: HeatmapCell[] = [];
-    for (let w = 0; w < 17; w++) {
-      const cellDate = new Date(startDt);
-      cellDate.setDate(startDt.getDate() + (w * 7 + d));
-      const formattedDate = cellDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-      row.push({
-        dayIndex: d,
-        weekIndex: w,
-        dayName: dayNames[d],
-        date: formattedDate,
-        level: 0,
-        count: 0,
-        meetingsCount: 0,
-        messagesCount: 0,
-      });
-    }
-    matrix.push(row);
-  }
-  return matrix;
-}
-
-const getLevelClass = (level: number) => {
+function getLevelClass(level: number) {
   switch (level) {
-    case 1:
-      return 'bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800/40 hover:border-emerald-400';
-    case 2:
-      return 'bg-emerald-300 dark:bg-emerald-700/80 border border-emerald-400 dark:border-emerald-600/50 hover:border-emerald-400';
-    case 3:
-      return 'bg-emerald-500 border border-emerald-600 dark:border-emerald-400 shadow-[0_0_8px_rgba(5,150,105,0.35)] hover:scale-110';
     case 4:
-      return 'bg-emerald-600 dark:bg-emerald-400 border border-emerald-700 dark:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.5)] hover:scale-110';
-    case 0:
+      return 'bg-emerald-600 dark:bg-emerald-400 border border-emerald-700 dark:border-emerald-300';
+    case 3:
+      return 'bg-emerald-500 border border-emerald-600 dark:border-emerald-400';
+    case 2:
+      return 'bg-emerald-300 dark:bg-emerald-700/80 border border-emerald-400 dark:border-emerald-600/50';
+    case 1:
+      return 'bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800/40';
     default:
-      return 'bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 hover:border-black/30 dark:hover:border-white/30';
+      return 'bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5';
   }
-};
-
-interface AnalyticalRow {
-  id: string;
-  student: string;
-  email: string;
-  track: string;
-  mentor: string;
-  company: string;
-  sessions: number;
-  status: string;
 }
 
 export default function AdminDashboard() {
+  const [participants, setParticipants] = useState<AdminParticipant[]>([]);
+  const [connections, setConnections] = useState<AdminConnectionRow[]>([]);
+  const [health, setHealth] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+
   const [selectedYear, setSelectedYear] = useState<YearId>(2026);
   const [selectedTerm, setSelectedTerm] = useState<TermId>('sep');
-  const [contribType, setContribType] = useState<'all' | 'messages' | 'meetings'>('all');
-  const [userFilter, setUserFilter] = useState<'all' | 'mentees' | 'mentors'>('all');
+  const [contribType, setContribType] = useState<ContribType>('all');
+  const [userFilter, setUserFilter] = useState<UserFilter>('all');
+  const [heatmapMatrix, setHeatmapMatrix] = useState<HeatmapCell[][]>([]);
+  const [totalContributions, setTotalContributions] = useState(0);
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [simulating, setSimulating] = useState(false);
-  const [engineResult, setEngineResult] = useState<string | null>(null);
-  const [stats, setStats] = useState<any>(null);
-  const [connections, setConnections] = useState<any[]>([]);
-  const [heatmapState, setHeatmapState] = useState<{
-    matrix: HeatmapCell[][];
-    total: number;
-    mutualSessions: number;
-    messagesCount: number;
-  }>(() => ({
-    matrix: buildEmptyHeatmapMatrix(2026, 'sep'),
-    total: 0,
-    mutualSessions: 0,
-    messagesCount: 0,
-  }));
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadStatsAndConnections() {
-      try {
-        const [res, conns] = await Promise.all([
-          adminApi.getStats().catch(() => null),
-          adminApi.getConnections().catch(() => []),
-        ]);
-        if (res && isMounted) setStats(res);
-        if (Array.isArray(conns) && isMounted) setConnections(conns);
-      } catch (err) {
-        console.warn('Could not load admin stats or connections', err);
-      }
-    }
-    loadStatsAndConnections();
-    return () => {
-      isMounted = false;
-    };
+    Promise.all([
+      adminApi.getAllUsers().catch(() => []),
+      adminApi.getConnections().catch(() => ({ connections: [], connection_health: {} })),
+    ])
+      .then(([users, connData]) => {
+        setParticipants(users);
+        setConnections(connData.connections || []);
+        setHealth(connData.connection_health || {});
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadHeatmap() {
-      try {
-        const data = await adminApi.getActivityHeatmap({
-          year: selectedYear,
-          term: selectedTerm,
-          type: contribType,
-          role: userFilter,
-        });
-        if (isMounted && Array.isArray(data?.matrix)) {
-          setHeatmapState({
-            matrix: data.matrix,
-            total: data.total_contributions ?? 0,
-            mutualSessions: data.mutual_sessions ?? 0,
-            messagesCount: data.messages_count ?? 0,
-          });
-        }
-      } catch (err) {
-        console.warn('Could not load activity heatmap', err);
-        if (isMounted) {
-          setHeatmapState({
-            matrix: buildEmptyHeatmapMatrix(selectedYear, selectedTerm),
-            total: 0,
-            mutualSessions: 0,
-            messagesCount: 0,
-          });
-        }
-      }
-    }
-    loadHeatmap();
-    return () => {
-      isMounted = false;
-    };
+    adminApi
+      .getDashboardActivity({
+        year: selectedYear,
+        term: selectedTerm,
+        type: contribType,
+        role: userFilter,
+      })
+      .then((res) => {
+        setHeatmapMatrix(res.matrix || []);
+        setTotalContributions(res.total_contributions || 0);
+      })
+      .catch(() => {
+        setHeatmapMatrix([]);
+        setTotalContributions(0);
+      });
   }, [selectedYear, selectedTerm, contribType, userFilter]);
 
-  const userDistribution = useMemo(() => {
-    if (!stats) return defaultUserDistribution;
-    const roleCounts = stats.role_counts || {};
+  const adminsCount = participants.filter((u) => u.role === 'admin').length;
+  // Suspended, rejected and pending mentors are not counted as active mentors.
+  const mentorsCount = participants.filter((u) => u.role === 'mentor' && u.account_status === 'active').length;
+  const studentsCount = participants.filter((u) => u.role === 'student').length;
+  const activePairs = health.active || 0;
+
+  const totalSessions = connections.reduce((acc, c) => acc + (c.session_summary?.total || 0), 0);
+  const completedSessions = connections.reduce((acc, c) => acc + (c.session_summary?.completed || 0), 0);
+  const sessionCompletionPct = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : 0;
+  const activeMenteePct = studentsCount > 0 ? Math.min(100, Math.round((activePairs / studentsCount) * 100)) : 0;
+
+  const userDistribution = [
+    { label: 'Total Users', value: participants.length.toLocaleString(), sub: 'Live PostgreSQL', icon: Users },
+    { label: 'Admins', value: adminsCount.toLocaleString(), sub: 'Program oversight', icon: ShieldCheck },
+    { label: 'Mentors', value: mentorsCount.toLocaleString(), sub: 'Active accounts', icon: UserCheck },
+    { label: 'Mentees', value: studentsCount.toLocaleString(), sub: 'IITM BS Students', icon: GraduationCap },
+    { label: 'Active Pairs', value: activePairs.toLocaleString(), sub: 'Live mentorships', icon: Link2, highlight: true },
+  ];
+
+  const filteredRows = connections.filter((row) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
     return [
-      { label: 'Total Users', value: String(stats.total_users ?? stats.users?.total ?? 0), sub: 'Active accounts', icon: Users },
-      { label: 'Admins', value: String(roleCounts.admin ?? stats.users?.admins ?? 0), sub: 'Program administration', icon: ShieldCheck },
-      { label: 'Mentors', value: String(roleCounts.mentor ?? stats.users?.mentors ?? 0), sub: 'Alumni pool', icon: UserCheck },
-      { label: 'Mentees', value: String(roleCounts.student ?? stats.users?.students ?? 0), sub: 'Enrolled students', icon: GraduationCap },
-      { label: 'Total Pairs', value: String(stats.connection_health?.active ?? stats.mentorships?.active ?? 0), sub: 'Active pairings', icon: Link2, highlight: true },
-    ];
-  }, [stats]);
+      row.student?.display_name || '',
+      row.student?.email || '',
+      row.mentor?.display_name || '',
+      row.mentor?.company || '',
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
 
-  const heatmapMatrix = heatmapState.matrix;
-  const totalContributions = heatmapState.total;
-
-  const tableRows: AnalyticalRow[] = useMemo(() => {
-    if (connections.length > 0) {
-      return connections.map((c: any) => {
-        const st = c.student || {};
-        const men = c.mentor || {};
-        const rel = c.relationship || {};
-        return {
-          id: rel.id || String(Math.random()),
-          student: st.display_name || st.email || 'Student',
-          email: st.email || '',
-          track: st.program || 'BS Data Science',
-          mentor: men.display_name || men.email || 'Mentor',
-          company: men.company || 'Industry Partner',
-          sessions: c.sessions_count ?? (rel.status === 'active' ? 2 : 0),
-          status: rel.status === 'active' ? 'Active' : rel.status || 'Pending',
-        };
-      });
-    }
-    return [];
-  }, [connections]);
-
-  function handleDownloadCSV() {
-    const headers = ['Student Name', 'Email', 'Track', 'Mentor Name', 'Company', 'Sessions Completed', 'Status'];
-    const rows = tableRows.map((r) => [
-      `"${r.student}"`,
-      `"${r.email}"`,
-      `"${r.track}"`,
-      `"${r.mentor}"`,
-      `"${r.company}"`,
-      r.sessions,
-      `"${r.status}"`
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'mentorlink_analytical_board.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  async function handleExport() {
+    const blob = await adminApi.exportCsv();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mentorlink_participants.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   }
-
-  function runEngine() {
-    setSimulating(true);
-    setTimeout(() => {
-      setSimulating(false);
-      setEngineResult('Allotment Batch Complete: Pairings processed.');
-    }, 600);
-  }
-
-  const filteredRows = tableRows.filter((r) =>
-    r.student.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    r.mentor.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    r.company.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
+    <div className="p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">
-            Your Analytical Board
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight">Your Analytical Board</h1>
         </div>
-
         <div className="flex items-center gap-2.5">
-          <button className="btn-secondary py-2 px-3">
+          <span className="btn-secondary py-2 px-3 inline-flex items-center gap-1.5 text-xs">
             <Calendar size={14} />
-            <span>Oct 2026</span>
-          </button>
-
-          <button onClick={handleDownloadCSV} className="btn-primary py-2 px-3.5 cursor-pointer">
+            <span>{termsConfig[selectedTerm].label} {selectedYear}</span>
+          </span>
+          <button type="button" onClick={handleExport} className="btn-primary py-2 px-3.5 cursor-pointer flex items-center gap-1.5 text-xs">
             <Download size={14} />
             <span>Download CSV</span>
           </button>
         </div>
       </div>
 
+      {/* User Distribution */}
       <div className="card-dark p-6 relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-bold text-black dark:text-white">User Distribution</h2>
-          </div>
+          <h2 className="text-lg font-bold text-black dark:text-white">User Distribution</h2>
+          <Link to="/dashboard/admin/approvals" className="text-xs font-semibold text-emerald-500 flex items-center gap-1">
+            <Sparkles size={13} /> Match Review
+          </Link>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
@@ -313,7 +177,9 @@ export default function AdminDashboard() {
                   <Icon size={14} />
                   <span className="text-xs font-semibold">{item.label}</span>
                 </div>
-                <p className={`text-2xl font-bold font-mono mt-2 ${item.highlight ? 'text-white' : 'text-black dark:text-white'}`}>{item.value}</p>
+                <p className={`text-2xl font-bold font-mono mt-2 ${item.highlight ? 'text-white' : 'text-black dark:text-white'}`}>
+                  {item.value}
+                </p>
                 <p className={`text-[10px] mt-1 truncate ${item.highlight ? 'text-white/80' : 'text-black/40 dark:text-white/40'}`}>
                   {item.sub}
                 </p>
@@ -324,6 +190,7 @@ export default function AdminDashboard() {
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5">
+        {/* Contributors Activity Heatmap */}
         <div className="card p-5 lg:col-span-2 flex flex-col justify-between">
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -333,7 +200,7 @@ export default function AdminDashboard() {
                   <strong className="text-black dark:text-white font-mono font-bold">
                     {totalContributions.toLocaleString()}
                   </strong>{' '}
-                  contributions across 17 weeks ({heatmapState.mutualSessions} mutual sessions &bull; {heatmapState.messagesCount} messages)
+                  contributions across 17 weeks (4-month term)
                 </p>
               </div>
 
@@ -355,6 +222,7 @@ export default function AdminDashboard() {
                   {(['jan', 'may', 'sep'] as const).map((tId) => (
                     <button
                       key={tId}
+                      type="button"
                       onClick={() => setSelectedTerm(tId)}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         selectedTerm === tId
@@ -374,6 +242,7 @@ export default function AdminDashboard() {
                 {(['all', 'meetings', 'messages'] as const).map((type) => (
                   <button
                     key={type}
+                    type="button"
                     onClick={() => setContribType(type)}
                     className={`px-2.5 py-1 rounded-lg font-medium capitalize transition-all cursor-pointer ${
                       contribType === type
@@ -390,6 +259,7 @@ export default function AdminDashboard() {
                 {(['all', 'mentees', 'mentors'] as const).map((r) => (
                   <button
                     key={r}
+                    type="button"
                     onClick={() => setUserFilter(r)}
                     className={`flex items-center gap-1 capitalize transition-colors cursor-pointer ${
                       userFilter === r ? 'text-black dark:text-white font-bold' : 'hover:text-black dark:hover:text-white'
@@ -462,10 +332,10 @@ export default function AdminDashboard() {
                   <strong>
                     {hoveredCell.count}{' '}
                     {contribType === 'meetings'
-                      ? 'mutual sessions'
+                      ? 'meetings'
                       : contribType === 'messages'
                       ? 'messages'
-                      : `contributions (${hoveredCell.meetingsCount ?? 0} mutual sessions, ${hoveredCell.messagesCount ?? 0} messages)`}
+                      : 'contributions'}
                   </strong>{' '}
                   on {hoveredCell.date} ({hoveredCell.dayName}, Week {hoveredCell.weekIndex + 1})
                 </span>
@@ -488,69 +358,61 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+        {/* User Engagements */}
         <div className="card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-black dark:text-white text-sm">User Engagements</h3>
-              <span className="badge-emerald">Mentees</span>
+              <span className="badge-emerald">Live</span>
             </div>
 
             <div className="space-y-4 my-2">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-black/60 dark:text-white/60">Returning Mentees</span>
-                  <span className="font-bold text-emerald-400 font-mono">94%</span>
+                  <span className="text-black/60 dark:text-white/60">Active Mentee Pairing Rate</span>
+                  <span className="font-bold text-emerald-500 font-mono">{activeMenteePct}%</span>
                 </div>
                 <div className="w-full h-5 rounded-lg border border-black/15 dark:border-white/20 overflow-hidden striped-bar">
-                  <div className="h-full bg-emerald-600/80" style={{ width: '94%' }} />
+                  <div className="h-full bg-emerald-600/80" style={{ width: `${activeMenteePct}%` }} />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-black/60 dark:text-white/60">Program Goal Completion</span>
-                  <span className="font-bold text-black dark:text-white font-mono">76%</span>
+                  <span className="text-black/60 dark:text-white/60">Session Completion</span>
+                  <span className="font-bold text-black dark:text-white font-mono">{sessionCompletionPct}%</span>
                 </div>
                 <div className="w-full h-5 rounded-lg bg-black/10 dark:bg-white/10 overflow-hidden">
-                  <div className="h-full bg-black dark:bg-white" style={{ width: '76%' }} />
+                  <div className="h-full bg-black dark:bg-white" style={{ width: `${sessionCompletionPct}%` }} />
                 </div>
               </div>
 
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-black/60 dark:text-white/60">Session Slot Duration</span>
-                  <span className="font-bold text-yellow-400 font-mono">76% (45m avg)</span>
+                  <span className="text-black/60 dark:text-white/60">Completed / Total Sessions</span>
+                  <span className="font-bold text-yellow-500 font-mono">{completedSessions}/{totalSessions}</span>
                 </div>
                 <div className="w-full h-5 rounded-lg bg-black/10 dark:bg-white/10 overflow-hidden">
-                  <div className="h-full bg-yellow-400" style={{ width: '76%' }} />
+                  <div className="h-full bg-yellow-400" style={{ width: `${sessionCompletionPct}%` }} />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-black/10 dark:border-white/10">
-            <button
-              onClick={runEngine}
-              disabled={simulating}
-              className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play size={13} className="fill-white" />
-              <span>{simulating ? 'Executing Bipartite Match...' : 'Run Allotment Batch'}</span>
-            </button>
-            {engineResult && (
-              <p className="mt-2 text-[11px] text-emerald-400 font-medium text-center">
-                {engineResult}
-              </p>
-            )}
+          <div className="pt-4 border-t border-black/10 dark:border-white/10 flex gap-2">
+            <Link to="/dashboard/admin/connections" className="btn-secondary w-full py-2 text-xs text-center">
+              View All Connections
+            </Link>
           </div>
         </div>
       </div>
 
+      {/* User Insight Table */}
       <div className="card p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div>
             <h3 className="font-bold text-black dark:text-white text-sm">User Insight</h3>
-            <p className="text-xs text-black/50 dark:text-white/50">Active Pairings & Verified Interactions</p>
+            <p className="text-xs text-black/50 dark:text-white/50">Active Pairings &amp; Verified Interactions</p>
           </div>
 
           <div className="relative flex items-center">
@@ -559,7 +421,7 @@ export default function AdminDashboard() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search data, reports..."
+              placeholder="Search student, mentor, company..."
               className="input pl-8 pr-3 py-1.5 text-xs w-56"
             />
           </div>
@@ -578,36 +440,36 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {filteredRows.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-black/50 dark:text-white/50">Loading pairings...</td>
+                </tr>
+              ) : filteredRows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-black/50 dark:text-white/50">No mentorship pairings found.</td>
+                </tr>
+              ) : (
                 filteredRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                  <tr key={row.relationship.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
                     <td className="py-3 font-semibold text-black dark:text-white">
                       <div>
-                        <p className="font-bold">{row.student}</p>
-                        <p className="text-[10px] text-black/40 dark:text-white/40">{row.email}</p>
+                        <p className="font-bold">{row.student?.display_name || 'Student'}</p>
+                        <p className="text-[10px] text-black/40 dark:text-white/40">{row.student?.email}</p>
                       </div>
                     </td>
-                    <td className="py-3 text-black/70 dark:text-white/70">{row.track}</td>
-                    <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor}</td>
-                    <td className="py-3 text-black/60 dark:text-white/60">{row.company}</td>
-                    <td className="py-3 font-mono font-bold text-black dark:text-white">{row.sessions} hrs</td>
+                    <td className="py-3 text-black/70 dark:text-white/70">{row.student?.program || '—'}</td>
+                    <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor?.display_name || 'Mentor'}</td>
+                    <td className="py-3 text-black/60 dark:text-white/60">{row.mentor?.company || '—'}</td>
+                    <td className="py-3 font-mono font-bold text-black dark:text-white">
+                      {row.session_summary?.completed || 0}/{row.session_summary?.total || 0}
+                    </td>
                     <td className="py-3">
-                      <span
-                        className={`badge ${
-                          row.status === 'Active' ? 'badge-emerald' : 'badge-yellow'
-                        }`}
-                      >
-                        {row.status}
+                      <span className={row.relationship.status === 'active' ? 'badge-emerald' : 'badge-yellow'}>
+                        {row.relationship.status}
                       </span>
                     </td>
                   </tr>
                 ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-xs text-black/40 dark:text-white/40">
-                    No active connections found in the database.
-                  </td>
-                </tr>
               )}
             </tbody>
           </table>

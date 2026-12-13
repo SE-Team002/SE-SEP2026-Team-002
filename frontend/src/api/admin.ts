@@ -1,110 +1,179 @@
+import type { StudentDetails } from './students';
 import { apiClient } from './client';
+import type { BackendMentorshipRequest } from './students';
+
+export interface HeatmapCell {
+  dayIndex: number;
+  weekIndex: number;
+  dayName: string;
+  date: string;
+  isoDate: string;
+  level: 0 | 1 | 2 | 3 | 4;
+  count: number;
+  meetingsCount: number;
+  messagesCount: number;
+}
+
+export interface DashboardActivityResponse {
+  year: number;
+  term: 'jan' | 'may' | 'sep';
+  type: 'all' | 'meetings' | 'messages';
+  role: 'all' | 'mentees' | 'mentors';
+  total_contributions: number;
+  mutual_sessions: number;
+  messages_count: number;
+  matrix: HeatmapCell[][];
+}
+
+export interface AdminParticipant {
+  id: string;
+  display_name: string;
+  email: string;
+  role: 'student' | 'mentor' | 'admin';
+  account_status: string;
+  created_at?: string | null;
+  /** Present for students: their full profile. */
+  student_profile?: Omit<StudentDetails, 'id' | 'display_name' | 'email'> | null;
+}
+
+export interface AdminMentorRow {
+  id: string;
+  display_name: string;
+  email: string;
+  account_status: string;
+  category?: string | null;
+  current_role?: string | null;
+  company?: string | null;
+  industry?: string | null;
+  graduation_year?: number | null;
+  years_experience?: number;
+  skills?: string[];
+  is_available?: boolean;
+  is_verified?: boolean;
+  max_mentees?: number;
+  active_mentee_count?: number;
+  bio?: string | null;
+}
+
+export interface AdminConnectionRow {
+  relationship: {
+    id: string;
+    status: string;
+    started_at?: string | null;
+  };
+  student: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+  } | null;
+  mentor: {
+    id: string;
+    display_name: string;
+    email: string;
+    current_role?: string | null;
+    company?: string | null;
+    skills?: string[];
+  } | null;
+  session_summary: {
+    total: number;
+    completed: number;
+  };
+  last_session_at?: string | null;
+}
 
 export const adminApi = {
-  getStats: async () => {
-    const res = await apiClient.get('/admin/dashboard/statistics');
-    return res.data?.data || res.data;
-  },
+  getMentorshipRequests: (params?: { status?: string; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{ data: { requests: BackendMentorshipRequest[]; pagination: Record<string, unknown> } }>(
+        '/v1/admin/mentorship-requests',
+        { params },
+      )
+      .then((r) => r.data.data.requests || []),
 
-  getActivityHeatmap: async (params?: { year?: number; term?: string; type?: string; role?: string }) => {
-    const res = await apiClient.get('/admin/dashboard/activity', { params });
-    return res.data?.data || res.data;
-  },
+  decideMentorshipRequest: (requestId: string, decision: 'approve' | 'reject', notes?: string) =>
+    apiClient
+      .post(`/v1/admin/mentorship-requests/${requestId}/decision`, { decision, notes })
+      .then((r) => r.data),
 
-  getMentorshipRequests: async (status: string = 'all') => {
-    const res = await apiClient.get('/admin/mentorship-requests', { params: { status } });
-    const data = res.data?.data || res.data;
-    return (data?.requests || data || []);
-  },
+  getAllUsers:(params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{ data: { participants: AdminParticipant[]; pagination: Record<string, unknown> } }>(
+        '/v1/admin/participants',
+        { params: { per_page: 100, ...params } },
+      )
+      .then((r) => r.data.data.participants || []),
 
-  decideMentorshipRequest: async (requestId: string, decision: 'approve' | 'reject', notes?: string) => {
-    const res = await apiClient.post(`/admin/mentorship-requests/${requestId}/decision`, {
-      decision,
-      notes,
-    });
-    return res.data?.data || res.data;
-  },
+  getAllMentors: (params?: { category?: string; search?: string; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{ data: { mentors: AdminMentorRow[]; pagination: Record<string, unknown> } }>(
+        '/v1/admin/mentors',
+        { params: { per_page: 100, ...params } },
+      )
+      .then((r) => r.data.data.mentors || []),
 
-  getConnections: async () => {
-    const res = await apiClient.get('/admin/connections');
-    const data = res.data?.data || res.data;
-    return (data?.connections || data || []);
-  },
-
-  getAllMentors: async (params?: { category?: string; verified?: boolean; page?: number }) => {
-    const res = await apiClient.get('/admin/mentors', { params });
-    const data = res.data?.data || res.data;
-    return (data?.mentors || data || []);
-  },
-
-  onboardMentor: async (payload: {
-    display_name: string;
+  onboardMentor: (data: {
     email: string;
-    password?: string;
+    password: string;
+    display_name: string;
+    current_role: string;
+    company: string;
+    industry: string;
     category?: string;
-    current_role: string;
-    company: string;
-    industry: string;
     skills?: string[];
-  }) => {
-    const res = await apiClient.post('/admin/mentors', payload);
-    return res.data?.data || res.data;
-  },
+    max_mentees?: number;
+    bio?: string;
+  }) => apiClient.post('/v1/admin/mentors', data).then((r) => r.data),
 
-  addExternalMentor: async (payload: {
-    display_name: string;
-    email: string;
-    password?: string;
-    current_role: string;
-    company: string;
-    industry: string;
-    skills?: string[];
-  }) => {
-    const res = await apiClient.post('/admin/mentors/external', payload);
-    return res.data?.data || res.data;
-  },
+  setMentorAccountStatus: (mentorId: string, account_status: 'active' | 'suspended' | 'deactivated') =>
+    apiClient.patch(`/v1/admin/mentors/${mentorId}`, { account_status }).then((r) => r.data),
 
-  verifyMentor: async (mentorId: string) => {
-    const res = await apiClient.post(`/admin/mentors/${mentorId}/verify`);
-    return res.data?.data || res.data;
-  },
+  verifyMentor: (mentorId: string, is_verified = true) =>
+    apiClient.post(`/v1/admin/mentors/${mentorId}/verify`, { is_verified }).then((r) => r.data),
 
-  getAllParticipants: async () => {
-    const res = await apiClient.get('/admin/participants');
-    const data = res.data?.data || res.data;
-    return (data?.participants || data || []);
-  },
+  getConnections: (params?: { status?: string; search?: string; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{
+        data: {
+          connections: AdminConnectionRow[];
+          connection_health: Record<string, number>;
+          pagination: Record<string, unknown>;
+        };
+      }>('/v1/admin/connections', { params: { per_page: 100, ...params } })
+      .then((r) => r.data.data),
 
-  getReportsSummary: async () => {
-    const res = await apiClient.get('/admin/reports/summary');
-    return res.data?.data || res.data;
-  },
+  getReportsSummary: () =>
+    apiClient.get<{ data: Record<string, unknown> }>('/v1/admin/reports/summary').then((r) => r.data.data),
 
-  getProgressReports: async (params?: { overall_progress?: string; relationship_id?: string }) => {
-    const res = await apiClient.get('/admin/progress-reports', { params });
-    return res.data?.data || res.data;
-  },
+  getDashboardActivity: (params: {
+    year: number;
+    term: 'jan' | 'may' | 'sep';
+    type: 'all' | 'meetings' | 'messages';
+    role: 'all' | 'mentees' | 'mentors';
+  }): Promise<DashboardActivityResponse> =>
+    apiClient
+      .get<{ data: DashboardActivityResponse }>('/v1/admin/dashboard/activity', { params })
+      .then((r) => r.data.data),
 
-  exportReportCsv: async () => {
-    const res = await apiClient.get('/admin/reports/export.csv', {
-      responseType: 'blob',
-    });
-    return res.data;
-  },
+  exportCsv: () =>
+    apiClient
+      .get<Blob>('/v1/admin/reports/export.csv', { responseType: 'blob' })
+      .then((r) => r.data),
 
-  getReallotmentRequests: async () => {
-    const res = await apiClient.get('/admin/reallotment-requests');
-    const data = res.data?.data || res.data;
-    return (data?.requests || data || []);
-  },
+  getReallotmentRequests: () =>
+    apiClient
+      .get<{ data: { reallotment_requests: Record<string, unknown>[] } }>('/v1/admin/reallotment-requests')
+      .then((r) => r.data.data.reallotment_requests || []),
 
-  approveReallotment: async (requestId: string, note?: string) => {
-    const res = await apiClient.post(`/admin/reallotment-requests/${requestId}/approve`, { note });
-    return res.data?.data || res.data;
-  },
+  approveReallotment: (requestId: string, adminNotes?: string) =>
+    apiClient
+      .post(`/v1/admin/reallotment-requests/${requestId}/approve`, adminNotes ? { admin_notes: adminNotes } : {})
+      .then((r) => r.data),
 
-  declineReallotment: async (requestId: string, reason: string) => {
-    const res = await apiClient.post(`/admin/reallotment-requests/${requestId}/decline`, { reason });
-    return res.data?.data || res.data;
-  },
+  declineReallotment: (requestId: string, reason: string) =>
+    apiClient
+      .post(`/v1/admin/reallotment-requests/${requestId}/decline`, { admin_notes: reason })
+      .then((r) => r.data),
 };

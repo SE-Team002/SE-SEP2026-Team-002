@@ -1,6 +1,7 @@
 """Profile completeness rules for students and mentors."""
 
 from app.utils.auth import enum_value
+from app.utils.validation import extract_available_slots
 
 STUDENT_REQUIRED_TEXT = ["cohort", "academic_level", "program", "mentoring_needs"]
 STUDENT_REQUIRED_LISTS = ["skills", "career_interests", "target_roles"]
@@ -57,7 +58,7 @@ def mentor_missing_fields(profile):
         if profile is None or not has_value(getattr(profile, field, None)):
             missing.append(field)
 
-    if profile is None or not has_value(getattr(profile, "availability", None)):
+    if profile is None or not extract_available_slots(getattr(profile, "availability", None)):
         missing.append("availability")
 
     if profile is None or not getattr(profile, "max_mentees", 0):

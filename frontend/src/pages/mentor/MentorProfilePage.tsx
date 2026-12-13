@@ -1,14 +1,54 @@
-import { useState, useEffect } from 'react';
-import { Save, Plus, X, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
-import {
-  WEEK_DAYS,
-  SLOT_TIMES,
-  slotId,
-  getMentorSettings,
-  saveMentorSettings,
-  type MentorSettings,
-} from '@/mock/mentorSettings';
+import { useEffect, useState } from 'react';
+import { Save, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
 import { mentorsApi } from '@/api/mentors';
+import {
+  buildAvailabilityPayload,
+  parseMentorAvailability,
+} from '@/utils/mentorAvailability';
+import MentorAvailabilityPicker, {
+  MAX_MENTOR_CAPACITY,
+} from '@/components/mentor/MentorAvailabilityPicker';
+import DomainExpertisePicker from '@/components/mentor/DomainExpertisePicker';
+
+interface MentorSettings {
+  category: 'bs_alumni' | 'industry_professional' | 'iic_csr_sponsor';
+  degreeTrack: string;
+  graduationYear: number;
+  currentRole: string;
+  company: string;
+  industry: string;
+  yearsExperience: number;
+  maxMentees: number;
+  isAvailable: boolean;
+  skills: string[];
+  specializations: string[];
+  days: string[];
+  timeSlots: string[];
+  availableSlots: string[];
+  preferredCommunication: string;
+  bio: string;
+  linkedinUrl: string;
+}
+
+const DEFAULT_SETTINGS: MentorSettings = {
+  category: 'bs_alumni',
+  degreeTrack: 'BS in Data Science & Applications',
+  graduationYear: 2022,
+  currentRole: '',
+  company: '',
+  industry: 'Technology',
+  yearsExperience: 3,
+  maxMentees: 2,
+  isAvailable: true,
+  skills: [],
+  specializations: [],
+  days: [],
+  timeSlots: [],
+  availableSlots: [],
+  preferredCommunication: 'async_messaging',
+  bio: '',
+  linkedinUrl: '',
+};
 
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
 const specializationOptions = [
@@ -17,46 +57,49 @@ const specializationOptions = [
 ];
 
 export default function MentorProfilePage() {
-  const [form, setForm] = useState<MentorSettings>(() => getMentorSettings());
-  const [newSkill, setNewSkill] = useState('');
+  const [form, setForm] = useState<MentorSettings>(DEFAULT_SETTINGS);
+  const [activeMenteeCount, setActiveMenteeCount] = useState(0);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
 
   useEffect(() => {
-    async function loadBackendProfile() {
-      try {
-        const res = await mentorsApi.getProfile();
-        const prof = res?.profile || res;
-        if (prof) {
-          setForm((prev) => ({
-            ...prev,
-            currentRole: prof.current_role || prev.currentRole,
-            company: prof.company || prev.company,
-            industry: prof.industry || prev.industry,
-            yearsExperience: prof.years_experience ?? prev.yearsExperience,
-            graduationYear: prof.graduation_year ?? prev.graduationYear,
-            degreeTrack: prof.degree_track || prev.degreeTrack,
-            maxMentees: prof.max_mentees ?? prev.maxMentees,
-            skills: prof.skills?.length ? prof.skills : prev.skills,
-            specializations: prof.specializations?.length ? prof.specializations : prev.specializations,
-            bio: prof.bio || prev.bio,
-            isAvailable: prof.is_available ?? prev.isAvailable,
-            availableSlots: Array.isArray(prof.available_slots) && prof.available_slots.length
-              ? prof.available_slots
-              : Array.isArray(prof.availability?.slots) && prof.availability.slots.length
-                ? prof.availability.slots
-                : prev.availableSlots,
-          }));
-        }
-      } catch (err) {
-        console.warn('Could not load mentor profile from API, using local settings', err);
-      }
-    }
-    loadBackendProfile();
+    mentorsApi
+      .getMeProfile()
+      .then((profile) => {
+        if (!profile) return;
+        const parsedSchedule = parseMentorAvailability(profile.availability, profile.available_slots);
+        setAwaitingVerification(profile.is_verified === false);
+        setActiveMenteeCount(Number(profile.active_mentee_count || 0));
+        setPendingRequestsCount(Number((profile as Record<string, unknown>).pending_requests_count || 0));
+        setForm({
+          category: (profile.category as MentorSettings['category']) || 'bs_alumni',
+          degreeTrack: profile.degree_track || DEFAULT_SETTINGS.degreeTrack,
+          graduationYear: profile.graduation_year || 2022,
+          currentRole: profile.current_role || '',
+          company: profile.company || '',
+          industry: profile.industry || 'Technology',
+          yearsExperience: profile.years_experience || 0,
+          maxMentees: Math.min(MAX_MENTOR_CAPACITY, profile.max_mentees || 2),
+          isAvailable: Boolean(profile.is_available),
+          skills: Array.isArray(profile.skills) ? profile.skills : [],
+          specializations: Array.isArray(profile.specializations) ? profile.specializations : [],
+          days: parsedSchedule.days,
+          timeSlots: parsedSchedule.timeSlots,
+          availableSlots: parsedSchedule.slots,
+          preferredCommunication: profile.preferred_communication || 'async_messaging',
+          bio: profile.bio || '',
+          linkedinUrl: profile.linkedin_url || '',
+        });
+      })
+      .catch(() => {});
   }, []);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
     const { name, value } = e.target;
-    const numeric = ['graduationYear', 'yearsExperience', 'maxMentees', 'weeklyStudentCap'];
+    const numeric = ['graduationYear', 'yearsExperience', 'maxMentees'];
     setForm((prev) => ({
       ...prev,
       [name]: numeric.includes(name) ? Number(value) : value,
@@ -72,48 +115,61 @@ export default function MentorProfilePage() {
     }));
   }
 
-  function addSkill() {
-    if (newSkill.trim() && !form.skills.includes(newSkill.trim())) {
-      setForm((prev) => ({ ...prev, skills: [...prev.skills, newSkill.trim()] }));
-      setNewSkill('');
-    }
-  }
-
-  function toggleSlot(slot: string) {
-    setForm((prev) => ({
-      ...prev,
-      availableSlots: prev.availableSlots.includes(slot)
-        ? prev.availableSlots.filter((item) => item !== slot)
-        : [...prev.availableSlots, slot],
-    }));
-  }
-
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    saveMentorSettings(form);
+    setSaveError('');
 
+    const minAllowed = Math.max(1, activeMenteeCount);
+    if (form.maxMentees < minAllowed || form.maxMentees > MAX_MENTOR_CAPACITY) {
+      setSaveError(
+        `Student capacity must be between ${minAllowed} and ${MAX_MENTOR_CAPACITY} mentees.`,
+      );
+      return;
+    }
+
+    if (form.isAvailable && form.availableSlots.length === 0 && (form.days.length === 0 || form.timeSlots.length === 0)) {
+      setSaveError('Select at least one preferred day and time slot while marked available for matching.');
+      return;
+    }
+
+    setSaving(true);
     try {
-      await mentorsApi.updateProfile({
+      const updated = await mentorsApi.updateMeProfile({
+        category: form.category,
+        degree_track: form.degreeTrack,
+        graduation_year: form.graduationYear,
         current_role: form.currentRole,
         company: form.company,
         industry: form.industry,
         years_experience: form.yearsExperience,
-        graduation_year: form.graduationYear,
-        degree_track: form.degreeTrack,
+        max_mentees: form.maxMentees,
+        is_available: form.isAvailable,
         skills: form.skills,
         specializations: form.specializations,
-        bio: form.bio,
-        is_available: form.isAvailable,
-        available_slots: form.availableSlots,
-        max_mentees: form.maxMentees,
+        availability: buildAvailabilityPayload(form.days, form.timeSlots, form.availableSlots),
         preferred_communication: form.preferredCommunication,
+        bio: form.bio,
+        linkedin_url: form.linkedinUrl || null,
       });
-    } catch (err) {
-      console.warn('Backend mentor profile update failed', err);
+      if (updated) {
+        const parsedSchedule = parseMentorAvailability(updated.availability, updated.available_slots);
+        setActiveMenteeCount(Number(updated.active_mentee_count ?? activeMenteeCount));
+        setForm((prev) => ({
+          ...prev,
+          maxMentees: Math.min(MAX_MENTOR_CAPACITY, updated.max_mentees ?? prev.maxMentees),
+          days: parsedSchedule.days,
+          timeSlots: parsedSchedule.timeSlots,
+          availableSlots: parsedSchedule.slots,
+        }));
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err: unknown) {
+      const e2 = err as { response?: { data?: { message?: string } }; message?: string };
+      setSaveError(e2?.response?.data?.message || e2?.message || 'Failed to save mentor profile.');
+    } finally {
+      setSaving(false);
     }
-
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
   }
 
   return (
@@ -122,7 +178,7 @@ export default function MentorProfilePage() {
         <div>
           <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Profile & Preferences</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Alumni affiliation, mentoring areas, and open weekly schedule
+            Keep your profile complete with your alumni details, guidance topics, and availability
           </p>
         </div>
         {saved && (
@@ -133,13 +189,19 @@ export default function MentorProfilePage() {
         )}
       </div>
 
+      {awaitingVerification && (
+        <div className="card p-4 text-xs text-amber-700 dark:text-amber-400">
+          Your profile is waiting for admin verification. Students will be able to find you once it is verified.
+        </div>
+      )}
+
       <form onSubmit={handleSave} className="space-y-6">
         {/* Availability Card */}
         <div className="card p-6 flex items-center justify-between">
           <div>
             <h2 className="font-bold text-black dark:text-white text-base">Mentoring Availability Status</h2>
             <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              When toggled off, automatic allotments are paused for new mentees.
+              When turned off, new mentees will not be matched with you.
             </p>
           </div>
           <button
@@ -150,55 +212,39 @@ export default function MentorProfilePage() {
             }`}
           >
             {form.isAvailable ? <ToggleRight size={32} className="text-emerald-600 dark:text-emerald-400" /> : <ToggleLeft size={32} />}
-            <span>{form.isAvailable ? 'Available for Allotment' : 'Paused'}</span>
+            <span>{form.isAvailable ? 'Available for matching' : 'Paused'}</span>
           </button>
         </div>
 
         <div className="card p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <h2 className="font-bold text-black dark:text-white text-base">Weekly slots</h2>
-              <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                Choose the times you can meet, and how many students you will take in a week.
-              </p>
-            </div>
-            <div className="w-full sm:w-44">
-              <label className="label">Students per week</label>
-              <select name="weeklyStudentCap" value={form.weeklyStudentCap} onChange={handleChange} className="input font-mono">
-                {[1, 2, 3, 4, 5, 6].map((count) => (
-                  <option key={count} value={count}>{count} student{count === 1 ? '' : 's'}</option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <h2 className="font-bold text-black dark:text-white text-base">Student Capacity &amp; Weekly Schedule</h2>
+            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+              Synced with your onboarding setup, student discovery cards, and automatic inbox-freeze capacity limits.
+            </p>
           </div>
-          <div className="space-y-2">
-            {WEEK_DAYS.map((day) => (
-              <div key={day} className="flex flex-wrap items-center gap-2">
-                <span className="w-10 text-[11px] font-bold text-black/50 dark:text-white/50">{day}</span>
-                {SLOT_TIMES.map((time) => {
-                  const id = slotId(day, time);
-                  const selected = form.availableSlots.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => toggleSlot(id)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer border ${
-                        selected
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10 text-black/70 dark:text-white/70'
-                      }`}
-                    >
-                      {time}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          <p className="text-[11px] text-black/40 dark:text-white/40">
-            {form.availableSlots.length} slot{form.availableSlots.length === 1 ? '' : 's'} selected · cap {form.weeklyStudentCap} student{form.weeklyStudentCap === 1 ? '' : 's'} / week
-          </p>
+          <MentorAvailabilityPicker
+            days={form.days}
+            timeSlots={form.timeSlots}
+            slots={form.availableSlots}
+            maxMentees={form.maxMentees}
+            activeMenteeCount={activeMenteeCount}
+            pendingRequestsCount={pendingRequestsCount}
+            onScheduleChange={({ days, timeSlots, slots }) =>
+              setForm((prev) => ({
+                ...prev,
+                days,
+                timeSlots,
+                availableSlots: slots,
+              }))
+            }
+            onMaxMenteesChange={(nextCap) =>
+              setForm((prev) => ({
+                ...prev,
+                maxMentees: nextCap,
+              }))
+            }
+          />
         </div>
 
         <div className="card p-6 space-y-4">
@@ -263,17 +309,9 @@ export default function MentorProfilePage() {
               <input name="yearsExperience" type="number" min="0" value={form.yearsExperience} onChange={handleChange} className="input font-mono" />
             </div>
             <div>
-              <label className="label">Max Mentees at a Time (Capacity)</label>
-              <select name="maxMentees" value={form.maxMentees} onChange={handleChange} className="input font-mono">
-                <option value={1}>1 Mentee (Recommended)</option>
-                <option value={2}>2 Mentees</option>
-                <option value={3}>3 Mentees</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Preferred Communication Mode</label>
+              <label className="label">Preferred way to connect</label>
               <select name="preferredCommunication" value={form.preferredCommunication} onChange={handleChange} className="input">
-                <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Direct Async Messaging</option>
+                <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Messaging</option>
                 <option value="video_call" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Periodic Video Calls</option>
                 <option value="both" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Both</option>
               </select>
@@ -305,38 +343,14 @@ export default function MentorProfilePage() {
           </div>
         </div>
 
-        {/* Skills */}
-        <div className="card p-6 space-y-4">
-          <h2 className="font-bold text-black dark:text-white text-base">Skills Offered for Matching</h2>
-          <div className="flex flex-wrap gap-2 mb-2">
-            {form.skills.map((skill) => (
-              <span
-                key={skill}
-                className="badge-emerald px-3 py-1 text-xs font-semibold flex items-center gap-1.5"
-              >
-                {skill}
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, skills: prev.skills.filter((s) => s !== skill) }))}
-                  className="hover:text-black text-white/80 transition-colors"
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={newSkill}
-              onChange={(e) => setNewSkill(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSkill())}
-              className="input flex-1"
-              placeholder="Add skill (e.g. Distributed Systems, FastAPI)…"
-            />
-            <button type="button" onClick={addSkill} className="btn-secondary px-4 text-xs font-bold rounded-xl cursor-pointer">
-              <Plus size={16} /> Add
-            </button>
-          </div>
+        {/* Domains & Skills */}
+        <div className="card p-6">
+          <DomainExpertisePicker
+            label="Domain Expertise & Skills"
+            helperText="Pick from curated domains, toggle popular tracks, or add custom expertise synced across onboarding & matching."
+            selectedDomains={form.skills}
+            onChange={(nextSkills) => setForm((prev) => ({ ...prev, skills: nextSkills }))}
+          />
         </div>
 
         {/* Bio */}
@@ -352,10 +366,14 @@ export default function MentorProfilePage() {
           </div>
         </div>
 
+        {saveError && (
+          <p className="text-xs text-red-600 dark:text-red-400 text-right">{saveError}</p>
+        )}
+
         <div className="flex justify-end">
-          <button type="submit" className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer">
+          <button type="submit" disabled={saving} className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50">
             <Save size={16} />
-            {saved ? 'Settings Saved' : 'Save Mentoring Settings'}
+            {saving ? 'Saving...' : saved ? 'Settings Saved' : 'Save Mentoring Settings'}
           </button>
         </div>
       </form>

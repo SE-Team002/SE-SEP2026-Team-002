@@ -9,11 +9,19 @@ from app.extensions import db
 from app.models.message import Message
 from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.user import User
+from app.realtime import broadcast_new_message
 from app.services.mentorship import message_brief, pair_role, user_brief
 from app.utils.auth import current_role, current_user, roles_required
 from app.utils.responses import error, success
 from app.utils.uploads import CHAT_ALLOWED_EXTENSIONS, save_uploaded_file, upload_root
-from app.utils.validation import get_pagination, json_body, paginate_query, parse_uuid
+from app.utils.validation import (
+    get_pagination,
+    json_body,
+    paginate_query,
+    pagination_meta,
+    parse_datetime,
+    parse_uuid,
+)
 
 
 def _relationship(relationship_id):
@@ -54,12 +62,32 @@ def list_messages(relationship_id):
         return denied
 
     page, per_page = get_pagination()
-    query = (
-        Message.query
-        .filter_by(relationship_id=relationship.id)
-        .order_by(Message.sent_at.asc(), Message.id.asc())
-    )
-    items, meta = paginate_query(query, page, per_page)
+    query = Message.query.filter_by(relationship_id=relationship.id)
+
+    # ?since=<iso> returns only messages sent after that instant (chat polling).
+    since_raw = request.args.get("since")
+    if since_raw:
+        try:
+            since = parse_datetime(since_raw)
+        except (TypeError, ValueError):
+            return error("since must be an ISO-8601 datetime.", 400)
+        query = query.filter(Message.sent_at > since)
+
+    # ?latest=true returns the newest page (still oldest-first within the page),
+    # so a long conversation opens on its most recent messages.
+    latest = str(request.args.get("latest", "")).lower() in {"1", "true", "yes"}
+    if latest and not since_raw:
+        total = query.count()
+        newest = (
+            query.order_by(Message.sent_at.desc(), Message.id.desc())
+            .limit(per_page)
+            .all()
+        )
+        items = list(reversed(newest))
+        meta = pagination_meta(1, per_page, total)
+    else:
+        query = query.order_by(Message.sent_at.asc(), Message.id.asc())
+        items, meta = paginate_query(query, page, per_page)
 
     return success(
         data={
@@ -105,8 +133,11 @@ def send_message(relationship_id):
     db.session.add(message)
     db.session.commit()
 
+    payload = _serialize(message)
+    broadcast_new_message(relationship.id, payload)
+
     return success(
-        data={"message": _serialize(message)},
+        data={"message": payload},
         message="Message sent.",
         status=201,
     )
@@ -190,9 +221,12 @@ def upload_chat_attachment(relationship_id):
     db.session.add(message)
     db.session.commit()
 
+    payload = _serialize(message)
+    broadcast_new_message(relationship.id, payload)
+
     return success(
         data={
-            "message": _serialize(message),
+            "message": payload,
             "attachment": meta,
         },
         message="Attachment uploaded and sent.",

@@ -1,184 +1,120 @@
 import { apiClient } from './client';
+import type { BackendMentorshipRequest } from './students';
 
-export interface MentorProfileData {
-  id?: string;
+export interface MeMentorProfile {
   user_id?: string;
-  current_role?: string;
-  company?: string;
-  industry?: string;
-  degree_track?: string;
-  graduation_year?: number;
-  years_experience?: number;
-  skills?: string[];
-  specializations?: string[];
-  bio?: string;
-  is_available?: boolean;
+  category?: string;
+  degree_track?: string | null;
+  graduation_year?: number | null;
+  current_role: string;
+  company: string;
+  industry: string;
+  years_experience: number;
+  skills: string[];
+  specializations: string[];
+  availability?: Record<string, unknown> | string[];
   available_slots?: string[];
-  availability?: Record<string, any>;
-  max_mentees?: number;
+  bio?: string | null;
+  linkedin_url?: string | null;
+  is_available: boolean;
+  max_mentees: number;
   active_mentee_count?: number;
   preferred_communication?: string;
+  is_verified?: boolean;
+  [key: string]: unknown;
 }
 
-export type QualitativeProgressStatus = 'on_track' | 'needs_attention' | 'excellent';
-
-export interface SkillBridgeNode {
-  skill: string;
-  tier: 'shared_core' | 'bridged' | 'in_progress' | 'target_gaps';
-  ring: 'inner' | 'middle' | 'outer';
-  source: string;
-}
-
-export interface SkillBridgeAxis {
-  skill: string;
-  tier: 'shared_core' | 'bridged' | 'in_progress' | 'target_gaps';
-  target_score: number;
-  current_score: number;
-}
-
-export interface SkillBridgeData {
-  paired: boolean;
-  perspective: 'student' | 'mentor' | string;
-  relationship_id: string | null;
-  student_name: string | null;
-  mentor_name: string | null;
-  mentor_role: string | null;
-  mentor_company: string | null;
-  target_role: string;
-  alignment_percent: number;
-  counts: {
-    shared_core: number;
-    bridged: number;
-    in_progress: number;
-    target_gaps: number;
-    mentor_stack_total: number;
+export interface MentorMenteeItem {
+  relationship: {
+    id: string;
+    status: string;
+    started_at?: string | null;
   };
-  rings: {
-    shared_core: string[];
-    bridged: string[];
-    in_progress: string[];
-    target_gaps: string[];
-  };
-  nodes: SkillBridgeNode[];
-  axes?: SkillBridgeAxis[];
-  latest_signal: {
-    type: string;
-    author: string;
-    text: string;
-    date: string | null;
+  student: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+    career_interests?: string[];
+    target_roles?: string[];
+    target_industries?: string[];
+    preferred_domains?: string[];
+    preferred_slots?: string[];
+    mentoring_needs?: string | null;
+    current_position?: string | null;
+    resume_url?: string | null;
   } | null;
-  next_topic: {
-    title: string;
-    focus_skill: string | null;
-    reason: string;
-    source: string;
-    suggested_duration_minutes: number;
-    agenda: string[];
-    all_gaps_bridged: boolean;
+  session_summary?: {
+    total: number;
+    completed: number;
   };
+}
+
+export interface MentorAllotmentItem {
+  relationship: {
+    id: string;
+    status: string;
+    started_at?: string | null;
+  };
+  student: {
+    id: string;
+    display_name: string;
+    email: string;
+    program?: string | null;
+    academic_level?: string | null;
+    skills?: string[];
+    career_interests?: string[];
+    target_roles?: string[];
+    target_industries?: string[];
+    preferred_domains?: string[];
+    preferred_slots?: string[];
+    mentoring_needs?: string | null;
+    current_position?: string | null;
+    resume_url?: string | null;
+  } | null;
 }
 
 export const mentorsApi = {
-  getProfile: async () => {
-    const res = await apiClient.get('/mentors/me/profile');
-    return res.data?.data || res.data;
-  },
+  getMeProfile: (): Promise<MeMentorProfile | null> =>
+    apiClient
+      .get<{ data: { profile: MeMentorProfile | null } }>('/v1/mentors/me/profile')
+      .then((r) => r.data.data.profile),
 
-  updateProfile: async (data: Partial<MentorProfileData>) => {
-    const res = await apiClient.put('/mentors/me/profile', data);
-    return res.data?.data || res.data;
-  },
+  updateMeProfile: (data: Partial<MeMentorProfile>) =>
+    apiClient
+      .put<{ profile: MeMentorProfile; message?: string }>('/v1/mentors/me/profile', data)
+      .then((r) => r.data.profile),
 
-  getIncomingRequests: async () => {
-    const res = await apiClient.get('/mentors/me/mentorship-requests');
-    const data = res.data?.data || res.data;
-    return (data?.requests || data || []);
-  },
+  getMeRequests: (): Promise<BackendMentorshipRequest[]> =>
+    apiClient
+      .get<{ data: { requests: BackendMentorshipRequest[] } }>('/v1/mentors/me/mentorship-requests')
+      .then((r) => r.data.data.requests || []),
 
-  respondToRequest: async (requestId: string, decision: 'accept' | 'decline', message?: string) => {
-    const res = await apiClient.post(`/mentorship-requests/${requestId}/mentor-decision`, {
-      decision,
-      message,
-    });
-    return res.data?.data || res.data;
-  },
+  respondToRequest: (requestId: string, decision: 'accept' | 'decline', message?: string) =>
+    apiClient
+      .post(`/v1/mentorship-requests/${requestId}/mentor-decision`, {
+        decision,
+        ...(message ? { message } : {}),
+      })
+      .then((r) => r.data),
 
-  getAllotments: async () => {
-    const res = await apiClient.get('/mentors/me/allotments');
-    const data = res.data?.data || res.data;
-    return (data?.allotments || data || []);
-  },
+  getMeMentees: (): Promise<MentorMenteeItem[]> =>
+    apiClient
+      .get<{ data: { mentees: MentorMenteeItem[] } }>('/v1/mentors/me/mentees')
+      .then((r) => r.data.data.mentees || []),
 
-  getMentees: async () => {
-    const res = await apiClient.get('/mentors/me/mentees');
-    const data = res.data?.data || res.data;
-    return (data?.mentees || data || []);
-  },
+  getAllotments: (): Promise<MentorAllotmentItem[]> =>
+    apiClient
+      .get<{ data: { allotments: MentorAllotmentItem[] } }>('/v1/mentors/me/allotments')
+      .then((r) => r.data.data.allotments || []),
 
-  getSessions: async (relationshipId: string) => {
-    const res = await apiClient.get(`/mentorships/${relationshipId}/sessions`);
-    const data = res.data?.data || res.data;
-    return (data?.sessions || data || []);
-  },
+  acceptAllotment: (relationshipId: string) =>
+    apiClient.post(`/v1/mentorships/${relationshipId}/accept`).then((r) => r.data),
 
-  createSession: async (relationshipId: string, payload: {
-    topic: string;
-    scheduled_at: string;
-    duration_minutes?: number;
-    notes?: string;
-  }) => {
-    const res = await apiClient.post(`/mentorships/${relationshipId}/sessions`, payload);
-    return res.data?.data || res.data;
-  },
-
-  confirmAttendance: async (
-    sessionId: string,
-    payload: { confirmed?: boolean; feedback_notes?: string; conducted_at?: string; scheduled_at?: string } = { confirmed: true }
-  ) => {
-    const res = await apiClient.post(`/sessions/${sessionId}/attendance`, payload);
-    return res.data?.data || res.data;
-  },
-
-  createProgressReport: async (
-    relationshipId: string,
-    payload: {
-      overall_progress: QualitativeProgressStatus;
-      goals_achieved: string;
-      recommendation: string;
-      goal_title?: string;
-    }
-  ) => {
-    const res = await apiClient.post(`/mentorships/${relationshipId}/progress-reports`, payload);
-    return res.data?.data || res.data;
-  },
-
-  getProgressReports: async (relationshipId: string) => {
-    const res = await apiClient.get(`/mentorships/${relationshipId}/progress-reports`);
-    const data = res.data?.data || res.data;
-    return data?.reports || [];
-  },
-
-  createProgressUpdate: async (relationshipId: string, payload: {
-    goal_title: string;
-    milestone?: string;
-    notes?: string;
-    progress_percent?: number;
-    task_completed?: boolean;
-  }) => {
-    const res = await apiClient.post(`/mentorships/${relationshipId}/progress`, payload);
-    return res.data?.data || res.data;
-  },
-
-  getProgressUpdates: async (relationshipId: string) => {
-    const res = await apiClient.get(`/mentorships/${relationshipId}/progress`);
-    const data = res.data?.data || res.data;
-    return (data?.progress_updates || data || []);
-  },
-
-  getSkillBridge: async (relationshipId?: string): Promise<SkillBridgeData> => {
-    const res = await apiClient.get('/dashboard/me/skill-bridge', {
-      params: relationshipId ? { relationship_id: relationshipId } : undefined,
-    });
-    return res.data?.data || res.data;
-  },
+  rejectAllotment: (relationshipId: string, reason: string) =>
+    apiClient
+      .post(`/v1/mentorships/${relationshipId}/reject`, { reason })
+      .then((r) => r.data),
 };

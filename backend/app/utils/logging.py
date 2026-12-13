@@ -39,8 +39,11 @@ def setup_logging(app):
     file_handler.setFormatter(log_format)
     handlers.append(file_handler)
 
-    # Apply to Flask app logger and root logger
-    app.logger.handlers.clear()
+    for old_handler in list(app.logger.handlers):
+        app.logger.removeHandler(old_handler)
+        if isinstance(old_handler, logging.FileHandler):
+            old_handler.close()
+
     for h in handlers:
         app.logger.addHandler(h)
     app.logger.setLevel(log_level)

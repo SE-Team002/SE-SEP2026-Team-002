@@ -1,448 +1,300 @@
-import { useState, useEffect } from 'react';
-import { Plus, CheckCircle2, Shield, Briefcase, Search, GraduationCap } from 'lucide-react';
-import { cn } from '@/utils/cn';
-import { adminApi } from '@/api/admin';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Plus, X, Search, UserCheck, UserX, Ban, RotateCcw } from 'lucide-react';
+import { adminApi, type AdminMentorRow } from '@/api/admin';
 
-export type MentorCategory = 'bs_alumni';
+type AccountAction = 'active' | 'suspended' | 'deactivated';
 
-interface MentorRecord {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  company: string;
-  industry: string;
-  category: MentorCategory;
-  degreeTrack?: string;
-  graduationYear?: number;
-  source: 'bs_alumni_portal' | 'iitm_alumni_association';
-  isVerified: boolean;
-  isAvailable: boolean;
-  activeMentees: number;
-  maxMentees: number;
-  skills: string[];
-  bio: string;
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  pending_approval: { label: 'Pending approval', className: 'badge-yellow' },
+  suspended: { label: 'Suspended', className: 'badge-black' },
+  deactivated: { label: 'Rejected', className: 'badge-black' },
+};
+
+// Pending sign-ups first so the admin sees them straight away.
+const STATUS_ORDER: Record<string, number> = { pending_approval: 0, active: 1, suspended: 2, deactivated: 3 };
+
+function errorMessage(error: unknown, fallback: string) {
+  const err = error as { response?: { data?: { message?: string } }; message?: string };
+  return err?.response?.data?.message || err?.message || fallback;
 }
 
 export default function AdminMentors() {
-  const [mentorsList, setMentorsList] = useState<MentorRecord[]>([]);
+  const [mentors, setMentors] = useState<AdminMentorRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('MentorPass123!');
+  const [currentRole, setCurrentRole] = useState('');
+  const [company, setCompany] = useState('');
+  const [industry, setIndustry] = useState('Technology');
+  const [skillsText, setSkillsText] = useState('');
+  const [maxMentees, setMaxMentees] = useState(2);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+
+  async function loadMentors() {
+    setLoading(true);
+    try {
+      const list = await adminApi.getAllMentors();
+      setMentors(list);
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to load mentors.'));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadBackendMentors() {
-      try {
-        const res = await adminApi.getAllMentors();
-        if (Array.isArray(res) && isMounted) {
-          const mapped: MentorRecord[] = res.map((m: any) => ({
-            id: m.id || String(Date.now()),
-            name: m.display_name || 'Alumni Mentor',
-            email: m.email || '',
-            role: m.current_role || 'Mentor',
-            company: m.company || 'Tech Partner',
-            industry: m.industry || 'Technology',
-            category: 'bs_alumni',
-            degreeTrack: m.degree_track || 'BS Data Science',
-            graduationYear: m.graduation_year || 2021,
-            source: 'bs_alumni_portal',
-            isVerified: Boolean(m.is_verified),
-            isAvailable: Boolean(m.is_available),
-            activeMentees: m.active_mentee_count || 0,
-            maxMentees: m.max_mentees || 2,
-            skills: m.skills?.length ? m.skills : ['Mentorship'],
-            bio: m.bio || 'BS Alumnus from IIT Madras dedicated to voluntary mentoring.',
-          }));
-          setMentorsList(mapped);
-        }
-      } catch (err) {
-        console.warn('Could not load mentors from backend', err);
-      }
-    }
-    loadBackendMentors();
-    return () => {
-      isMounted = false;
-    };
+    loadMentors();
   }, []);
 
-  const [newMentor, setNewMentor] = useState({
-    name: '',
-    email: '',
-    role: '',
-    company: '',
-    industry: 'Technology',
-    category: 'bs_alumni' as MentorCategory,
-    degreeTrack: 'BS in Data Science & Applications',
-    graduationYear: '2022',
-    skills: '',
-    bio: '',
-    maxMentees: 1,
-  });
-
-  function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
-  ) {
-    const { name, value } = e.target;
-    setNewMentor((prev) => ({ ...prev, [name]: value }));
-  }
-
-  async function handleAddMentor(e: React.FormEvent) {
+  async function handleOnboard(e: React.FormEvent) {
     e.preventDefault();
-    if (!newMentor.name || !newMentor.email) return;
-
+    setSubmitting(true);
+    setError('');
     try {
       await adminApi.onboardMentor({
-        display_name: newMentor.name,
-        email: newMentor.email,
-        current_role: newMentor.role || 'Alumni Mentor',
-        company: newMentor.company || 'Industry Partner',
-        industry: newMentor.industry,
-        skills: newMentor.skills ? newMentor.skills.split(',').map((s) => s.trim()) : ['Mentorship'],
+        email: email.trim(),
+        password,
+        display_name: displayName.trim(),
+        current_role: currentRole.trim(),
+        company: company.trim(),
+        industry: industry.trim(),
+        skills: skillsText.split(',').map((s) => s.trim()).filter(Boolean),
+        max_mentees: maxMentees,
       });
+      setShowAdd(false);
+      setDisplayName('');
+      setEmail('');
+      setCurrentRole('');
+      setCompany('');
+      setSkillsText('');
+      await loadMentors();
     } catch (err) {
-      console.warn('Backend onboard mentor failed, saving locally', err);
+      setError(errorMessage(err, 'Failed to onboard mentor.'));
+    } finally {
+      setSubmitting(false);
     }
-
-    const record: MentorRecord = {
-      id: String(Date.now()),
-      name: newMentor.name,
-      email: newMentor.email,
-      role: newMentor.role || 'Alumni Mentor',
-      company: newMentor.company || 'Industry Partner',
-      industry: newMentor.industry,
-      category: 'bs_alumni',
-      degreeTrack: newMentor.degreeTrack,
-      graduationYear: Number(newMentor.graduationYear) || 2022,
-      source: 'bs_alumni_portal',
-      isVerified: true,
-      isAvailable: true,
-      activeMentees: 0,
-      maxMentees: Number(newMentor.maxMentees) || 1,
-      skills: newMentor.skills ? newMentor.skills.split(',').map((s) => s.trim()) : ['Mentorship'],
-      bio: newMentor.bio || 'BS Alumnus from IIT Madras dedicated to voluntary mentoring.',
-    };
-
-    setMentorsList((prev) => [record, ...prev]);
-    setShowAddForm(false);
-    setNewMentor({
-      name: '',
-      email: '',
-      role: '',
-      company: '',
-      industry: 'Technology',
-      category: 'bs_alumni',
-      degreeTrack: 'BS in Data Science & Applications',
-      graduationYear: '2022',
-      skills: '',
-      bio: '',
-      maxMentees: 1,
-    });
   }
 
-  async function handleVerify(id: string) {
-    if (id.includes('-') && id.length > 30) {
-      try {
-        await adminApi.verifyMentor(id);
-      } catch (err) {
-        console.warn('Failed to verify mentor on backend', err);
-      }
+  async function handleVerify(mentorId: string, nextVal: boolean) {
+    try {
+      await adminApi.verifyMentor(mentorId, nextVal);
+      await loadMentors();
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to update verification status.'));
     }
-    setMentorsList((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, isVerified: true } : m))
-    );
   }
 
-  const filtered = mentorsList.filter((m) => {
-    return (
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.company.toLowerCase().includes(search.toLowerCase()) ||
-      m.role.toLowerCase().includes(search.toLowerCase()) ||
-      m.skills.some((s) => s.toLowerCase().includes(search.toLowerCase()))
-    );
-  });
+  async function handleAccountStatus(mentor: AdminMentorRow, next: AccountAction) {
+    const name = mentor.display_name;
+    if (next === 'suspended') {
+      const mentees = mentor.active_mentee_count || 0;
+      const warning = mentees
+        ? `Suspend ${name}? Their ${mentees} active mentorship(s) will end and those students will be notified.`
+        : `Suspend ${name}? They will not be able to sign in until reactivated.`;
+      if (!window.confirm(warning)) return;
+    }
+    if (next === 'deactivated' && !window.confirm(`Reject ${name}'s mentor sign-up? They will not be able to sign in.`)) return;
 
-  const availableCount = mentorsList.filter((m) => m.isAvailable).length;
-  const verifiedCount = mentorsList.filter((m) => m.isVerified).length;
-  const activeCount = mentorsList.filter((m) => m.activeMentees > 0).length;
+    setBusyId(mentor.id);
+    setError('');
+    setNotice('');
+    try {
+      await adminApi.setMentorAccountStatus(mentor.id, next);
+      const previous = mentor.account_status;
+      setNotice(
+        next === 'suspended'
+          ? `${name} has been suspended.`
+          : next === 'deactivated'
+            ? `${name}'s sign-up has been rejected.`
+            : previous === 'pending_approval'
+              ? `${name} is approved and can now sign in.`
+              : `${name} has been reactivated.`,
+      );
+      await loadMentors();
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to update account status.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const pendingCount = mentors.filter((m) => m.account_status === 'pending_approval').length;
+  const unverifiedCount = mentors.filter((m) => m.account_status === 'active' && !m.is_verified).length;
+
+  const visible = mentors.filter((m) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return [m.display_name, m.email, m.current_role || '', m.company || '', ...(m.skills || [])]
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  }).sort((a, b) => (STATUS_ORDER[a.account_status] ?? 9) - (STATUS_ORDER[b.account_status] ?? 9));
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Directory</h1>
-          <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            {mentorsList.length} registered BS Alumni mentors ({availableCount} available for allotment)
+          <h1 className="text-2xl font-bold tracking-tight">Mentor Directory</h1>
+          <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+            Live mentor roster, capacity, and verification status
+            {pendingCount > 0 && (
+              <span className="ml-2 font-semibold text-amber-600 dark:text-amber-400">
+                · {pendingCount} awaiting approval
+              </span>
+            )}
+            {unverifiedCount > 0 && (
+              <span className="ml-2 font-semibold text-amber-600 dark:text-amber-400">
+                · {unverifiedCount} awaiting verification
+              </span>
+            )}
           </p>
         </div>
-
-        <button
-          onClick={() => setShowAddForm(!showAddForm)}
-          className="btn-primary text-xs px-5 py-2.5 flex items-center gap-2 shrink-0 self-start sm:self-auto shadow-xs cursor-pointer"
-        >
-          <Plus size={16} /> Onboard BS Alum
+        <button type="button" onClick={() => setShowAdd(true)} className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 shrink-0">
+          <Plus size={14} /> Onboard Mentor
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="card p-4 hover-lift">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-            <GraduationCap size={16} /> Total Mentors
-          </div>
-          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{mentorsList.length}</p>
-          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">IITM BS Alumni</p>
-        </div>
+      {error && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{error}</div>}
+      {notice && <div className="card p-4 text-xs text-emerald-700 dark:text-emerald-400">{notice}</div>}
 
-        <div className="card p-4 hover-lift">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-            <CheckCircle2 size={16} /> Available
-          </div>
-          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{availableCount}</p>
-          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Capacity open</p>
-        </div>
-
-        <div className="card p-4 hover-lift">
-          <div className="flex items-center gap-2 text-yellow-500 dark:text-yellow-400 text-xs font-bold">
-            <Briefcase size={16} className="text-yellow-500 dark:text-yellow-400" /> Active Pairs
-          </div>
-          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{activeCount}</p>
-          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Currently mentoring</p>
-        </div>
-
-        <div className="card p-4 hover-lift">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-            <Shield size={16} /> Verified
-          </div>
-          <p className="text-2xl font-bold text-black dark:text-white mt-1 font-mono tracking-tight">{verifiedCount}</p>
-          <p className="text-[11px] text-black/50 dark:text-white/50 mt-0.5 font-medium">Alumni credentials verified</p>
-        </div>
-      </div>
-
-      {showAddForm && (
-        <form
-          onSubmit={handleAddMentor}
-          className="card p-6 animate-in fade-in space-y-4"
-        >
-          <div>
-            <h2 className="font-bold text-black dark:text-white text-base">Onboard & Register BS Alumni Mentor</h2>
-            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              Add verified IIT Madras BS degree graduates to the voluntary mentor pool.
-            </p>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="label">Full Name</label>
-              <input
-                name="name"
-                required
-                value={newMentor.name}
-                onChange={handleChange}
-                className="input"
-                placeholder="e.g. Rahul Sharma"
-              />
-            </div>
-            <div>
-              <label className="label">Official Alumni Email</label>
-              <input
-                name="email"
-                type="email"
-                required
-                value={newMentor.email}
-                onChange={handleChange}
-                className="input"
-                placeholder="e.g. rahul@alumni.iitm.ac.in"
-              />
-            </div>
-
-            <div>
-              <label className="label">Degree Track</label>
-              <select
-                name="degreeTrack"
-                value={newMentor.degreeTrack}
-                onChange={handleChange}
-                className="input"
-              >
-                <option value="BS in Data Science & Applications">BS in Data Science & Applications</option>
-                <option value="BS in Electronic Systems">BS in Electronic Systems</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="label">Graduation Year</label>
-              <input
-                name="graduationYear"
-                type="number"
-                value={newMentor.graduationYear}
-                onChange={handleChange}
-                className="input font-mono"
-                placeholder="2022"
-              />
-            </div>
-
-            <div>
-              <label className="label">Current Professional Role</label>
-              <input
-                name="role"
-                value={newMentor.role}
-                onChange={handleChange}
-                className="input"
-                placeholder="e.g. ML Engineer"
-              />
-            </div>
-
-            <div>
-              <label className="label">Company / Organization</label>
-              <input
-                name="company"
-                value={newMentor.company}
-                onChange={handleChange}
-                className="input"
-                placeholder="e.g. Google, Microsoft, Startup"
-              />
-            </div>
-
-            <div>
-              <label className="label">Mentee Capacity (How many students at once?)</label>
-              <select
-                name="maxMentees"
-                value={newMentor.maxMentees}
-                onChange={handleChange}
-                className="input font-mono"
-              >
-                <option value={1}>1 Mentee (Recommended)</option>
-                <option value={2}>2 Mentees</option>
-                <option value={3}>3 Mentees</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="label">Skills & Expertise (comma-separated)</label>
-              <input
-                name="skills"
-                value={newMentor.skills}
-                onChange={handleChange}
-                className="input"
-                placeholder="Python, ML, System Design, FastAPI"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="label">Bio & Mentoring Focus</label>
-              <textarea
-                name="bio"
-                rows={2}
-                value={newMentor.bio}
-                onChange={handleChange}
-                className="input resize-none"
-                placeholder="Brief summary of professional journey and topics you enjoy mentoring on..."
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <button type="submit" className="btn-primary text-xs py-2 px-4 font-bold">
-              Confirm & Onboard Mentor
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="btn-secondary text-xs py-2 px-4"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-sm">
+      <div className="card p-4">
+        <div className="relative">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-black/40 dark:text-white/40" />
           <input
-            type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search mentors by name, company, skill..."
+            placeholder="Search mentors by name, company, or skill..."
             className="input pl-9 text-xs"
           />
         </div>
-        <span className="badge-emerald text-xs font-mono">All Mentors are BS Alumni</span>
       </div>
 
-      <div className="space-y-4">
-        {filtered.map((mentor) => (
-          <div key={mentor.id} className="card p-5 hover-lift">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center font-bold text-white text-lg shrink-0 bg-emerald-600 shadow-[0_2px_12px_rgba(5,150,105,0.4)]">
-                  {mentor.name.charAt(0)}
+      {loading ? (
+        <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">Loading mentors...</div>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-4">
+          {visible.map((m) => (
+            <div key={m.id} className="card p-5 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-base">{m.display_name}</h2>
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    {m.current_role} {m.company ? `· ${m.company}` : ''}
+                  </p>
+                  <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">{m.email}</p>
                 </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-black dark:text-white text-base tracking-tight">{mentor.name}</h3>
-                      {mentor.isVerified && (
-                        <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
-                          <Shield size={10} className="text-white" /> Verified
-                        </span>
-                      )}
-
-                      <span className="badge-emerald text-[10px] flex items-center gap-1 font-bold">
-                        <GraduationCap size={11} className="text-white" /> BS Alumni ({mentor.graduationYear})
-                      </span>
-
-                      <span className="badge-black text-[10px] font-bold">
-                        {mentor.isAvailable ? `Capacity Open (${mentor.activeMentees}/${mentor.maxMentees})` : `Capacity Full (${mentor.maxMentees}/${mentor.maxMentees})`}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 mt-1 text-xs text-black/50 dark:text-white/50 flex-wrap">
-                      <span className="flex items-center gap-1 text-black dark:text-white font-medium">
-                        <Briefcase size={12} className="text-black/40 dark:text-white/40" /> {mentor.role} at {mentor.company}
-                      </span>
-                      <span>•</span>
-                      <span>{mentor.degreeTrack}</span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-black/70 dark:text-white/70 leading-relaxed">{mentor.bio}</p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {mentor.skills.map((s) => (
-                      <span
-                        key={s}
-                        className="badge-emerald px-2.5 py-0.5 text-[10px] font-semibold"
-                      >
-                        {s}
-                      </span>
-                    ))}
-                  </div>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  {STATUS_BADGE[m.account_status] && (
+                    <span className={`${STATUS_BADGE[m.account_status].className} text-[10px]`}>
+                      {STATUS_BADGE[m.account_status].label}
+                    </span>
+                  )}
+                  <span className={m.is_verified ? 'badge-emerald text-[10px]' : 'badge-yellow text-[10px]'}>
+                    {m.is_verified ? 'Verified' : 'Unverified'}
+                  </span>
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <p className="text-xs font-semibold text-black/50 dark:text-white/50">
-                  {mentor.activeMentees} / {mentor.maxMentees} active mentees
-                </p>
-                {!mentor.isVerified && (
-                  <button
-                    onClick={() => handleVerify(mentor.id)}
-                    className="btn-primary text-xs py-1 px-3 mt-1.5 flex items-center gap-1"
-                  >
-                    <CheckCircle2 size={12} /> Verify
-                  </button>
-                )}
+              {(m.skills || []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(m.skills || []).map((skill) => (
+                    <span key={skill} className="badge-emerald px-2 py-0.5 text-[10px]">{skill}</span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-black/10 dark:border-white/10 text-xs">
+                <span className="font-mono text-black/60 dark:text-white/60">
+                  Capacity: {m.active_mentee_count || 0}/{m.max_mentees || 0}
+                </span>
+                <div className="flex items-center gap-2">
+                  {m.account_status === 'pending_approval' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'active')}
+                        className="btn-primary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <UserCheck size={12} /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'deactivated')}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <UserX size={12} /> Reject
+                      </button>
+                    </>
+                  ) : m.account_status === 'active' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleVerify(m.id, !m.is_verified)}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1"
+                      >
+                        <CheckCircle2 size={12} /> {m.is_verified ? 'Unverify' : 'Verify'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleAccountStatus(m, 'suspended')}
+                        className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 text-red-600 dark:text-red-400 disabled:opacity-50"
+                      >
+                        <Ban size={12} /> Suspend
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyId === m.id}
+                      onClick={() => handleAccountStatus(m, 'active')}
+                      className="btn-secondary text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <RotateCcw size={12} /> Reactivate
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      )}
 
-        {filtered.length === 0 && (
-          <div className="card p-8 text-center text-black/50 dark:text-white/50 text-sm">
-            No mentors found matching your filters.
+      {showAdd && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
+          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+            <button type="button" onClick={() => setShowAdd(false)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
+              <X size={18} />
+            </button>
+            <h2 className="text-lg font-bold">Onboard Mentor</h2>
+            <form onSubmit={handleOnboard} className="space-y-3 text-xs">
+              <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Full Name *" className="input" />
+              <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email *" className="input" />
+              <input required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Initial Password *" className="input" />
+              <input required value={currentRole} onChange={(e) => setCurrentRole(e.target.value)} placeholder="Current Role (e.g. ML Engineer) *" className="input" />
+              <input required value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Company *" className="input" />
+              <input required value={industry} onChange={(e) => setIndustry(e.target.value)} placeholder="Industry *" className="input" />
+              <input value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="Skills (comma-separated)" className="input" />
+              <input type="number" min={1} max={4} value={maxMentees} onChange={(e) => setMaxMentees(Math.min(4, Math.max(1, Number(e.target.value) || 1)))} placeholder="Max mentees (1-4)" className="input" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAdd(false)} className="btn-secondary py-2 px-4">Cancel</button>
+                <button type="submit" disabled={submitting} className="btn-primary py-2 px-4 disabled:opacity-50">
+                  {submitting ? 'Creating...' : 'Create Mentor'}
+                </button>
+              </div>
+            </form>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

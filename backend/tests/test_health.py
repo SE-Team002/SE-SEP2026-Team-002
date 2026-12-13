@@ -33,3 +33,14 @@ def test_404_not_found_handling(client):
     data = response.get_json()
     assert 'error' in data
 
+
+def test_liveness_and_readiness_aliases(client):
+    """Test that /api/v1/health/live and /api/v1/health/ready return 200 OK."""
+    live = client.get('/api/v1/health/live')
+    assert live.status_code == 200
+    assert live.get_json()['status'] == 'healthy'
+
+    ready = client.get('/api/v1/health/ready')
+    assert ready.status_code == 200
+    assert ready.get_json()['status'] == 'ready'
+

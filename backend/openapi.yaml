@@ -33,6 +33,8 @@ servers:
 tags:
   - name: Health
     description: Service liveness and PostgreSQL/database readiness probes.
+  - name: Notifications
+    description: "In-app notifications (header bell) and the email on/off switch. Events such as mentorship requests, approvals, sessions, progress updates and reallotments create a notification for each affected user and, if the user allows it and has a real address, an email sent over SMTP after the action commits."
   - name: Authentication
     description: Registration, login, token refresh, current user and logout.
   - name: Profiles
@@ -148,7 +150,7 @@ x-error-handling:
     "409": State transition or uniqueness conflict.
     "415": Unsupported media type.
     "422": Semantic validation failure where applicable.
-    "429": Rate limit exceeded where applicable.
+    "429": "Rate limit exceeded where applicable. message is 'Too many attempts. Please wait a minute and try again.'; the raw limit (e.g. '10 per 1 minute') is in limit."
     "500": Unexpected server error; details are logged, not exposed.
     "503": Service or database dependency unavailable during readiness check.
 
@@ -201,6 +203,34 @@ paths:
                   latency_ms: {type: number, example: 1.24}
                   pool_status: {type: object}
                   timestamp: {type: string, format: date-time}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Service liveness alias
+      description: Alias of `/health` returning Flask process liveness metadata.
+      operationId: getHealthLiveAlias
+      security: []
+      x-api-id: API-001
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Service process is healthy.
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Database readiness alias
+      description: Alias of `/health/db` verifying PostgreSQL connectivity with `SELECT 1`.
+      operationId: getHealthReadyAlias
+      security: []
+      x-api-id: API-002
+      x-user-stories: [Foundation]
+      responses:
+        "200":
+          description: Database connection is ready.
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 
   /auth/register:
@@ -753,6 +783,35 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /sessions/{id}/cancel:
+    post:
+      tags: [Sessions & Progress]
+      summary: Mentor cancels a scheduled session
+      description: "Only the pair's mentor, only for a scheduled session with no attendance recorded, in an active mentorship. The session is kept with status `cancelled` (visible to both); the session plan drops it and suggests that topic again. An optional reason is appended to the session notes."
+      operationId: cancelMentorshipSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 500}
+      responses:
+        "200":
+          description: Session cancelled; `data.session` is the updated session.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not scheduled, attendance already recorded, or mentorship not active.
+
   /sessions/{id}/attendance:
     post:
       tags: [Sessions]
@@ -914,7 +973,7 @@ paths:
     get:
       tags: [Sessions]
       summary: Get Skill-Bridge Radar gap analysis and synthesized next topic
-      description: "Computes Student Covered vs. Mentor Benchmark axis scores (0 to 100) and concentric rings (`core`, `bridged`, `active`, `target_gaps`) from completed tasks, confirmed sessions, progress reports, session feedback, and career goals, plus a synthesized next topic."
+      description: "Computes radar axes and concentric rings (`shared_core`, `bridged`, `in_progress`, `target_gaps`) plus a synthesized next topic. Each axis has a `target_score` and an evidence-based `current_score` (0 to 1) built from the skill's ring, confirmed sessions, completed tasks and the latest qualitative progress status (`excellent`, `on_track`, `needs_attention`); the counts are returned in `evidence`. No numeric ratings are used."
       x-user-stories: [Story 1.2, Story 2.2, Story 4.1, Story 6.3]
       operationId: getSkillBridgeRadar
       parameters:
@@ -930,6 +989,79 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
+
+  /mentorships/{id}/session-plan:
+    get:
+      tags: [Sessions]
+      summary: Get the personalised session plan for a mentorship
+      description: "Suggests how many sessions to hold and what each covers, from the student's skills, goals and academic level, the mentor's stack, completed and scheduled sessions, session feedback, task completion and progress status. Existing sessions are listed first (`done` / `scheduled`), followed by `suggested` items; the plan is recomputed on every request. Advisory only: the mentor decides what is scheduled, and scheduled sessions always take precedence. Available to the pair members of an active mentorship; admins are denied."
+      operationId: getSessionPlan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: "Session plan: `items` (key, order, title, focus_skill, objective, status, suggested_duration_minutes, session_id, scheduled_at, edited_by_mentor, ai_title when edited), `next_suggested`, `suggested_slots` (next free times from the mentor's weekly availability that do not clash with scheduled sessions: start in UTC, local wall-clock time, label, timezone, availability_slot), totals and the `inputs` used."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /mentorships/{id}/session-plan/items/{key}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: key
+        in: path
+        required: true
+        description: "Stable plan item key from the plan, e.g. `focus:docker`, `revisit:sql`, `kickoff`, `review` (URL-encode the colon)."
+        schema:
+          type: string
+    patch:
+      tags: [Sessions]
+      summary: Save the mentor's edit to a suggested session
+      description: "Mentor of the pair only. Overrides the AI wording of one `suggested` item; the edit is stored and applied every time the plan is built, so the student sees it too. Scheduled or completed sessions cannot be edited here (409)."
+      operationId: editSessionPlanItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                title: {type: string, minLength: 1, maxLength: 200}
+                objective: {type: string, maxLength: 1000}
+                duration_minutes: {type: integer, minimum: 15, maximum: 480}
+                dismissed: {type: boolean, description: "true removes the suggestion from the plan (listed in dismissed_items so it can be restored); false brings it back."}
+      responses:
+        "200":
+          description: The updated plan (`data.plan`).
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      tags: [Sessions]
+      summary: Restore the AI suggestion for a plan item
+      description: Mentor of the pair only. Removes the mentor's edit, if any, and returns the updated plan.
+      operationId: resetSessionPlanItem
+      responses:
+        "200":
+          description: The updated plan (`data.plan`).
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
 
   /mentorships/{id}/messages:
     get:
@@ -1600,7 +1732,7 @@ paths:
     post:
       tags: [Mentorship Requests, Administration]
       summary: Admin approves or rejects a mentor-accepted match
-      description: "Records the administrator's final approval (activating the 1:1 mentorship) or rejection on a mentor-accepted request."
+      description: "Records the administrator's approval or rejection of a mentor-accepted request. Rejecting a request whose mentorship is already active ends that mentorship (Match Review \"End pairing\") and requires notes, which are shared with the student and mentor."
       operationId: decideMentorshipRequestAsAdmin
       x-api-id: API-055
       x-user-stories: [Story 2.3, Story 7.1]
@@ -1651,28 +1783,107 @@ paths:
   /students/me/resume:
     post:
       tags: [Profiles]
-      summary: Upload student CV/resume (PDF, DOCX, PNG, JPG)
-      description: "Uploads a student CV/resume (`PDF`, `DOCX`, `PNG`, or `JPG`) and associates the generated attachment URL with the student profile."
+      summary: Retired - resume file uploads are no longer accepted
+      description: "Always returns 410. Students add a public Google Drive link as `resume_url` on `PUT /students/me/profile` instead."
       x-user-stories: [Story 1.1, Story 1.2]
       operationId: uploadStudentResume
+      deprecated: true
+      responses:
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "410":
+          description: Resume uploads are retired.
+
+  /students/{id}/resume:
+    get:
+      tags: [Profiles]
+      summary: Get a student's resume link, re-checked with Google
+      description: "Visible to the student, admins, and mentors who have a request from or a mentorship with the student. The link is re-checked as a signed-out visitor; `accessible` is false (with a `message`) if the student has since made it private or deleted it. If Google cannot be reached the link is still returned with `status: unavailable`."
+      operationId: getStudentResume
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: "`data`: resume_url, accessible, status (public | restricted | not_found | unavailable | invalid), message."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List my notifications (newest first)
+      operationId: listNotifications
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 30}}
+        - {name: unread, in: query, schema: {type: boolean}}
+      responses:
+        "200":
+          description: "`data`: notifications[] (id, event, title, body, link, is_read, created_at, read_at), unread_count, email_notifications."
+        "401": {$ref: "#/components/responses/Unauthorized"}
+    delete:
+      tags: [Notifications]
+      summary: Clear all my notifications
+      operationId: clearNotifications
+      responses:
+        "200": {description: "`data.removed` is the number deleted."}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /notifications/{id}:
+    delete:
+      tags: [Notifications]
+      summary: Remove one of my notifications
+      operationId: deleteNotification
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Removed.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one of my notifications as read
+      operationId: markNotificationRead
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: "`data`: notification, unread_count."}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all my notifications as read
+      operationId: markAllNotificationsRead
+      responses:
+        "200": {description: "`data.updated` is the number changed."}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /notifications/settings:
+    put:
+      tags: [Notifications]
+      summary: Turn notification emails on or off
+      description: The in-app bell is always on; this only controls emails.
+      operationId: updateNotificationSettings
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
               type: object
-              required: [file]
+              required: [email_notifications]
               properties:
-                file: {type: string, format: binary}
+                email_notifications: {type: boolean}
       responses:
-        "200":
-          description: Resume uploaded successfully.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/SuccessEnvelope"}
+        "200": {description: Saved.}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
 
   /mentorships/{id}/attachments:
     post:
@@ -1891,6 +2102,180 @@ paths:
               schema: {type: string}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /auth/google/config:
+    get:
+      tags: [Authentication]
+      summary: Get Google sign-in configuration
+      description: Reports whether Google Identity Services is configured and which IITM domain is accepted.
+      operationId: getGoogleAuthConfig
+      security: []
+      x-api-id: API-070
+      x-user-stories: [Foundation, Story 1.1]
+      responses:
+        "200":
+          description: Google sign-in configuration.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean, example: true}
+                  enabled: {type: boolean, example: true}
+                  client_id: {type: string, nullable: true}
+                  allowed_domain: {type: string, nullable: true, example: iitm.ac.in}
+
+  /auth/google:
+    post:
+      tags: [Authentication]
+      summary: Sign in with Google Identity Services
+      description: Exchanges a Google ID token for MentorLink JWTs after validating the allowed IITM domain.
+      operationId: googleAuth
+      security: []
+      x-api-id: API-071
+      x-user-stories: [Story 1.1]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token]
+              properties:
+                id_token: {type: string}
+                role: {type: string, enum: [student, mentor], default: student}
+            example:
+              id_token: eyJhbGciOiJSUzI1NiIs...
+              role: student
+      responses:
+        "200":
+          description: Google authentication successful.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean, example: true}
+                  message: {type: string}
+                  access_token: {type: string}
+                  refresh_token: {type: string}
+                  token_type: {type: string, example: Bearer}
+                  user: {$ref: "#/components/schemas/UserBrief"}
+                  is_new_user: {type: boolean}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503": {$ref: "#/components/responses/ServiceUnavailable"}
+
+  /auth/validate:
+    get:
+      tags: [Authentication]
+      summary: Validate the current token
+      description: Returns the authenticated account and role for a valid Bearer token.
+      operationId: validateToken
+      x-api-id: API-072
+      x-user-stories: [Foundation, Story 1.1]
+      responses:
+        "200":
+          description: Token is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  authenticated: {type: boolean}
+                  message: {type: string}
+                  role: {type: string, enum: [student, mentor, admin]}
+                  user: {$ref: "#/components/schemas/UserBrief"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /auth/validate/student:
+    get:
+      tags: [Authentication]
+      summary: Validate a student token
+      description: Compatibility role-check alias for student clients.
+      operationId: validateStudentToken
+      x-api-id: API-072
+      x-user-stories: [Story 1.1]
+      responses:
+        "200":
+          description: Student token is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  authenticated: {type: boolean}
+                  message: {type: string}
+                  role: {type: string, example: student}
+                  user: {$ref: "#/components/schemas/UserBrief"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /auth/validate/mentor:
+    get:
+      tags: [Authentication]
+      summary: Validate a mentor token
+      description: Compatibility role-check alias for mentor clients.
+      operationId: validateMentorToken
+      x-api-id: API-072
+      x-user-stories: [Story 1.1]
+      responses:
+        "200":
+          description: Mentor token is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  authenticated: {type: boolean}
+                  message: {type: string}
+                  role: {type: string, example: mentor}
+                  user: {$ref: "#/components/schemas/UserBrief"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /admin/allotments/run:
+    post:
+      tags: [Administration]
+      summary: Run batch mentor allotment
+      description: Runs the batch allotment process, optionally as a dry run or limited to selected students.
+      operationId: runBatchAllotment
+      x-api-id: API-019
+      x-user-stories: [Story 2.2]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run: {type: boolean, default: false}
+                min_score: {type: number, minimum: 0, default: 0.0}
+                student_ids:
+                  type: array
+                  items: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Batch allotment completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  status: {type: string}
+                  message: {type: string}
+                  data: {type: object, additionalProperties: true}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2107,6 +2492,22 @@ components:
         target_industries: {type: array, items: {type: string}}
         preferred_domains: {type: array, items: {type: string}}
         mentoring_needs: {type: string}
+        current_position:
+          type: string
+          maxLength: 150
+          description: "Where the student is today, e.g. 'Support engineer at Acme' or 'Full-time student'. Used by the session plan. Empty string clears it."
+        resume_url:
+          type: string
+          description: "Google Drive (drive.google.com/file/d/...) or Google Docs (docs.google.com/document/d/...) link. Accepted only if Google serves it to a signed-out visitor ('Anyone with the link'); otherwise 400 with a fix-it message, or 503 if Google cannot be reached. Re-checked only when the link changes. Stored in a clean form. Empty string clears it."
+        cgpa:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: "CGPA on a 10-point scale, rounded to 2 decimals. null or empty string clears it."
+        bio: {type: string, maxLength: 1000, description: "Short bio. Empty string clears it."}
+        linkedin_url: {type: string, maxLength: 300, description: "linkedin.com link; https:// is added if missing. Empty string clears it."}
+        github_url: {type: string, maxLength: 300, description: "github.com link; https:// is added if missing. Empty string clears it."}
         has_active_mentor: {type: boolean}
 
     StudentProfile:
@@ -2123,6 +2524,12 @@ components:
         target_industries: {type: array, items: {type: string}}
         preferred_domains: {type: array, items: {type: string}}
         mentoring_needs: {type: string, nullable: true}
+        current_position: {type: string, nullable: true}
+        resume_url: {type: string, nullable: true, description: Public Google Drive / Docs link.}
+        cgpa: {type: number, nullable: true}
+        bio: {type: string, nullable: true}
+        linkedin_url: {type: string, nullable: true}
+        github_url: {type: string, nullable: true}
         has_active_mentor: {type: boolean}
         profile_updated_at: {type: string, format: date-time, nullable: true}
 
@@ -2144,7 +2551,7 @@ components:
         bio: {type: string}
         linkedin_url: {type: string}
         is_available: {type: boolean, default: true}
-        max_mentees: {type: integer, minimum: 1, default: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4, default: 1}
         preferred_communication: {type: string}
 
     MentorProfile:
@@ -2295,7 +2702,7 @@ components:
         bio: {type: string}
         linkedin_url: {type: string}
         is_available: {type: boolean, default: true}
-        max_mentees: {type: integer, minimum: 1, default: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4, default: 1}
         preferred_communication: {type: string}
         is_verified: {type: boolean, default: true}
 
@@ -2320,7 +2727,7 @@ components:
         availability: {type: object, additionalProperties: true}
         is_available: {type: boolean}
         is_verified: {type: boolean}
-        max_mentees: {type: integer, minimum: 1}
+        max_mentees: {type: integer, minimum: 1, maximum: 4}
 
     RegisterResponse:
       allOf:
@@ -2365,12 +2772,12 @@ components:
             revoked_tokens: {type: integer}
 
     StudentProfileResponse:
-      allOf:
-        - $ref: "#/components/schemas/SuccessEnvelope"
-        - type: object
-          properties:
-            action: {type: string, enum: [created, updated]}
-            profile: {$ref: "#/components/schemas/StudentProfile"}
+      type: object
+      properties:
+        status: {type: string, example: success}
+        message: {type: string}
+        action: {type: string, enum: [created, updated]}
+        profile: {$ref: "#/components/schemas/StudentProfile"}
 
     StudentProfileDetailResponse:
       allOf:
@@ -2387,12 +2794,12 @@ components:
                 completeness: {$ref: "#/components/schemas/Completeness"}
 
     MentorProfileResponse:
-      allOf:
-        - $ref: "#/components/schemas/SuccessEnvelope"
-        - type: object
-          properties:
-            action: {type: string, enum: [created, updated]}
-            profile: {$ref: "#/components/schemas/MentorProfile"}
+      type: object
+      properties:
+        status: {type: string, example: success}
+        message: {type: string}
+        action: {type: string, enum: [created, updated]}
+        profile: {$ref: "#/components/schemas/MentorProfile"}
 
     MentorProfileDetailResponse:
       allOf:
@@ -2458,6 +2865,9 @@ components:
                   allOf:
                     - $ref: "#/components/schemas/Relationship"
                   nullable: true
+                sessions:
+                  type: array
+                  items: {$ref: "#/components/schemas/Session"}
 
     AllotmentListResponse:
       allOf:

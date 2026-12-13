@@ -25,9 +25,17 @@ class StudentProfile(db.Model):
     preferred_domains = db.Column(db.JSON, default=list)
     preferred_slots = db.Column(db.JSON, default=list)
     mentoring_needs = db.Column(db.Text)
+    # Where the student is today, e.g. 'Support engineer at Acme' or 'Full-time student'.
+    current_position = db.Column(db.String(150))
     resume_url = db.Column(db.String(500))
+    cgpa = db.Column(db.Numeric(4, 2))          # 0-10 scale
+    bio = db.Column(db.Text)
+    linkedin_url = db.Column(db.String(300))
+    github_url = db.Column(db.String(300))
     
     has_active_mentor = db.Column(db.Boolean, default=False)
+    seeking_mentor = db.Column(db.Boolean, default=True, nullable=False)
+    embedding = db.Column(db.JSON, nullable=True)
     profile_updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     def to_dict(self):
@@ -44,8 +52,14 @@ class StudentProfile(db.Model):
             'preferred_domains': self.preferred_domains or [],
             'preferred_slots': self.preferred_slots or [],
             'mentoring_needs': self.mentoring_needs,
+            'current_position': self.current_position,
             'resume_url': self.resume_url,
+            'cgpa': float(self.cgpa) if self.cgpa is not None else None,
+            'bio': self.bio,
+            'linkedin_url': self.linkedin_url,
+            'github_url': self.github_url,
             'has_active_mentor': self.has_active_mentor,
+            'seeking_mentor': True if self.seeking_mentor is None else bool(self.seeking_mentor),
             'profile_updated_at': (
                 self.profile_updated_at.isoformat()
                 if self.profile_updated_at else None

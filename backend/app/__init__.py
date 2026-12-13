@@ -19,7 +19,7 @@ from flask import Flask, g, jsonify, request
 from sqlalchemy import text
 
 from app.config import get_config
-from app.extensions import db, migrate, cors, jwt
+from app.extensions import db, migrate, cors, jwt, limiter, socketio
 from app.utils.logging import setup_logging
 from app.api import api_bp
 
@@ -72,16 +72,19 @@ def create_app(config_object=None):
 
     app.config.from_object(config_object)
 
-    # Validate JWT secret configuration
-    if not app.config.get("JWT_SECRET_KEY"):
-        raise RuntimeError(
-            "JWT_SECRET_KEY is missing. Configure it in your environment."
-        )
+    validate_secrets(app)
 
     # --------------------------------------------------
     # 2. Initialize Structured Logging
     # --------------------------------------------------
     setup_logging(app)
+
+    jwt_secret_bytes = len(str(app.config["JWT_SECRET_KEY"]).encode("utf-8"))
+    if jwt_secret_bytes < 32:
+        app.logger.warning(
+            "JWT_SECRET_KEY is %d bytes; RFC 7518 recommends at least 32 bytes for HS256.",
+            jwt_secret_bytes,
+        )
 
     # --------------------------------------------------
     # 2b. Request correlation id
@@ -97,12 +100,27 @@ def create_app(config_object=None):
             response.headers["X-Request-ID"] = request_id
         return response
 
+    @app.after_request
+    def attach_security_headers(response):
+        headers = response.headers
+        headers.setdefault("X-Content-Type-Options", "nosniff")
+        headers.setdefault("X-Frame-Options", "DENY")
+        headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        # API JSON and file downloads never need to run scripts or be framed.
+        # HTML pages (the API docs) keep their own scripts working.
+        if response.mimetype != "text/html":
+            headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if request.is_secure:
+            headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
     # --------------------------------------------------
     # 3. Initialize CORS
     # --------------------------------------------------
     cors.init_app(
         app,
-        resources={r"/api/*": {"origins": "*"}},
+        resources={r"/api/*": {"origins": app.config.get("CORS_ORIGINS") or []}},
         supports_credentials=True
     )
 
@@ -121,6 +139,15 @@ def create_app(config_object=None):
     # 6. Initialize JWT Authentication
     # --------------------------------------------------
     jwt.init_app(app)
+    limiter.init_app(app)
+
+    from app import realtime  # noqa: F401  (registers Socket.IO handlers)
+
+    socketio.init_app(
+        app,
+        async_mode="threading",
+        cors_allowed_origins=app.config.get("SOCKETIO_CORS_ORIGINS") or [],
+    )
 
     # Import model so SQLAlchemy and migrations discover the table
     from app.models.token_blocklist import TokenBlocklist
@@ -180,11 +207,36 @@ def create_app(config_object=None):
     # --------------------------------------------------
     app.wsgi_app = _V1AliasMiddleware(app.wsgi_app)
 
+    if not app.config.get("TESTING"):
+        from app.services.embeddings import warmup_embedding_model_async
+
+        warmup_embedding_model_async(logger=app.logger)
+
     app.logger.info(
         "MentorLink Flask backend successfully initialized."
     )
 
     return app
+
+
+PLACEHOLDER_SECRET_PREFIX = "change-this"
+SECRET_HELP = (
+    "Copy backend/.env.example to backend/.env and set it, e.g. generate one with: "
+    "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+)
+
+
+def validate_secrets(app):
+    """Refuse to start without secrets, or with the .env.example placeholders in production."""
+    for name in ("SECRET_KEY", "JWT_SECRET_KEY"):
+        value = str(app.config.get(name) or "").strip()
+        if not value:
+            raise RuntimeError(f"{name} is missing. {SECRET_HELP}")
+        is_production = not app.config.get("DEBUG") and not app.config.get("TESTING")
+        if is_production and value.startswith(PLACEHOLDER_SECRET_PREFIX):
+            raise RuntimeError(
+                f"{name} still has the .env.example placeholder value. {SECRET_HELP}"
+            )
 
 
 def configure_database(app):
@@ -284,7 +336,14 @@ def register_error_handlers(app):
 
     @app.errorhandler(429)
     def too_many_requests(error):
-        return _json_error(429, description(error, "Too many requests."), "too_many_requests")
+        # The limiter's own text ("10 per 1 minute") is not meant for users;
+        # keep it as ``limit`` for debugging and show a plain message instead.
+        return _json_error(
+            429,
+            "Too many attempts. Please wait a minute and try again.",
+            "too_many_requests",
+            limit=description(error, None),
+        )
 
     @app.errorhandler(500)
     def internal_error(error):

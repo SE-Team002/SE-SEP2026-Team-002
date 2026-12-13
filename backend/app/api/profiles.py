@@ -1,23 +1,23 @@
 """Canonical profile and onboarding-completeness endpoints."""
 
-from flask import jsonify, request
+from flask import jsonify
 
 from app.api import api_bp
-from app.api.routes import (
+from app.services.profile_upsert import (
     create_or_update_mentor_profile,
     create_or_update_student_profile,
 )
-from app.extensions import db
 from app.models.mentor import MentorProfile
+from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.student import StudentProfile
+from app.services.drive_links import check_public_access, parse_drive_link
 from app.services.profiles import (
     mentor_completeness,
     student_completeness,
     user_completeness,
 )
-from app.utils.auth import current_user, roles_required
+from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
-from app.utils.uploads import RESUME_ALLOWED_EXTENSIONS, save_uploaded_file
 from app.utils.validation import json_body
 
 
@@ -137,37 +137,78 @@ def my_profile_completeness():
 
 
 # ----------------------------------------------------------
-# Student CV Upload: POST /api/v1/students/me/resume
+# Student CV Upload: POST /api/v1/students/me/resume (retired)
 # ----------------------------------------------------------
 
 @api_bp.route("/students/me/resume", methods=["POST"])
 @roles_required("student")
 def upload_student_resume():
-    user = current_user()
-    file_storage = request.files.get("file")
+    """Resume files are no longer stored on the server.
 
-    meta, upload_err = save_uploaded_file(
-        file_storage,
-        scope="resumes",
-        owner_id=str(user.id),
-        allowed_extensions=RESUME_ALLOWED_EXTENSIONS,
+    Students add a public Google Drive link as ``resume_url`` on their profile
+    instead (validated in ``app.services.drive_links``).
+    """
+    return error(
+        "Resume file uploads are no longer accepted. Add a Google Drive link to your "
+        "resume on your profile instead (sharing: 'Anyone with the link').",
+        410,
     )
-    if upload_err:
-        return error(upload_err, 400)
 
-    profile = StudentProfile.query.filter_by(user_id=user.id).first()
-    if profile is None:
-        profile = StudentProfile(user_id=user.id)
-        db.session.add(profile)
 
-    profile.resume_url = meta["url"]
-    db.session.commit()
+# ----------------------------------------------------------
+# GET /api/v1/students/{id}/resume
+# ----------------------------------------------------------
 
+@api_bp.route("/students/<uuid:student_id>/resume", methods=["GET"])
+@roles_required("student", "mentor", "admin")
+def get_student_resume(student_id):
+    """Return a student's resume link after re-checking it is still shared.
+
+    Visible to the student, admins, and mentors who have a request from or a
+    mentorship with the student (same rule as the student's profile details).
+    """
+    user = current_user()
+    role = enum_value(user.role)
+    allowed = str(user.id) == str(student_id) or role == "admin"
+    if not allowed and role == "mentor":
+        allowed = (
+            MentorshipRequest.query.filter_by(student_id=student_id, mentor_id=user.id).first()
+            is not None
+            or MentorshipRelationship.query.filter_by(
+                student_id=student_id, mentor_id=user.id
+            ).first()
+            is not None
+        )
+    if not allowed:
+        return error("You do not have permission to view this resume.", 403)
+
+    profile = StudentProfile.query.filter_by(user_id=student_id).first()
+    if profile is None or not profile.resume_url:
+        return error("This student has not added a resume yet.", 404)
+
+    link = parse_drive_link(profile.resume_url)
+    if link is None:
+        return success(
+            data={
+                "resume_url": None,
+                "accessible": False,
+                "status": "invalid",
+                "message": "The saved resume is not a Google Drive link. Ask the student to add one.",
+            }
+        )
+    status = check_public_access(link)
+    messages = {
+        "public": None,
+        "restricted": "This resume is no longer shared. Ask the student to set it to 'Anyone with the link'.",
+        "not_found": "This resume was removed from Google Drive.",
+        "unavailable": "Google Drive could not be reached to check this resume. Try again shortly.",
+    }
     return success(
         data={
-            "resume_url": meta["url"],
-            "attachment": meta,
-            "profile": profile.to_dict(),
-        },
-        message="Resume uploaded successfully.",
+            "resume_url": link["url"],
+            # If Google cannot be reached, still hand out the link.
+            "accessible": status in {"public", "unavailable"},
+            "status": status,
+            "message": messages.get(status),
+        }
     )

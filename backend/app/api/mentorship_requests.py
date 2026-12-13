@@ -11,12 +11,14 @@ from app.api import api_bp
 from app.extensions import db
 from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.user import User
+from app.services.matching import score_student_mentor_pair
 from app.services.mentorship import (
     mentor_brief,
     mentorship_request_brief,
     relationship_brief,
     student_brief,
 )
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_user, enum_value, roles_required
 from app.utils.responses import error, success
@@ -133,50 +135,16 @@ def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_
     if profile is None:
         return None
 
-    student_skills = {
-        value.lower()
-        for value in ((student_profile.skills or []) if student_profile else [])
-        if isinstance(value, str)
-    }
-    student_slots = [
-        value for value in ((student_profile.preferred_slots or []) if student_profile else [])
-        if isinstance(value, str) and value.strip()
-    ]
-    student_goal_terms = _tokenize_terms(
-        (
-            list(student_profile.career_interests or [])
-            + list(student_profile.target_roles or [])
-            + list(student_profile.preferred_domains or [])
-            + ([student_profile.mentoring_needs] if student_profile.mentoring_needs else [])
-        )
-        if student_profile
-        else []
-    )
-
     data = mentor_brief(user)
     empty_slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
     remaining_request_slots = max(empty_slots - pending_inbox_count, 0)
     is_inbox_frozen = empty_slots > 0 and remaining_request_slots == 0
-    shared = [
-        skill for skill in (profile.skills or [])
-        if isinstance(skill, str) and skill.lower() in student_skills
-    ]
-    available_slots = data.get("available_slots") or []
-    matched_slots = [
-        slot for slot in available_slots if _slot_matches(slot, student_slots)
-    ] if student_slots else []
 
-    mentor_goal_terms = _tokenize_terms(
-        list(profile.specializations or [])
-        + [profile.current_role, profile.industry, profile.degree_track, profile.bio]
+    scores = score_student_mentor_pair(
+        student_profile,
+        profile,
+        available_slots=data.get("available_slots") or [],
     )
-    goal_overlap = len(student_goal_terms & mentor_goal_terms)
-
-    skill_overlap = len(shared)
-    slot_overlap = len(matched_slots)
-    match_score = (skill_overlap * 3) + (slot_overlap * 2) + (goal_overlap * 2)
-    match_percent = min(99, 50 + match_score * 4) if match_score > 0 else 50
-
     open_request = open_requests.get(str(user.id))
 
     data.update(
@@ -186,18 +154,7 @@ def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_
             "remaining_request_slots": remaining_request_slots,
             "is_inbox_frozen": is_inbox_frozen,
             "is_open": bool(profile.is_available and remaining_request_slots > 0),
-            "shared_skills": shared,
-            "shared_skill_count": skill_overlap,
-            "matched_slots": matched_slots,
-            "slot_match_count": slot_overlap,
-            "goal_match_count": goal_overlap,
-            "match_score": match_score,
-            "match_percent": match_percent,
-            "match_breakdown": {
-                "skills_overlap": skill_overlap,
-                "slot_overlap": slot_overlap,
-                "goal_overlap": goal_overlap,
-            },
+            **scores,
             "has_open_request": open_request is not None,
             "open_request_id": str(open_request.id) if open_request else None,
             "open_request_status": (
@@ -357,7 +314,8 @@ def suggested_mentors():
 
     ranked.sort(
         key=lambda item: (
-            -int(item.get("match_score") or 0),
+            -float(item.get("match_score") or 0),
+            -float(item.get("cosine_similarity") or 0),
             -int(item.get("shared_skill_count") or 0),
             -int(item.get("slot_match_count") or 0),
             (item.get("display_name") or "").lower(),
@@ -365,12 +323,14 @@ def suggested_mentors():
     )
 
     limit_param = request.args.get("limit")
-    if limit_param:
+    if limit_param is not None and limit_param != "":
         try:
-            limit = max(1, min(int(limit_param), 50))
-            ranked = ranked[:limit]
+            limit_val = int(limit_param)
         except ValueError:
-            pass
+            return error("limit must be a positive integer.", 400)
+        if limit_val < 1:
+            return error("limit must be a positive integer.", 400)
+        ranked = ranked[:min(limit_val, 50)]
 
     page_items, meta = _paginate(ranked, page, per_page)
     return success(
@@ -381,6 +341,7 @@ def suggested_mentors():
                 "skills_overlap": 3,
                 "slot_overlap": 2,
                 "goal_overlap": 2,
+                "cosine_similarity": 5,
             },
         }
     )
@@ -519,7 +480,20 @@ def submit_mentorship_request():
 
     pending_relationship = _student_relationship(user.id, "pending")
     if pending_relationship is not None:
-        return error("You already have a match awaiting admin approval.", 409)
+        pending_mentor = db.session.get(User, pending_relationship.mentor_id)
+        pending_mentor_name = (
+            pending_mentor.display_name
+            if pending_mentor is not None
+            else "your assigned mentor"
+        )
+        return error(
+            f"You already have a pending mentor allotment with {pending_mentor_name}. "
+            "It becomes active once that mentor accepts it, so you cannot request "
+            "another mentor until then.",
+            409,
+            pending_relationship_id=str(pending_relationship.id),
+            pending_mentor_id=str(pending_relationship.mentor_id),
+        )
 
     existing = _student_open_request(mentor.id, user.id)
     if existing is not None:
@@ -553,6 +527,7 @@ def submit_mentorship_request():
             "mentor_id": str(mentor.id),
         },
     )
+    notifications.on_request_submitted(user, mentor)
 
     db.session.commit()
 
@@ -656,6 +631,7 @@ def mentor_decide_request(request_id):
                 "reason": note,
             },
         )
+        notifications.on_request_mentor_declined(item.student_id, user, note)
         db.session.commit()
         return success(
             data={"request": mentorship_request_brief(item, include_student=True)},
@@ -721,6 +697,7 @@ def mentor_decide_request(request_id):
             "direct_activation": True,
         },
     )
+    notifications.on_request_mentor_accepted(student or item.student_id, user)
 
     db.session.commit()
 
@@ -813,9 +790,15 @@ def admin_decide_mentorship_request(request_id):
         return error("decision must be 'approve' or 'reject'.", 400)
 
     rel_status = enum_value(relationship.status)
-    if decision == "approve" and rel_status != "pending":
+    if decision == "approve" and rel_status not in {"pending", "active"}:
         return error(
-            "This match has already been activated.",
+            "This match is already closed.",
+            409,
+            relationship_status=rel_status,
+        )
+    if decision == "approve" and rel_status == "active" and item.admin_decided_at is not None:
+        return error(
+            "This match has already been approved.",
             409,
             relationship_status=rel_status,
         )
@@ -829,6 +812,8 @@ def admin_decide_mentorship_request(request_id):
     notes = str(data.get("notes") or data.get("admin_notes") or "").strip()
     if len(notes) > 2000:
         return error("notes cannot exceed 2000 characters.", 400)
+    if decision == "reject" and rel_status == "active" and not notes:
+        return error("Please give a reason for ending an active mentorship.", 400)
 
     now = _now()
     item.admin_id = user.id
@@ -874,6 +859,7 @@ def admin_decide_mentorship_request(request_id):
                 "relationship_id": str(relationship.id),
             },
         )
+        notifications.on_request_admin_declined(item.student_id, item.mentor_id, notes or None, was_active=was_active)
         db.session.commit()
         return success(
             data={
@@ -885,6 +871,35 @@ def admin_decide_mentorship_request(request_id):
                 "relationship": relationship_brief(relationship),
             },
             message="Mentorship match declined.",
+        )
+
+    if rel_status == "active":
+        # Mentor acceptance already activated the match (no admin bottleneck);
+        # approval here records the admin's sign-off without changing capacity.
+        record_audit(
+            "mentorship_request.admin_approve",
+            actor=user,
+            entity_type="mentorship_request",
+            entity_id=item.id,
+            details={
+                "student_id": str(item.student_id),
+                "mentor_id": str(item.mentor_id),
+                "relationship_id": str(relationship.id),
+                "already_active": True,
+            },
+        )
+        notifications.on_request_admin_approved(item.student_id, item.mentor_id)
+        db.session.commit()
+        return success(
+            data={
+                "request": mentorship_request_brief(
+                    item,
+                    include_student=True,
+                    include_mentor=True,
+                ),
+                "relationship": relationship_brief(relationship),
+            },
+            message="Mentorship match approved.",
         )
 
     mentor = db.session.get(User, item.mentor_id)
@@ -944,6 +959,7 @@ def admin_decide_mentorship_request(request_id):
             "relationship_id": str(relationship.id),
         },
     )
+    notifications.on_request_admin_approved(item.student_id, item.mentor_id)
 
     db.session.commit()
 

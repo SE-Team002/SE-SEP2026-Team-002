@@ -23,7 +23,7 @@ python -m venv venv
 ### 2. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # app + test tools (use requirements.txt for production)
 ```
 
 ### 3. Environment Configuration
@@ -39,6 +39,15 @@ To connect to your PostgreSQL instance, update `DATABASE_URL` in `.env`:
 DATABASE_URL=postgresql+psycopg2://<user>:<password>@localhost:5432/mentorlink_db
 ```
 
+For Google sign-in/sign-up, create a Web OAuth client ID in Google Cloud Console → APIs & Services → Credentials. Add `http://localhost:5173` as an authorized JavaScript origin, then set these values in `.env`:
+
+```env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_ALLOWED_DOMAIN=iitm.ac.in
+```
+
+The frontend reads the public client ID from `GET /api/auth/google/config`. No Google client secret is required for the ID-token flow.
+
 ### 4. Apply Migrations and Run the Development Server
 
 ```bash
@@ -46,7 +55,18 @@ python -m flask --app run.py db upgrade
 python run.py
 ```
 `run.py` also applies pending migrations automatically when using the local SQLite fallback.
-The server will start on **http://127.0.0.1:8000** (matching the Vite frontend `/api` proxy).
+The server will start on **http://127.0.0.1:8000** (matching the Vite frontend `/api` and `/socket.io` proxies).
+
+`run.py` serves the REST API and the real-time chat WebSocket (Socket.IO). Debug mode and
+network exposure are opt-in: set `FLASK_DEBUG=1` for the debugger/reloader and `HOST=0.0.0.0`
+to listen on all interfaces. The server refuses to start without `SECRET_KEY` and
+`JWT_SECRET_KEY`, and refuses the `.env.example` placeholders when `FLASK_ENV=production`.
+
+For production, run a real server (one worker, because chat rooms live in process memory):
+
+```bash
+gunicorn -w 1 -k gthread --threads 50 -b 0.0.0.0:8000 run:app
+```
 
 ### 5. Optional: Seed Demo Data
 
@@ -54,15 +74,25 @@ The server will start on **http://127.0.0.1:8000** (matching the Vite frontend `
 python seed_demo.py
 ```
 
-Demo password: `DemoPass123`
+Demo password: `DemoPass123`. Seeded emails follow `firstname.lastname@mentorlink.local`.
 
 | Role | Email |
 |---|---|
 | Admin | `admin@mentorlink.local` |
-| Student | `student@mentorlink.local` |
-| Student | `student2@mentorlink.local` |
-| Mentor | `mentor@mentorlink.local` |
-| Mentor | `mentor2@mentorlink.local` |
+| Student | `aditi.rao@mentorlink.local` |
+| Student | `karan.malhotra@mentorlink.local` |
+| Student | `aarav.sharma@mentorlink.local` |
+| Student | `diya.patel@mentorlink.local` |
+| Student | `rohan.mehta@mentorlink.local` |
+| Student | `ananya.nair@mentorlink.local` |
+| Student | `kabir.singh@mentorlink.local` |
+| Student | `meera.iyer@mentorlink.local` |
+| Student | `arjun.reddy@mentorlink.local` |
+| Mentor | `vikram.shah@mentorlink.local` |
+| Mentor | `ishaan.gupta@mentorlink.local` |
+| Mentor | `neha.verma@mentorlink.local` |
+| Mentor | `sanjay.rao@mentorlink.local` |
+| Mentor | `priya.menon@mentorlink.local` |
 
 The seed creates a pending allotment and one active mentorship with sessions, messages, and progress updates.
 

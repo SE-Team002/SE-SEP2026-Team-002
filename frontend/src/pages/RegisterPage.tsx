@@ -1,78 +1,65 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '@/context/ThemeContext';
-import { GraduationCap, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
+import BrandMark from '@/components/common/BrandMark';
+import GoogleAuthButton from '@/components/common/GoogleAuthButton';
+import { useAuth } from '@/context/AuthContext';
+import { portalHome } from '@/utils/routes';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
 
-  const mainRef = useRef<HTMLElement>(null);
-  const [mousePos, setMousePos] = useState({ x: 170, y: 280 });
-  const [isHovered, setIsHovered] = useState(false);
+  const [role, setRole] = useState<'student' | 'mentor'>('student');
+  const [googleError, setGoogleError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { loginWithGoogle } = useAuth();
 
-  function handleMouseMove(e: React.MouseEvent) {
-    if (!mainRef.current) return;
-    const rect = mainRef.current.getBoundingClientRect();
-    setMousePos({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsHovered(true);
-  }
-
-  function handleMouseLeave() {
-    setIsHovered(false);
+  async function handleGoogleCredential(idToken: string) {
+    setLoading(true);
+    setGoogleError('');
+    try {
+      const session = await loginWithGoogle(idToken, role);
+      navigate(session.isNewUser ? '/onboarding' : portalHome(session.user.role));
+    } catch (err: unknown) {
+      const authError = err as { response?: { data?: { message?: string } }; message?: string };
+      setGoogleError(authError.response?.data?.message || authError.message || 'Google sign-up failed.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white transition-colors duration-200">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white">
       {/* Artwork Showcase: 60% */}
-      <section className="relative w-full lg:w-[60%] min-h-[300px] lg:min-h-screen flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
+      <section className="relative w-full lg:w-[60%] min-h-[300px] lg:h-screen lg:sticky lg:top-0 shrink-0 flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
         <div className="absolute inset-0 z-0">
           <img
             src="/signin.jpg"
             alt="MentorLink"
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#142417]/90 via-[#142417]/30 to-[#142417]/50 dark:from-[#08090c]/90 dark:via-[#08090c]/30 dark:to-[#08090c]/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1c12]/95 via-[#102216]/55 to-[#102216]/65 dark:from-[#08090c]/95 dark:via-[#08090c]/45 dark:to-[#08090c]/60" />
         </div>
 
-        <Link to="/" className="relative z-10 flex items-center gap-3 w-fit hover:opacity-90 transition-opacity">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-lg shadow-emerald-900/30">
-            <GraduationCap size={22} />
-          </div>
-          <span className="font-bold text-white text-xl tracking-tight">MentorLink</span>
-        </Link>
+        <div className="relative z-10 flex items-center gap-3">
+          <BrandMark className="h-12 w-16" />
+          <span className="font-bold hero-white text-xl tracking-tight">MentorLink</span>
+        </div>
 
         <div className="relative z-10 max-w-xl">
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
+          <h1 className="text-3xl sm:text-5xl font-extrabold hero-white tracking-tight leading-tight">
             Join the Network.
           </h1>
-          <p className="text-sm sm:text-base text-white/80 mt-2 font-medium">
+          <p className="text-sm sm:text-base hero-white-muted mt-2 font-medium">
             IIT Madras BS Degree Mentoring Ecosystem
           </p>
         </div>
       </section>
 
-      {/* 40% Dotted Grid with Swirly Cursor Hue */}
-      <main
-        ref={mainRef}
-        onMouseMove={handleMouseMove}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={handleMouseLeave}
-        className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none"
-      >
-        {/* Swirly hue tracking cursor */}
-        <div
-          className="swirly-cursor-hue"
-          style={{
-            left: `${mousePos.x}px`,
-            top: `${mousePos.y}px`,
-            opacity: isHovered ? 1 : 0.75,
-          }}
-        />
-
+      {/* 40% Dotted Grid */}
+      <main className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
         <div className="flex justify-end mb-4 relative z-10">
           <button
             type="button"
@@ -94,21 +81,36 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/onboarding')}
-            className="w-full py-3 px-4 rounded-xl hazy-control flex items-center justify-center gap-2.5 cursor-pointer shadow-xs group"
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-            </svg>
-            <span className="text-xs font-semibold hazy-subtitle">
-              Register with Google
-            </span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setRole('student')}
+              className={`py-2 px-3 rounded-xl text-xs font-semibold cursor-pointer ${
+                role === 'student'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'hazy-control hazy-subtitle'
+              }`}
+            >
+              Student
+            </button>
+            <button
+              type="button"
+              onClick={() => setRole('mentor')}
+              className={`py-2 px-3 rounded-xl text-xs font-semibold cursor-pointer ${
+                role === 'mentor'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'hazy-control hazy-subtitle'
+              }`}
+            >
+              Mentor
+            </button>
+          </div>
+
+          {googleError && (
+            <p className="text-xs text-red-600 dark:text-red-400 text-center">{googleError}</p>
+          )}
+
+          <GoogleAuthButton mode="signup" onCredential={handleGoogleCredential} disabled={loading} />
 
           <div className="text-center pt-2 border-t border-black/10 dark:border-white/10">
             <p className="text-xs hazy-subtitle">
@@ -120,7 +122,7 @@ export default function RegisterPage() {
           </div>
         </div>
 
-        <div className="text-center text-[10px] hazy-subtitle opacity-75 relative z-10 pt-3">
+        <div className="text-center text-[11px] hazy-subtitle relative z-10 pt-3">
           IIT Madras BS Mentoring
         </div>
       </main>

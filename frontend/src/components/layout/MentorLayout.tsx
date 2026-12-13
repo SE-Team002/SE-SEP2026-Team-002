@@ -1,51 +1,19 @@
-import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Inbox, Users, MessageSquare, LogOut } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
-import { mentorsApi } from '@/api/mentors';
 import TopHeader from './TopHeader';
 
+const menuItems = [
+  { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/dashboard/mentor/mentees', icon: Users, label: 'Mentees' },
+  { to: '/dashboard/mentor/requests', icon: Inbox, label: 'Allotments' },
+  { to: '/dashboard/mentor/messages', icon: MessageSquare, label: 'Messages' },
+];
+
 export default function MentorLayout() {
-  const { user, logout } = useAuth();
-  const [activeMenteesCount, setActiveMenteesCount] = useState(0);
-  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function loadNavStatus() {
-      try {
-        const [mentees, reqs] = await Promise.all([
-          mentorsApi.getMentees().catch(() => []),
-          mentorsApi.getIncomingRequests().catch(() => []),
-        ]);
-        if (!isMounted) return;
-        setActiveMenteesCount(Array.isArray(mentees) ? mentees.length : 0);
-        setPendingRequestsCount(
-          Array.isArray(reqs)
-            ? reqs.filter((r: any) => !r.status || r.status === 'pending_mentor').length
-            : 0
-        );
-      } catch {
-        if (isMounted) {
-          setActiveMenteesCount(0);
-          setPendingRequestsCount(0);
-        }
-      }
-    }
-    loadNavStatus();
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.id]);
-
-  const menuItems = [
-    { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-    { to: '/dashboard/mentor/mentees',   icon: Users,           label: 'Mentees',   badge: activeMenteesCount > 0 ? String(activeMenteesCount) : undefined },
-    { to: '/dashboard/mentor/requests',  icon: Inbox,           label: 'Allotments', badge: pendingRequestsCount > 0 ? String(pendingRequestsCount) : undefined },
-    { to: '/dashboard/mentor/messages',  icon: MessageSquare,   label: 'Messages', badge: undefined },
-  ];
+  const { logout } = useAuth();
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
@@ -72,9 +40,9 @@ export default function MentorLayout() {
         {/* Sidebar Interactive Content Layer */}
         <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
           {/* Brand */}
-          <div className="gloss-green flex items-center gap-2.5 px-6 py-5">
-            <BrandMark />
-            <span className="font-bold text-base tracking-tight">MentorLink</span>
+          <div className="gloss-green flex items-center gap-2.5 px-6 py-5 min-w-0">
+            <BrandMark className="h-10 w-14 shrink-0" />
+            <span className="font-bold text-base tracking-tight min-w-0 truncate">MentorLink</span>
           </div>
 
           {/* Navigation */}
@@ -85,28 +53,23 @@ export default function MentorLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                {menuItems.map(({ to, icon: Icon, label }) => (
                   <NavLink
                     key={to}
                     to={to}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150',
+                        'flex items-center px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
                           : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
                       )
                     }
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Icon size={16} />
-                      <span>{label}</span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon size={16} className="shrink-0" />
+                      <span className="truncate">{label}</span>
                     </div>
-                    {badge && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10">
-                        {badge}
-                      </span>
-                    )}
                   </NavLink>
                 ))}
               </nav>
@@ -120,14 +83,14 @@ export default function MentorLayout() {
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg bg-white/95 hover:bg-white text-emerald-950 border border-black/15 backdrop-blur-md dark:bg-black/40 dark:hover:bg-black/60 dark:text-white dark:border-white/20 hover:scale-[1.02]"
             >
               <LogOut size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Sign out</span>
+              <span className="truncate">Sign out</span>
             </button>
           </div>
         </div>
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader portalTitle="Mentor" searchPlaceholder="Search mentees, sessions (⌘F)" />
+        <TopHeader />
         <main className="flex-1 overflow-y-auto">
           <Outlet />
         </main>

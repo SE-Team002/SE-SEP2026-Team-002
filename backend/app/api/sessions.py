@@ -10,12 +10,15 @@ from app.extensions import db
 from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
+from app.models.session_plan import SessionPlanEdit
 from app.services.mentorship import (
     compute_skill_bridge,
     pair_role,
     progress_brief,
     session_brief,
 )
+from app.services.session_planner import build_session_plan
+from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
 
@@ -66,6 +69,13 @@ def create_session(relationship_id):
     if data is None:
         return error("A valid JSON request body is required.", 400)
 
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
     topic = str(data.get("topic") or "").strip()
     if not topic:
         return error("Session topic is required.", 400)
@@ -106,6 +116,7 @@ def create_session(relationship_id):
     )
 
     db.session.add(session)
+    notifications.on_session_scheduled(session, relationship, user)
     db.session.commit()
 
     return success(
@@ -188,6 +199,9 @@ def confirm_attendance(session_id):
     if str(relationship.status) != "active":
         return error("Attendance can only be recorded for an active mentorship.", 409)
 
+    if str(session.status) in {"cancelled", "no_show"}:
+        return error("Cannot confirm attendance for a cancelled or no-show session.", 409)
+
     data = json_body() or {}
     for forbidden in FORBIDDEN_RATING_KEYS:
         if forbidden in data:
@@ -213,6 +227,20 @@ def confirm_attendance(session_id):
             return error("conducted_at must be a valid ISO-8601 datetime.", 400)
 
     now = datetime.now(timezone.utc)
+
+    if conducted_at is not None:
+        if conducted_at > now:
+            return error("conducted_at cannot be in the future.", 400)
+    else:
+        start = session.scheduled_at
+        if start is not None and start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+        if start is not None and start > now:
+            return error(
+                "Attendance can only be confirmed after the session's scheduled time.",
+                409,
+                scheduled_at=iso(session.scheduled_at),
+            )
 
     if conducted_at is not None:
         session.scheduled_at = conducted_at
@@ -250,6 +278,7 @@ def confirm_attendance(session_id):
             session.status = "completed"
         session.completed_at = conducted_at or session.completed_at or now
 
+    notifications.on_attendance_confirmed(session, relationship, user)
     db.session.commit()
 
     return success(
@@ -282,6 +311,13 @@ def submit_session_log(session_id):
     if data is None:
         return error("A valid JSON request body is required.", 400)
 
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
     # Strictly disallow numerical star ratings (non-judgmental policy)
     for forbidden in ("rating", "ratings", "score", "stars", "rating_fields"):
         if forbidden in data:
@@ -313,6 +349,12 @@ def submit_session_log(session_id):
         session.notes = combined_notes
 
     duration = data.get("duration_minutes")
+    if not topic_summary and not combined_notes and duration is None:
+        return error(
+            "At least one of topic_summary, notes, action_items, or duration_minutes is required.",
+            400,
+        )
+
     if duration is not None:
         if isinstance(duration, bool) or not isinstance(duration, int) or duration < 15 or duration > 480:
             return error("duration_minutes must be an integer between 15 and 480.", 400)
@@ -392,6 +434,13 @@ def create_progress_update(relationship_id):
     data = json_body()
     if data is None:
         return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
 
     goal_title = str(data.get("goal_title") or "").strip()
     if not goal_title:
@@ -586,6 +635,231 @@ def skill_bridge_radar():
 
 
 # ----------------------------------------------------------
+# POST /api/v1/sessions/{id}/cancel
+# ----------------------------------------------------------
+
+@api_bp.route("/sessions/<uuid:session_id>/cancel", methods=["POST"])
+@roles_required("mentor")
+def cancel_session(session_id):
+    """Mentor cancels a scheduled session that has not been attended yet.
+
+    The session is kept (status ``cancelled``) so both sides can still see it;
+    the session plan drops it and suggests that topic again if still needed.
+    """
+    user = current_user()
+    session = db.session.get(MentorshipSession, session_id)
+    if session is None:
+        return error("Session not found.", 404)
+
+    relationship = _relationship(session.relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can cancel its sessions.", 403)
+    if str(relationship.status) != "active":
+        return error("Sessions can only be cancelled for an active mentorship.", 409)
+    if str(session.status) != "scheduled":
+        return error("Only scheduled sessions can be cancelled.", 409)
+    if session.mentor_confirmed or session.student_confirmed:
+        return error("Attendance has already been recorded for this session.", 409)
+
+    data = json_body() or {}
+    reason = str(data.get("reason") or "").strip()
+    if len(reason) > 500:
+        return error("Reason cannot exceed 500 characters.", 400)
+
+    session.status = "cancelled"
+    if reason:
+        note = f"Cancelled by mentor: {reason}"
+        session.notes = f"{session.notes}\n{note}" if session.notes else note
+
+    record_audit(
+        "mentorship.session.cancel",
+        actor=user,
+        entity_type="mentorship_session",
+        entity_id=session.id,
+        details={"relationship_id": str(relationship.id), "reason": reason or None},
+    )
+    notifications.on_session_cancelled(session, relationship, user, reason or None)
+    db.session.commit()
+    return success(data={"session": session_brief(session)}, message="Session cancelled.")
+
+
+# ----------------------------------------------------------
+# GET /api/v1/mentorships/{id}/session-plan
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/session-plan", methods=["GET"])
+@roles_required("student", "mentor")
+def get_session_plan(relationship_id):
+    """Suggested, personalised session plan for an active mentorship.
+
+    The plan is advisory: the mentor decides what is actually scheduled, and
+    scheduled sessions always take precedence over suggestions.
+    """
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+
+    if str(relationship.status) != "active":
+        return error("A session plan is only available for an active mentorship.", 409)
+
+    return success(data={"plan": build_session_plan(relationship)})
+
+
+def _plan_edit_target(relationship_id, item_key):
+    """Shared checks for editing one suggestion of a mentorship's plan.
+
+    Suggestions the mentor removed are not in ``items`` but can still be
+    edited (restored) or reset.
+    """
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return None, None, error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return None, None, error("Only the mentor in this mentorship can edit its session plan.", 403)
+    if str(relationship.status) != "active":
+        return None, None, error("A session plan is only available for an active mentorship.", 409)
+    plan = build_session_plan(relationship)
+    item = next((i for i in plan["items"] if i.get("key") == item_key), None)
+    if item is None and any(d["key"] == item_key for d in plan.get("dismissed_items", [])):
+        return user, relationship, None
+    if item is None:
+        return None, None, error("This plan item no longer exists. Reload the plan.", 404)
+    if item["status"] != "suggested":
+        return None, None, error(
+            "Only suggested sessions can be edited. Change scheduled sessions from the session itself.",
+            409,
+        )
+    return user, relationship, None
+
+
+# ----------------------------------------------------------
+# PATCH /api/v1/mentorships/{id}/session-plan/items/{key}
+# ----------------------------------------------------------
+
+@api_bp.route(
+    "/mentorships/<uuid:relationship_id>/session-plan/items/<string:item_key>",
+    methods=["PATCH"],
+)
+@roles_required("mentor")
+def edit_session_plan_item(relationship_id, item_key):
+    """Save the mentor's change to one AI-suggested session.
+
+    Fields: title, objective, duration_minutes, and dismissed (true removes
+    the suggestion from the plan, false brings it back).
+    """
+    user, relationship, denied = _plan_edit_target(relationship_id, item_key)
+    if denied:
+        return denied
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
+    fields = {}
+    if "title" in data:
+        title = str(data.get("title") or "").strip()
+        if not title:
+            return error("Title cannot be empty.", 400)
+        if len(title) > 200:
+            return error("Title cannot exceed 200 characters.", 400)
+        fields["title"] = title
+    if "objective" in data:
+        objective = str(data.get("objective") or "").strip()
+        if len(objective) > 1000:
+            return error("Objective cannot exceed 1000 characters.", 400)
+        fields["objective"] = objective
+    if "duration_minutes" in data:
+        duration = data.get("duration_minutes")
+        if isinstance(duration, bool) or not isinstance(duration, int):
+            return error("duration_minutes must be an integer.", 400)
+        if duration < 15 or duration > 480:
+            return error("duration_minutes must be between 15 and 480.", 400)
+        fields["duration_minutes"] = duration
+    if "dismissed" in data:
+        if not isinstance(data.get("dismissed"), bool):
+            return error("dismissed must be true or false.", 400)
+        fields["dismissed"] = data["dismissed"]
+    if not fields:
+        return error("Send at least one of title, objective, duration_minutes or dismissed.", 400)
+
+    edit = SessionPlanEdit.query.filter_by(
+        relationship_id=relationship.id, item_key=item_key
+    ).first()
+    if edit is None:
+        edit = SessionPlanEdit(relationship_id=relationship.id, item_key=item_key)
+        db.session.add(edit)
+    for name, value in fields.items():
+        setattr(edit, name, value)
+    edit.updated_by = user.id
+    db.session.flush()
+
+    record_audit(
+        "mentorship.session_plan.edit",
+        actor=user,
+        entity_type="session_plan_edit",
+        entity_id=edit.id,
+        details={
+            "relationship_id": str(relationship.id),
+            "item_key": item_key,
+            "fields": sorted(fields),
+        },
+    )
+    db.session.commit()
+    return success(
+        data={"plan": build_session_plan(relationship)},
+        message="Plan updated.",
+    )
+
+
+# ----------------------------------------------------------
+# DELETE /api/v1/mentorships/{id}/session-plan/items/{key}
+# ----------------------------------------------------------
+
+@api_bp.route(
+    "/mentorships/<uuid:relationship_id>/session-plan/items/<string:item_key>",
+    methods=["DELETE"],
+)
+@roles_required("mentor")
+def reset_session_plan_item(relationship_id, item_key):
+    """Discard the mentor's edit and go back to the AI suggestion."""
+    user, relationship, denied = _plan_edit_target(relationship_id, item_key)
+    if denied:
+        return denied
+
+    edit = SessionPlanEdit.query.filter_by(
+        relationship_id=relationship.id, item_key=item_key
+    ).first()
+    if edit is not None:
+        record_audit(
+            "mentorship.session_plan.reset",
+            actor=user,
+            entity_type="session_plan_edit",
+            entity_id=edit.id,
+            details={"relationship_id": str(relationship.id), "item_key": item_key},
+        )
+        db.session.delete(edit)
+        db.session.commit()
+    return success(
+        data={"plan": build_session_plan(relationship)},
+        message="Restored the AI suggestion.",
+    )
+
+
+# ----------------------------------------------------------
 # POST / GET /api/v1/mentorships/{id}/progress-reports
 # ----------------------------------------------------------
 
@@ -608,6 +882,13 @@ def create_progress_report(relationship_id):
     data = json_body()
     if data is None:
         return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
 
     for forbidden in FORBIDDEN_RATING_KEYS:
         if forbidden in data:
@@ -662,6 +943,7 @@ def create_progress_report(relationship_id):
             "overall_progress": overall_progress,
         },
     )
+    notifications.on_progress_report(relationship, user)
     db.session.commit()
 
     return success(

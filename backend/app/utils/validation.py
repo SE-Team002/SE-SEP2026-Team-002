@@ -7,6 +7,7 @@ from flask import request
 
 DEFAULT_PER_PAGE = 20
 MAX_PER_PAGE = 100
+MAX_MENTOR_CAPACITY = 4
 
 
 def parse_uuid(value):
@@ -80,3 +81,97 @@ def iso(dt):
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc).isoformat()
+
+
+def _clean_str_list(items):
+    seen = set()
+    result = []
+    for item in items or []:
+        text = str(item).strip()
+        if text and text not in seen:
+            seen.add(text)
+            result.append(text)
+    return result
+
+
+def extract_available_slots(availability):
+    """Normalize mentor availability into a clean list of readable slot labels."""
+    if isinstance(availability, list):
+        return _clean_str_list(availability)
+    if isinstance(availability, dict):
+        if isinstance(availability.get("slots"), list):
+            return _clean_str_list(availability["slots"])
+        days = availability.get("days")
+        time_slots = availability.get("time_slots")
+        if isinstance(days, list) or isinstance(time_slots, list):
+            day_list = _clean_str_list(days or [])
+            time_list = _clean_str_list(time_slots or [])
+            if day_list and time_list:
+                return [f"{d} {t}" for d in day_list for t in time_list]
+            return day_list or time_list
+
+        slots = []
+        for day, times in availability.items():
+            if isinstance(times, list):
+                for t in times:
+                    val = f"{day} {t}".strip()
+                    if val:
+                        slots.append(val)
+            elif times:
+                slots.append(f"{day} {times}".strip())
+        return slots
+    return []
+
+
+def normalize_mentor_availability(availability=None, available_slots=None):
+    """Normalize mentor availability payload into consistent days, time_slots, and slots."""
+    if available_slots is not None:
+        cleaned_slots = _clean_str_list(available_slots)
+        days = _clean_str_list(
+            availability.get("days", []) if isinstance(availability, dict) else []
+        )
+        time_slots = _clean_str_list(
+            availability.get("time_slots", []) if isinstance(availability, dict) else []
+        )
+        if not days or not time_slots:
+            derived_days = []
+            derived_times = []
+            for slot in cleaned_slots:
+                parts = slot.split(None, 1)
+                if len(parts) == 2:
+                    derived_days.append(parts[0])
+                    derived_times.append(parts[1])
+            if not days:
+                days = _clean_str_list(derived_days)
+            if not time_slots:
+                time_slots = _clean_str_list(derived_times)
+        return {"days": days, "time_slots": time_slots, "slots": cleaned_slots}
+
+    if isinstance(availability, list):
+        return _clean_str_list(availability)
+
+    if isinstance(availability, dict):
+        has_structured_keys = any(k in availability for k in ("days", "time_slots", "slots"))
+        if not has_structured_keys:
+            return availability
+        days = _clean_str_list(availability.get("days") or [])
+        time_slots = _clean_str_list(availability.get("time_slots") or [])
+        if isinstance(availability.get("slots"), list):
+            slots = _clean_str_list(availability["slots"])
+            if not days or not time_slots:
+                derived_days = []
+                derived_times = []
+                for slot in slots:
+                    parts = slot.split(None, 1)
+                    if len(parts) == 2:
+                        derived_days.append(parts[0])
+                        derived_times.append(parts[1])
+                if not days:
+                    days = _clean_str_list(derived_days)
+                if not time_slots:
+                    time_slots = _clean_str_list(derived_times)
+        else:
+            slots = [f"{d} {t}" for d in days for t in time_slots] if days and time_slots else (days or time_slots)
+        return {"days": days, "time_slots": time_slots, "slots": slots}
+
+    return {}

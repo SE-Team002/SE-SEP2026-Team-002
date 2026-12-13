@@ -1,5 +1,5 @@
-import { apiClient } from './client';
-import type { User } from '@/types';
+import { apiClient, refreshAccessToken } from './client';
+import type { User, UserRole } from '@/types';
 
 export interface LoginPayload {
   email: string;
@@ -11,68 +11,83 @@ export interface LoginResponse {
   user: User;
 }
 
+export interface GoogleLoginResponse extends LoginResponse {
+  isNewUser: boolean;
+  accountStatus?: string;
+}
+
+interface BackendUser {
+  id: string;
+  display_name?: string;
+  name?: string;
+  email: string;
+  role: UserRole;
+  created_at?: string;
+  avatar_url?: string;
+}
+
+interface BackendTokenResponse {
+  token?: string;
+  access_token?: string;
+  user: BackendUser;
+}
+
+function normalizeUser(user: BackendUser): User {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.display_name || user.name || user.email,
+    role: user.role,
+    createdAt: user.created_at || '',
+    avatarUrl: user.avatar_url,
+  };
+}
+
 export const authApi = {
-  login: async (payload: LoginPayload): Promise<LoginResponse> => {
-    const res = await apiClient.post('/auth/login', payload);
-    const data = res.data?.data || res.data;
-    const rawUser = data?.user || {};
-    const token = data?.access_token || data?.token || '';
+  login: (payload: LoginPayload): Promise<LoginResponse> =>
+    apiClient.post<BackendTokenResponse>('/auth/login', payload).then((r) => ({
+      token: r.data.token || r.data.access_token || '',
+      user: normalizeUser(r.data.user),
+    })),
 
-    const user: User = {
-      id: rawUser.id || 'user-id',
-      email: rawUser.email || payload.email,
-      name: rawUser.display_name || rawUser.name || 'User',
-      role: rawUser.role || 'student',
-      createdAt: rawUser.created_at || new Date().toISOString(),
-    };
-
-    return { token, user };
-  },
-
-  register: async (payload: {
+  register: (payload: {
     name: string;
     email: string;
     password: string;
     role: 'student' | 'mentor';
-  }): Promise<LoginResponse> => {
-    const res = await apiClient.post('/auth/register', {
-      display_name: payload.name,
-      email: payload.email,
-      password: payload.password,
-      role: payload.role,
-    });
-    const data = res.data?.data || res.data;
-    const rawUser = data?.user || {};
-    const token = data?.access_token || data?.token || '';
+  }): Promise<LoginResponse> =>
+    apiClient.post<BackendTokenResponse>('/auth/register', payload).then((r) => ({
+      token: r.data.token || r.data.access_token || '',
+      user: normalizeUser(r.data.user),
+    })),
 
-    const user: User = {
-      id: rawUser.id || 'user-id',
-      email: rawUser.email || payload.email,
-      name: rawUser.display_name || payload.name,
-      role: rawUser.role || payload.role,
-      createdAt: rawUser.created_at || new Date().toISOString(),
-    };
+  google: (
+    idToken: string,
+    role?: 'student' | 'mentor',
+  ): Promise<GoogleLoginResponse> =>
+    apiClient
+      .post<BackendTokenResponse & { is_new_user?: boolean; account_status?: string }>('/auth/google', {
+        id_token: idToken,
+        role,
+      })
+      .then((r) => ({
+        token: r.data.token || r.data.access_token || '',
+        user: normalizeUser(r.data.user),
+        isNewUser: Boolean(r.data.is_new_user),
+        accountStatus: r.data.account_status,
+      })),
 
-    return { token, user };
-  },
+  logout: () => apiClient.post('/auth/logout').then((r) => r.data),
 
-  logout: async () => {
-    try {
-      await apiClient.post('/auth/logout');
-    } catch {
-      // Ignore network errors on logout
-    }
-  },
+  /** Restore a session from the httpOnly refresh cookie. */
+  refresh: (): Promise<LoginResponse> =>
+    refreshAccessToken().then(({ token, user }) => ({
+      token,
+      user: normalizeUser(user as BackendUser),
+    })),
 
-  me: async (): Promise<User> => {
-    const res = await apiClient.get('/auth/me');
-    const raw = res.data?.user || res.data;
-    return {
-      id: raw.id || 'user-id',
-      email: raw.email || '',
-      name: raw.display_name || raw.name || 'User',
-      role: raw.role || 'student',
-      createdAt: raw.created_at || new Date().toISOString(),
-    };
-  },
+  me: (): Promise<User> =>
+    apiClient.get<{ user?: BackendUser } & BackendUser>('/auth/me').then((r) =>
+      normalizeUser(r.data.user || (r.data as BackendUser))
+    ),
 };

@@ -1,34 +1,20 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
-import type { User, AuthState, UserRole } from '@/types';
-import { authApi } from '@/api/auth';
+import type { User, AuthState } from '@/types';
+import { authApi, type GoogleLoginResponse } from '@/api/auth';
+import { onAccessTokenChange, onSessionExpired, setAccessToken } from '@/api/client';
 
-export const DEMO_USERS: Record<'student' | 'mentor' | 'admin', User> = {
-  student: {
-    id: 'student-1',
-    name: 'Aman Sagar',
-    email: '23f1001623@ds.study.iitm.ac.in',
-    role: 'student',
-    createdAt: '2026-09-01',
-  },
-  mentor: {
-    id: 'mentor-1',
-    name: 'Rahul Verma',
-    email: 'mentor@mentorlink.local',
-    role: 'mentor',
-    createdAt: '2026-08-15',
-  },
-  admin: {
-    id: 'admin-1',
-    name: 'Platform Admin',
-    email: 'admin@mentorlink.local',
-    role: 'admin',
-    createdAt: '2026-08-01',
-  },
+type DemoRole = 'student' | 'mentor' | 'admin';
+
+const DEMO_CREDENTIALS: Record<DemoRole, { email: string; password: string }> = {
+  student: { email: 'karan.malhotra@mentorlink.local', password: 'DemoPass123' },
+  mentor: { email: 'ishaan.gupta@mentorlink.local', password: 'DemoPass123' },
+  admin: { email: 'admin@mentorlink.local', password: 'DemoPass123' },
 };
 
 interface AuthContextValue extends AuthState {
-  login: (email: string, password: string) => Promise<void>;
-  loginDemo: (role: 'student' | 'mentor' | 'admin') => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
+  loginDemo: (role: DemoRole) => Promise<void>;
+  loginWithGoogle: (idToken: string, role?: 'student' | 'mentor') => Promise<GoogleLoginResponse>;
   logout: () => Promise<void>;
   setUser: (user: User) => void;
 }
@@ -38,6 +24,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 type AuthAction =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_AUTH'; payload: { user: User; token: string } }
+  | { type: 'SET_TOKEN'; payload: string }
   | { type: 'CLEAR_AUTH' };
 
 function authReducer(state: AuthState, action: AuthAction): AuthState {
@@ -51,6 +38,8 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         isAuthenticated: true,
         isLoading: false,
       };
+    case 'SET_TOKEN':
+      return state.user ? { ...state, token: action.payload } : state;
     case 'CLEAR_AUTH':
       return { user: null, token: null, isAuthenticated: false, isLoading: false };
     default:
@@ -58,104 +47,112 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
   }
 }
 
-const savedToken = localStorage.getItem('mentorlink_token');
-const savedUserJson = localStorage.getItem('mentorlink_user');
-let savedUser: User | null = null;
+// Tokens used to live in localStorage; remove any left over from older builds.
 try {
-  if (savedUserJson) savedUser = JSON.parse(savedUserJson);
+  localStorage.removeItem('mentorlink_token');
+  localStorage.removeItem('mentorlink_user');
 } catch {
-  savedUser = null;
+  // storage unavailable
 }
 
+// Start in a loading state: the session is restored from the refresh cookie.
 const initialState: AuthState = {
-  user: savedUser,
-  token: savedToken,
-  isAuthenticated: Boolean(savedToken && savedUser),
-  isLoading: false,
+  user: null,
+  token: null,
+  isAuthenticated: false,
+  isLoading: true,
 };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // On mount, if real token exists, verify with backend
-  useEffect(() => {
-    const token = localStorage.getItem('mentorlink_token');
-    if (!token) {
-      dispatch({ type: 'CLEAR_AUTH' });
-      return;
-    }
-
-    if (token.startsWith('demo-token-')) {
-      const demoRole = token.replace('demo-token-', '') as 'student' | 'mentor' | 'admin';
-      const user = DEMO_USERS[demoRole] || savedUser;
-      if (user) {
-        dispatch({ type: 'SET_AUTH', payload: { user, token } });
-      }
-      return;
-    }
-
-    authApi
-      .me()
-      .then((user) => {
-        localStorage.setItem('mentorlink_user', JSON.stringify(user));
-        dispatch({ type: 'SET_AUTH', payload: { user, token } });
-      })
-      .catch(() => {
-        localStorage.removeItem('mentorlink_token');
-        localStorage.removeItem('mentorlink_user');
-        dispatch({ type: 'CLEAR_AUTH' });
-      });
+  const clearSession = useCallback(() => {
+    setAccessToken(null);
+    dispatch({ type: 'CLEAR_AUTH' });
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  useEffect(() => {
+    let cancelled = false;
+    authApi
+      .refresh()
+      .then(({ token, user }) => {
+        if (!cancelled) dispatch({ type: 'SET_AUTH', payload: { user, token } });
+      })
+      .catch(() => {
+        if (!cancelled) clearSession();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
+
+  // Keep context in sync when the API client silently refreshes the token,
+  // and drop the session when a refresh finally fails.
+  useEffect(() => {
+    const unsubscribe = onAccessTokenChange((token) => {
+      if (token) dispatch({ type: 'SET_TOKEN', payload: token });
+    });
+    onSessionExpired(() => {
+      dispatch({ type: 'CLEAR_AUTH' });
+      const path = window.location.pathname;
+      if (!['/login', '/register', '/onboarding'].includes(path)) {
+        window.location.href = '/login';
+      }
+    });
+    return () => {
+      unsubscribe();
+      onSessionExpired(null);
+    };
+  }, []);
+
+  const storeSession = useCallback(({ token, user }: { token: string; user: User }) => {
+    setAccessToken(token);
+    dispatch({ type: 'SET_AUTH', payload: { user, token } });
+  }, []);
+
+  const login = useCallback(async (email: string, password: string): Promise<User> => {
     dispatch({ type: 'SET_LOADING', payload: true });
     try {
-      const { token, user } = await authApi.login({ email, password });
-      localStorage.setItem('mentorlink_token', token);
-      localStorage.setItem('mentorlink_user', JSON.stringify(user));
-      dispatch({ type: 'SET_AUTH', payload: { user, token } });
+      const session = await authApi.login({ email, password });
+      storeSession(session);
+      return session.user;
     } catch (err) {
-      // Fallback for offline development
-      const lower = email.toLowerCase();
-      if (lower.includes('mentor') || lower.includes('alumni')) {
-        await loginDemo('mentor');
-        return;
-      } else if (lower.includes('admin')) {
-        await loginDemo('admin');
-        return;
-      } else if (lower.includes('student') || lower.includes('ds.study') || lower.includes('es.study') || lower.includes('iitm')) {
-        await loginDemo('student');
-        return;
-      }
+      clearSession();
       throw err;
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false });
     }
-  }, []);
+  }, [clearSession, storeSession]);
 
-  const loginDemo = useCallback(async (role: 'student' | 'mentor' | 'admin') => {
+  const loginDemo = useCallback(async (role: DemoRole) => {
     dispatch({ type: 'SET_LOADING', payload: true });
-    const demoUser = DEMO_USERS[role];
-
     try {
-      // Try to log in with real credentials against the backend first
-      const { token, user } = await authApi.login({
-        email: demoUser.email,
-        password: 'DemoPass123',
-      });
-      localStorage.setItem('mentorlink_token', token);
-      localStorage.setItem('mentorlink_user', JSON.stringify(user));
-      dispatch({ type: 'SET_AUTH', payload: { user, token } });
-    } catch {
-      // If backend is offline or account not seeded yet, fallback cleanly
-      const token = `demo-token-${role}`;
-      localStorage.setItem('mentorlink_token', token);
-      localStorage.setItem('mentorlink_user', JSON.stringify(demoUser));
-      dispatch({ type: 'SET_AUTH', payload: { user: demoUser, token } });
+      const session = await authApi.login(DEMO_CREDENTIALS[role]);
+      storeSession(session);
+    } catch (err) {
+      clearSession();
+      throw err;
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false });
     }
-  }, []);
+  }, [clearSession, storeSession]);
+
+  const loginWithGoogle = useCallback(
+    async (idToken: string, role?: 'student' | 'mentor') => {
+      dispatch({ type: 'SET_LOADING', payload: true });
+      try {
+        const session = await authApi.google(idToken, role);
+        storeSession(session);
+        return session;
+      } catch (err) {
+        clearSession();
+        throw err;
+      } finally {
+        dispatch({ type: 'SET_LOADING', payload: false });
+      }
+    },
+    [clearSession, storeSession],
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -163,18 +160,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    localStorage.removeItem('mentorlink_token');
-    localStorage.removeItem('mentorlink_user');
-    dispatch({ type: 'CLEAR_AUTH' });
+    clearSession();
     window.location.href = '/login';
-  }, []);
+  }, [clearSession]);
 
   const setUser = useCallback((user: User) => {
     dispatch({ type: 'SET_AUTH', payload: { user, token: state.token! } });
   }, [state.token]);
 
   return (
-    <AuthContext.Provider value={{ ...state, login, loginDemo, logout, setUser }}>
+    <AuthContext.Provider value={{ ...state, login, loginDemo, loginWithGoogle, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

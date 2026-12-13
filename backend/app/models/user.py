@@ -30,6 +30,8 @@ class User(db.Model):
         nullable=False,
         default='active'
     )
+    # Send notification emails (the in-app bell is always on).
+    email_notifications = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
     created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(
         db.DateTime(timezone=True),
