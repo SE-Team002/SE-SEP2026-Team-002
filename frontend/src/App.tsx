@@ -3,8 +3,9 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
 
-// Auth pages
+// Auth & Public pages
 import LoginPage from '@/pages/LoginPage';
+const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
 const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
 
@@ -62,25 +63,15 @@ function PrivateRoute({ children, allowedRoles }: { children: React.ReactNode; a
 }
 
 export default function App() {
-  const { user, isAuthenticated } = useAuth();
-
   return (
     <>
       <Routes>
-        {/* Public */}
+        {/* Public Landing & Auth */}
+        <Route path="/" element={page(LandingPage)} />
+        <Route path="/landing" element={page(LandingPage)} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={page(RegisterPage)} />
         <Route path="/onboarding" element={page(OnboardingPage)} />
-
-        {/* Root redirect */}
-        <Route
-          path="/"
-          element={
-            isAuthenticated
-              ? <Navigate to={portalHome(user!.role)} replace />
-              : <Navigate to="/login" replace />
-          }
-        />
 
         {/* Student routes — /dashboard/student is canonical; /student remains an alias */}
         <Route path="/dashboard/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>
