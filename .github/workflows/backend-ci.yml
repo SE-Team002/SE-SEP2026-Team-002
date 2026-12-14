@@ -6,7 +6,6 @@ on:
       - main
       - frontend
       - 'vishal/backend'
-      - 'vivek/backend'
     paths:
       - 'backend/**'
       - '.github/workflows/backend-ci.yml'
