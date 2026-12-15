@@ -222,8 +222,8 @@ export default function MenteeTranscriptModal({
             </div>
             <p className="text-xs text-black/60 dark:text-white/60 mt-1 leading-relaxed">
               {isNewMentee
-                ? `Upload or paste ${firstName}'s academic coursework transcript or kickoff call notes to calibrate the Skill Spider Chart, enrich Guide chat, and generate a custom lesson plan.`
-                : `Add an updated session or coursework transcript for ${firstName} to refresh the Skill Spider Chart, enrich Guide chat, and surface new upcoming milestones.`}
+                ? `Upload or paste ${firstName}'s academic coursework transcript or kickoff call notes to calibrate the Skill Spider Chart and generate a custom lesson plan.`
+                : `Add an updated session or coursework transcript for ${firstName} to refresh the Skill Spider Chart and surface new upcoming milestones.`}
             </p>
           </div>
 
@@ -290,7 +290,7 @@ export default function MenteeTranscriptModal({
               <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
                 <CheckCircle2 size={14} className="shrink-0" />
                 <span>
-                  Transcript saved and synced to Skill Spider Chart, Guide chat, and Session Plan.
+                  Transcript saved and synced to the Skill Spider Chart and Session Plan.
                 </span>
               </div>
             )}
@@ -307,7 +307,7 @@ export default function MenteeTranscriptModal({
                 </Link>
               ) : (
                 <span className="text-[11px] text-black/55 dark:text-white/55">
-                  Powers Skill Radar axes, Guide chat, Session Plan, and Upcoming Milestones.
+                  Powers Skill Radar axes, Session Plan, and Upcoming Milestones.
                 </span>
               )}
 

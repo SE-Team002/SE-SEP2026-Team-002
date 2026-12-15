@@ -146,7 +146,7 @@ describe('MentorDashboard', () => {
       screen.getByRole('link', { name: /Open full calendar on mentorship page/i }),
     ).toHaveAttribute('href', '/dashboard/mentor/mentees#schedule-calendar');
     expect(screen.queryByText('Schedule & Availability Calendar')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Open MentorLink Guide/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open MentorLink Spark/i })).toBeInTheDocument();
     expect(await screen.findByText('55% Aligned')).toBeInTheDocument();
     expect(screen.queryByText('Pop out')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show on dashboard/i })).toBeInTheDocument();

@@ -159,7 +159,7 @@ describe('StudentDashboard', () => {
       screen.getByRole('link', { name: /Open full calendar on mentorship page/i }),
     ).toHaveAttribute('href', '/dashboard/student/mentorship#schedule-calendar');
     expect(screen.queryByText('Schedule & Availability Calendar')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Open MentorLink Guide/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open MentorLink Spark/i })).toBeInTheDocument();
     expect(await screen.findByText(/Topic:\s*Distributed Cache Tradeoffs/i)).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByText('04')).toBeInTheDocument();

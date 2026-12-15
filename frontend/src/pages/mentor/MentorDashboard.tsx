@@ -747,8 +747,8 @@ export default function MentorDashboard() {
                 </h2>
                 <p className="text-xs text-black/75 dark:text-white/75 leading-relaxed">
                   {activeTranscript
-                    ? `Transcript synced into Skill Spider Chart, Guide chat, and Session Plan (${activeTranscript.customLessons.length} custom lesson module(s)). Chat with ${activeFirstName} to schedule your first meeting.`
-                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart, personalize Guide chat, and build a custom lesson plan — then chat with ${activeFirstName} to schedule a meeting.`}
+                    ? `Transcript synced into the Skill Spider Chart and Session Plan (${activeTranscript.customLessons.length} custom lesson module(s)). Chat with ${activeFirstName} to schedule your first meeting.`
+                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart and build a custom lesson plan — then chat with ${activeFirstName} to schedule a meeting.`}
                 </p>
               </div>
 
@@ -1354,7 +1354,7 @@ export default function MentorDashboard() {
           onSaved={async () => {
             await refreshActiveMenteeDetails(activeMentee.id);
             setReportToast(
-              `Transcript synced to ${activeMentee.studentName}'s Skill Spider Chart, Guide chat, and Session Plan.`,
+              `Transcript synced to ${activeMentee.studentName}'s Skill Spider Chart and Session Plan.`,
             );
             setTimeout(() => setReportToast(null), 5000);
           }}

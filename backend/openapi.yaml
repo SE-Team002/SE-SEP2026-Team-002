@@ -953,6 +953,58 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /assistant/chat:
+    post:
+      tags: [Sessions]
+      summary: Ask Spark a short mentorship question
+      description: Answers the signed-in student or mentor in a few sentences using that mentorship's skill radar, uploaded transcript, and mentor report. The model key stays on the server.
+      operationId: askAide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  maxLength: 500
+                relationship_id:
+                  type: string
+                  format: uuid
+                history:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                        enum: [user, assistant]
+                      text:
+                        type: string
+      responses:
+        "200":
+          description: A short reply.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      reply:
+                        type: string
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "502":
+          description: The helper could not answer.
+        "503":
+          description: The helper is not configured.
+
   /dashboard/me/session-metrics:
     get:
       tags: [Sessions]
