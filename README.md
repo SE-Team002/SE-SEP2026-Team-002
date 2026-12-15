@@ -44,11 +44,10 @@ Open http://localhost:5173. Vite forwards `/api` and the chat WebSocket to the b
 
 `npm run build` makes the production build (`npm run lint` and `npm run test` run ESLint and Vitest). Backend tests: `cd backend && python -m pytest`. API docs are served at http://localhost:8000/api/docs.
 
-## Branching & Single Source of Truth
+## Branching
 
-- **`vishal/backend`** is the single source of truth for everything under `backend/` (API endpoints, models, Alembic migrations, `openapi.yaml`, and backend tests). Do not edit `backend/` directly on `frontend` or `main`.
-- **`frontend`** is used for UI/client work under `frontend/` and syncs `backend/` strictly from `vishal/backend`.
-- **`main`** is the integrated branch containing verified `vishal/backend` + `frontend` code, enforced by `.github/workflows/backend-source-guard.yml`, `backend-ci.yml`, and `frontend-ci.yml`.
+- **`main`** is the integrated branch for backend and frontend.
+- **`frontend`** / **`vishal/backend`** may still be used for focused work; CI runs via `backend-ci.yml` and `frontend-ci.yml`.
 
 ## What is on the screens
 
