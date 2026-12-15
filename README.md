@@ -4,7 +4,7 @@ Course project for Software Engineering, September 2026. IIT Madras Online BS.
 
 Team name is Tech Titans. Team code is SE-SEP2026-Team-002. This repository holds both the frontend (`frontend/`) and the backend API (`backend/`).
 
-MentorLink is for BS Data Science students who want a mentor, and for alumni who take them on. A student writes what they need help with and sends a request to a mentor. When the mentor accepts, the mentorship becomes active straight away; an admin can later sign off on it or revoke it. A student can have only one active mentor at a time. Chat between a student and a mentor stays private, and admins cannot read it.
+MentorLink is for BS Data Science students who want a mentor, and for alumni who take them on. A student writes what they need help with and sends a request to a mentor. When the mentor accepts, the mentorship becomes active straight away. A student can have only one active mentor at a time. Chat between a student and a mentor stays private, and admins cannot read it.
 
 ## Team
 
@@ -54,7 +54,7 @@ Open http://localhost:5173. Vite forwards `/api` and the chat WebSocket to the b
 
 - **Students:** dashboard, profile and CV upload, mentor discovery with suggested mentors, requests, the active mentorship (sessions, progress, reallotment request), and real-time messages with attachments.
 - **Mentors:** dashboard, profile and availability, incoming requests, mentees, sessions and progress reports, and messages.
-- **Admins:** dashboard and activity heatmap, connections, match approvals, requests, mentors (add, verify, edit, suspend), users, reports and CSV export.
+- **Admins:** dashboard and activity heatmap, connections, reallotments, mentors (add, verify, edit, suspend), users, reports and CSV export.
 
 Mentor suggestions combine rule-based overlap (skills, goals, time slots) with text similarity from the `all-MiniLM-L6-v2` embedding model, computed on the backend.
 

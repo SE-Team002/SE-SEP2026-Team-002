@@ -8,7 +8,7 @@ info:
     career support platform for the IITM Online BS programme.
 
     The API implements the core participation spine: onboarding, student-led
-    mentor discovery, mentor acceptance, admin approval, 1:1 mentorship,
+    mentor discovery, mentor acceptance, 1:1 mentorship,
     session confirmation, progress records, private messaging and
     admin-mediated reallotment.
 
@@ -1694,61 +1694,7 @@ paths:
             schema: {$ref: "#/components/schemas/MentorDecisionInput"}
       responses:
         "200":
-          description: Decision recorded; acceptance creates a pending relationship for admin review.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/MentorshipRequestDecisionResponse"}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "404": {$ref: "#/components/responses/NotFound"}
-        "409": {$ref: "#/components/responses/Conflict"}
-
-  /admin/mentorship-requests:
-    get:
-      tags: [Mentorship Requests, Administration]
-      summary: List the admin mentorship approval queue
-      description: "Lists mentor-accepted mentorship requests awaiting final administrator approval or rejection."
-      operationId: listAdminMentorshipRequests
-      x-api-id: API-054
-      x-user-stories: [Story 2.3, Story 7.1]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/PerPage"
-        - name: status
-          in: query
-          schema: {type: string, enum: [all, pending_mentor, pending_admin, approved, rejected], default: pending_admin}
-      responses:
-        "200":
-          description: Admin review queue with status counts and participant summaries.
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/AdminMentorshipRequestListResponse"}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-
-  /admin/mentorship-requests/{id}/decision:
-    post:
-      tags: [Mentorship Requests, Administration]
-      summary: Admin approves or rejects a mentor-accepted match
-      description: "Records the administrator's approval or rejection of a mentor-accepted request. Rejecting a request whose mentorship is already active ends that mentorship (Match Review \"End pairing\") and requires notes, which are shared with the student and mentor."
-      operationId: decideMentorshipRequestAsAdmin
-      x-api-id: API-055
-      x-user-stories: [Story 2.3, Story 7.1]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: "#/components/schemas/AdminMentorshipDecisionInput"}
-      responses:
-        "200":
-          description: Match approved and activated, or rejected and cancelled.
+          description: Decision recorded. Acceptance activates the mentorship immediately.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/MentorshipRequestDecisionResponse"}
@@ -3268,13 +3214,6 @@ components:
         decision: {type: string, enum: [accept, decline]}
         message: {type: string, maxLength: 2000}
 
-    AdminMentorshipDecisionInput:
-      type: object
-      required: [decision]
-      properties:
-        decision: {type: string, enum: [approve, reject]}
-        notes: {type: string, maxLength: 2000}
-
     MentorCandidateListResponse:
       allOf:
         - $ref: "#/components/schemas/SuccessEnvelope"
@@ -3313,24 +3252,6 @@ components:
               properties:
                 requests: {type: array, items: {$ref: "#/components/schemas/MentorshipRequest"}}
                 pagination: {$ref: "#/components/schemas/Pagination"}
-
-    AdminMentorshipRequestListResponse:
-      allOf:
-        - $ref: "#/components/schemas/SuccessEnvelope"
-        - type: object
-          properties:
-            data:
-              type: object
-              properties:
-                requests: {type: array, items: {$ref: "#/components/schemas/MentorshipRequest"}}
-                pagination: {$ref: "#/components/schemas/Pagination"}
-                status_counts:
-                  type: object
-                  properties:
-                    pending_mentor: {type: integer}
-                    pending_admin: {type: integer}
-                    approved: {type: integer}
-                    rejected: {type: integer}
 
     MentorshipRequestDecisionResponse:
       allOf:

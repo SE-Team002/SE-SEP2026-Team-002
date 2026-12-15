@@ -10,7 +10,6 @@ import {
   ChevronDown,
   GraduationCap,
   Link2,
-  Sparkles,
 } from 'lucide-react';
 import {
   adminApi,
@@ -156,9 +155,6 @@ export default function AdminDashboard() {
       <div className="card-dark p-6 relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-black dark:text-white">User Distribution</h2>
-          <Link to="/dashboard/admin/approvals" className="text-xs font-semibold text-emerald-500 flex items-center gap-1">
-            <Sparkles size={13} /> Match Review
-          </Link>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">

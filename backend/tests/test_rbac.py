@@ -59,7 +59,6 @@ def test_student_cannot_access_mentor_or_admin_endpoints(client, app):
     admin_only_endpoints = [
         "/api/v1/admin/dashboard/statistics",
         "/api/v1/admin/connections",
-        "/api/v1/admin/mentorship-requests",
         "/api/v1/admin/reallotment-requests",
         "/api/v1/admin/participants",
         "/api/v1/admin/reports/summary",
@@ -77,7 +76,6 @@ def test_mentor_cannot_access_admin_endpoints(client, app):
     admin_only_endpoints = [
         "/api/v1/admin/dashboard/statistics",
         "/api/v1/admin/connections",
-        "/api/v1/admin/mentorship-requests",
         "/api/v1/admin/reallotment-requests",
         "/api/v1/admin/participants",
         "/api/v1/admin/reports/summary",
@@ -96,7 +94,6 @@ def test_admin_has_full_admin_access(client, app):
     endpoints = [
         "/api/v1/admin/dashboard/statistics",
         "/api/v1/admin/connections",
-        "/api/v1/admin/mentorship-requests",
         "/api/v1/admin/reallotment-requests",
         "/api/v1/admin/participants",
         "/api/v1/admin/reports/summary",

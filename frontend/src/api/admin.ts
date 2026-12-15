@@ -1,6 +1,5 @@
 import type { StudentDetails } from './students';
 import { apiClient } from './client';
-import type { BackendMentorshipRequest } from './students';
 
 export interface HeatmapCell {
   dayIndex: number;
@@ -85,19 +84,6 @@ export interface AdminConnectionRow {
 }
 
 export const adminApi = {
-  getMentorshipRequests: (params?: { status?: string; page?: number; per_page?: number }) =>
-    apiClient
-      .get<{ data: { requests: BackendMentorshipRequest[]; pagination: Record<string, unknown> } }>(
-        '/v1/admin/mentorship-requests',
-        { params },
-      )
-      .then((r) => r.data.data.requests || []),
-
-  decideMentorshipRequest: (requestId: string, decision: 'approve' | 'reject', notes?: string) =>
-    apiClient
-      .post(`/v1/admin/mentorship-requests/${requestId}/decision`, { decision, notes })
-      .then((r) => r.data),
-
   getAllUsers:(params?: { role?: string; search?: string; page?: number; per_page?: number }) =>
     apiClient
       .get<{ data: { participants: AdminParticipant[]; pagination: Record<string, unknown> } }>(

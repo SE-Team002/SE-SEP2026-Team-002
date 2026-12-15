@@ -409,7 +409,7 @@ def test_mentorship_reject_requires_reason(client, app):
 
 
 def test_student_request_mentor_accept_and_admin_approve(client, app):
-    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(
+    _admin_headers, student_headers, mentor_headers = setup_student_and_mentor(
         client,
         app,
     )
@@ -479,39 +479,6 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
     assert accepted_data["relationship"]["status"] == "active"
     assert accepted_data["student"]["has_active_mentor"] is True
 
-    admin_queue = client.get(
-        "/api/v1/admin/mentorship-requests?status=approved",
-        headers=admin_headers,
-    )
-    assert admin_queue.status_code == 200
-    queue_data = admin_queue.get_json()["data"]
-    assert len(queue_data["requests"]) == 1
-    assert queue_data["status_counts"]["approved"] == 1
-
-    wrong_admin_actor = client.post(
-        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
-        headers=mentor_headers,
-        json={"decision": "approve"},
-    )
-    assert wrong_admin_actor.status_code == 403
-
-    # Approving an already mentor-activated match records the admin sign-off
-    signed_off = client.post(
-        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
-        headers=admin_headers,
-        json={"decision": "approve", "notes": "Already active."},
-    )
-    assert signed_off.status_code == 200, signed_off.get_json()
-    assert signed_off.get_json()["data"]["relationship"]["status"] == "active"
-
-    # A second approval is a duplicate decision
-    duplicate_approval = client.post(
-        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
-        headers=admin_headers,
-        json={"decision": "approve"},
-    )
-    assert duplicate_approval.status_code == 409
-
     approved_list = client.get(
         "/api/v1/students/me/mentorship-requests?status=approved",
         headers=student_headers,
@@ -528,7 +495,7 @@ def test_student_request_mentor_accept_and_admin_approve(client, app):
 
 
 def test_mentor_decline_and_admin_reject_paths(client, app):
-    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(
+    _admin_headers, student_headers, mentor_headers = setup_student_and_mentor(
         client,
         app,
     )
@@ -564,13 +531,6 @@ def test_mentor_decline_and_admin_reject_paths(client, app):
     assert declined.status_code == 200
     assert declined.get_json()["data"]["request"]["flow_status"] == "rejected"
 
-    rejected = client.get(
-        "/api/v1/admin/mentorship-requests?status=rejected",
-        headers=admin_headers,
-    )
-    assert rejected.status_code == 200
-    assert rejected.get_json()["data"]["status_counts"]["rejected"] == 1
-
     second = client.post(
         "/api/v1/students/me/mentorship-requests",
         headers=student_headers,
@@ -585,23 +545,12 @@ def test_mentor_decline_and_admin_reject_paths(client, app):
         json={"decision": "accept"},
     )
     assert accepted.status_code == 200, accepted.get_json()
-
-    admin_rejected = client.post(
-        f"/api/v1/admin/mentorship-requests/{second_id}/decision",
-        headers=admin_headers,
-        json={"decision": "reject", "notes": "Capacity needs review."},
-    )
-    assert admin_rejected.status_code == 200, admin_rejected.get_json()
-    data = admin_rejected.get_json()["data"]
-    assert data["request"]["flow_status"] == "rejected"
-    assert data["relationship"]["status"] == "cancelled"
+    assert accepted.get_json()["data"]["relationship"]["status"] == "active"
 
     with app.app_context():
         actions = {entry.action for entry in AuditLog.query.all()}
-        assert {
-            "mentorship_request.mentor_decline",
-            "mentorship_request.admin_decline",
-        } <= actions
+        assert "mentorship_request.mentor_decline" in actions
+        assert "mentorship_request.admin_decline" not in actions
 
 
 # ---------------------------------------------------------------------------

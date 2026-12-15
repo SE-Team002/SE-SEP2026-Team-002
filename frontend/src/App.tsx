@@ -35,7 +35,6 @@ const AdminMentors = lazy(() => import('@/pages/admin/AdminMentors'));
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers'));
 const AdminReports = lazy(() => import('@/pages/admin/AdminReports'));
 const AdminProfile = lazy(() => import('@/pages/admin/AdminProfile'));
-const AdminMatchApprovals = lazy(() => import('@/pages/admin/AdminMatchApprovals'));
 
 // Pages are loaded on demand so each role only downloads its own screens.
 function PageLoader() {
@@ -116,7 +115,6 @@ export default function App() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={page(AdminDashboard)} />
           <Route path="connections" element={page(AdminConnections)} />
-          <Route path="matches" element={page(AdminMatchApprovals)} />
           <Route path="requests" element={page(AdminRequests)} />
           <Route path="mentors" element={page(AdminMentors)} />
           <Route path="users" element={page(AdminUsers)} />
@@ -127,7 +125,6 @@ export default function App() {
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={page(AdminDashboard)} />
           <Route path="connections" element={page(AdminConnections)} />
-          <Route path="matches" element={page(AdminMatchApprovals)} />
           <Route path="requests" element={page(AdminRequests)} />
           <Route path="mentors" element={page(AdminMentors)} />
           <Route path="users" element={page(AdminUsers)} />

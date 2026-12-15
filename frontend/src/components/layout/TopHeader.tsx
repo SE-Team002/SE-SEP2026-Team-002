@@ -8,7 +8,12 @@ import NotificationDropdown from './NotificationDropdown';
 export default function TopHeader() {
   const { user } = useAuth();
   const { isDark, setTheme } = useTheme();
-  const messagesPath = user?.role === 'mentor' ? '/dashboard/mentor/messages' : user?.role === 'student' ? '/dashboard/student/messages' : '/dashboard/admin/connections';
+  const messagesPath =
+    user?.role === 'mentor'
+      ? '/dashboard/mentor/messages'
+      : user?.role === 'student'
+        ? '/dashboard/student/messages'
+        : null;
 
   return (
     <header className="glass-floating-header gloss-green mx-4 sm:mx-6 mt-3.5 mb-1.5 flex items-center justify-end px-6 sm:px-8 py-[15px] min-h-[71px] min-w-0 transition-colors rounded-full border border-[#143026]/15 dark:border-white/20 relative select-none shrink-0 z-30">
@@ -55,13 +60,15 @@ export default function TopHeader() {
           </button>
         </div>
 
-        <Link
-          to={messagesPath}
-          aria-label="Messages"
-          className="relative p-2.5 rounded-full bg-white/70 hover:bg-white text-[#143026] border border-[#143026]/10 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/20 backdrop-blur-md transition shadow-xs shrink-0"
-        >
-          <Mail size={15} />
-        </Link>
+        {messagesPath && (
+          <Link
+            to={messagesPath}
+            aria-label="Messages"
+            className="relative p-2.5 rounded-full bg-white/70 hover:bg-white text-[#143026] border border-[#143026]/10 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/20 backdrop-blur-md transition shadow-xs shrink-0"
+          >
+            <Mail size={15} />
+          </Link>
+        )}
 
         {/* Interactive Notification Dropdown */}
         <NotificationDropdown />

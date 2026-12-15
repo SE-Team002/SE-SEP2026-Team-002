@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { LayoutDashboard, Network, Users, UserCheck, LogOut, RefreshCw, ClipboardCheck, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Network, Users, UserCheck, LogOut, RefreshCw, BarChart3 } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
@@ -7,7 +7,6 @@ import TopHeader from './TopHeader';
 
 const menuItems = [
   { to: '/dashboard/admin/dashboard', icon: LayoutDashboard, label: 'Ecosystem' },
-  { to: '/dashboard/admin/matches', icon: ClipboardCheck, label: 'Match Review' },
   { to: '/dashboard/admin/connections', icon: Network, label: 'Allotments' },
   { to: '/dashboard/admin/requests', icon: RefreshCw, label: 'Reallotments' },
   { to: '/dashboard/admin/mentors', icon: UserCheck, label: 'Mentors Pool' },
