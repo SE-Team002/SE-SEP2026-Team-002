@@ -5,7 +5,14 @@ import uuid as _uuid
 from flask import current_app, request
 
 from app.api import api_bp
-from app.services.assistant import build_context, complete_chat, resolve_relationship
+from app.services.assistant import (
+    build_context,
+    complete_chat,
+    mentions_other_student,
+    other_student_names,
+    resolve_relationship,
+)
+from app.services.spark_cache import publish_dossier
 from app.utils.auth import current_user, roles_required
 from app.utils.responses import error, success
 from app.utils.validation import json_body
@@ -46,6 +53,15 @@ def assistant_chat():
         return error("Spark is not available right now.", 503)
 
     context = build_context(user, relationship)
+    if relationship is not None:
+        context = publish_dossier(relationship.id, context)
+        others = other_student_names(relationship)
+        if mentions_other_student(message, others):
+            student_name = context.get("student") or "this student"
+            return success(
+                data={"reply": f"This chat only covers {student_name}. I don't have anyone else's notes here."}
+            )
+
     try:
         reply = complete_chat(context, message.strip(), history[:6])
     except Exception:

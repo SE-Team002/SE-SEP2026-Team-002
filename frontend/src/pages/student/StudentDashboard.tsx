@@ -738,7 +738,7 @@ export default function StudentDashboard() {
         />
       )}
 
-      <MentorAssistant role="student" />
+      <MentorAssistant role="student" activeMenteeId={relationshipId} />
     </div>
   );
 }

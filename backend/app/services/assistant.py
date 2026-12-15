@@ -9,7 +9,10 @@ from flask import current_app
 from app.extensions import db
 from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
+from app.models.session import MentorshipSession
+from app.models.user import User
 from app.services.mentorship import compute_skill_bridge, pair_role
+from app.utils.auth import enum_value
 
 TRANSCRIPT_START = "[TRANSCRIPT_V1]"
 TRANSCRIPT_END = "[/TRANSCRIPT_V1]"
@@ -19,11 +22,12 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
 SYSTEM_PROMPT = (
     "You are Spark. Write the way a classmate would text. Two short sentences. "
-    "Use only the notes. First sentence: one thing going well. Second sentence: the next thing to practice. "
+    "Use only the dossier. If a fact is not in the dossier, say you do not have that on file. "
+    "Never mention a student or mentor who is not named in the dossier. Never guess. "
+    "First sentence: one thing going well. Second sentence: the next thing to practice. "
     "If the asker is the mentor, use the student's name. If the asker is the student, say you. "
     "Mentor example: Rohan's Python is in good shape. Next session, work on Blockchain with him. "
     "Student example: Your Python is in good shape. Next, spend time on Blockchain. "
-    "Do not praise, hype, or add advice beyond those two sentences. "
     "Never use numbers, decimals, or the words alignment, target, tier, core, gap, currently, hey, solid, level, or fast. "
     "No bullets, headings, or dashes."
 )
@@ -159,6 +163,27 @@ def build_context(user, relationship):
             if transcript and report and len(tasks) >= 5:
                 break
 
+    sessions = []
+    latest_note = None
+    if relationship is not None:
+        session_rows = (
+            MentorshipSession.query.filter_by(relationship_id=relationship.id)
+            .order_by(MentorshipSession.scheduled_at.desc())
+            .limit(4)
+            .all()
+        )
+        for sess in session_rows:
+            when = sess.scheduled_at.date().isoformat() if sess.scheduled_at else ""
+            sessions.append(
+                {
+                    "topic": _clip(sess.topic, 80),
+                    "status": _clip(enum_value(sess.status), 20),
+                    "when": when,
+                }
+            )
+            if latest_note is None and (sess.mentor_feedback or "").strip():
+                latest_note = _clip(sess.mentor_feedback, 240)
+
     return {
         "viewer_role": role or "unpaired",
         "student": bridge.get("student_name"),
@@ -170,6 +195,8 @@ def build_context(user, relationship):
         "transcript": transcript,
         "mentor_report": report,
         "recent_tasks": tasks,
+        "sessions": sessions,
+        "latest_note": latest_note,
     }
 
 
@@ -182,26 +209,39 @@ def _trim_reply(text):
     return " ".join(sentences[:2])
 
 
-def _history_messages(history):
-    cleaned = []
-    for item in history or []:
-        if not isinstance(item, dict):
-            continue
-        role = item.get("role")
-        text = _clip(item.get("text"), 300)
-        if role not in {"user", "assistant"} or not text:
-            continue
-        if cleaned and cleaned[-1]["role"] == role:
-            continue
-        cleaned.append({"role": role, "content": text})
-        if len(cleaned) == 6:
-            break
-    while cleaned and cleaned[0]["role"] != "user":
-        cleaned.pop(0)
-    return cleaned
+def other_student_names(relationship):
+    """Names from this mentor's other pairs. Never sent to the model."""
+    if relationship is None:
+        return []
+    rows = (
+        MentorshipRelationship.query.filter(
+            MentorshipRelationship.id != relationship.id,
+            MentorshipRelationship.mentor_id == relationship.mentor_id,
+        ).all()
+    )
+    names = []
+    for row in rows:
+        student = db.session.get(User, row.student_id)
+        label = (student.display_name or "").strip() if student else ""
+        if label:
+            names.append(label)
+    return names
+
+
+def mentions_other_student(question, names):
+    text = question or ""
+    for name in names:
+        cleaned = name.strip()
+        if len(cleaned) >= 3 and cleaned.casefold() in text.casefold():
+            return True
+        first = cleaned.split()[0] if cleaned else ""
+        if len(first) >= 4 and re.search(rf"\b{re.escape(first)}\b", text, re.IGNORECASE):
+            return True
+    return False
 
 
 def complete_chat(context, message, history):
+    del history  # Browser history is not a source of facts. The dossier is.
     api_key = (current_app.config.get("ANTHROPIC_API_KEY") or "").strip()
     if not api_key:
         raise RuntimeError("missing_key")
@@ -209,18 +249,24 @@ def complete_chat(context, message, history):
     model = current_app.config.get("ANTHROPIC_MODEL") or "claude-haiku-4-5"
     question = _clip(message, 500)
     if context.get("viewer_role") == "mentor":
-        audience = "The mentor is asking. Talk to the mentor about the student."
+        audience = "The mentor is asking. Talk to the mentor about the student in the dossier."
     elif context.get("viewer_role") == "student":
-        audience = "The student is asking. Talk to the student as you."
+        audience = "The student is asking. Talk to the student as you. Use only this dossier."
     else:
         audience = "No mentorship is on file. Say that plainly."
-    user_turn = audience + "\nNotes:\n" + json.dumps(context, ensure_ascii=True) + "\n\nQuestion: " + question
+    user_turn = (
+        audience
+        + "\nDossier for this pair only:\n"
+        + json.dumps(context, ensure_ascii=True)
+        + "\n\nQuestion: "
+        + question
+    )
     payload = {
         "model": model,
         "max_tokens": 70,
         "temperature": 0.2,
         "system": SYSTEM_PROMPT,
-        "messages": [*_history_messages(history), {"role": "user", "content": user_turn}],
+        "messages": [{"role": "user", "content": user_turn}],
     }
     response = requests.post(
         ANTHROPIC_URL,
@@ -265,4 +311,9 @@ def resolve_relationship(user, relationship_id):
         query = query.filter_by(mentor_id=user.id)
     else:
         return None, None, None
-    return query.order_by(MentorshipRelationship.started_at.desc()).first(), None, None
+    rows = query.order_by(MentorshipRelationship.started_at.desc()).all()
+    if len(rows) > 1:
+        if str(role_name) == "mentor":
+            return None, "Choose one mentee before asking Spark.", 409
+        return None, "Choose one mentorship before asking Spark.", 409
+    return (rows[0] if rows else None), None, None
