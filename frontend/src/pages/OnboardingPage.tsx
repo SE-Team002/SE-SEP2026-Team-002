@@ -319,10 +319,10 @@ export default function OnboardingPage() {
         </div>
 
         {/* Brand */}
-        <div className="relative z-10 flex items-center gap-3">
+        <Link to="/" aria-label="MentorLink home" className="relative z-10 flex items-center gap-3 hover:opacity-90 transition-opacity">
           <BrandMark className="h-12 w-16" />
           <span className="font-bold hero-white text-xl tracking-tight">MentorLink</span>
-        </div>
+        </Link>
 
         {/* Minimal Bottom Info */}
         <div className="relative z-10 max-w-xl">

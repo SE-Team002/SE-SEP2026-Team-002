@@ -22,15 +22,16 @@ ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
 SYSTEM_PROMPT = (
     "You are Spark, the helper inside MentorLink. "
-    "Answer at the length the question needs. A simple question gets a direct answer. "
-    "If they ask for detail, explain in a few plain paragraphs. Do not pad, and do not cut a real explanation short. "
+    "Answer in short points. Put each fact on its own line, starting with '- '. "
+    "A simple question gets two or three points. A detailed question can use more points. "
+    "Do not write a paragraph. Do not use a long dash. "
     "Use the dossier for this student's skills, tasks, sessions, transcript, and report. "
     "Use the app guide for how MentorLink works, and name the screen. "
     "If a fact is in neither, say you do not have that on file. "
     "Stay faithful to the wording of the dossier. If a skill needs work, or the pace is early, say that. "
     "Do not claim they are ahead, fast, or doing better than the dossier says. "
     "Never mention another student's notes. Never invent scores, sessions, tasks, or steps. "
-    "Write in plain sentences. Do not use markdown, stars, or headings. "
+    "Write plain words. Do not use markdown, stars, or headings. "
     "When talking to a mentor, copy the student's name from the dossier. When talking to a student, say you."
 )
 
@@ -226,11 +227,24 @@ def build_context(user, relationship):
 
 
 def _trim_reply(text):
-    cleaned = (text or "").replace("\r\n", "\n").replace("**", "").strip()
+    cleaned = (text or "").replace("\r\n", "\n").replace("**", "")
+    cleaned = cleaned.replace("—", ". ").replace("–", ". ")
     cleaned = re.sub(r"(?m)^#+\s*", "", cleaned)
-    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    return cleaned.strip()
+    cleaned = re.sub(r"(?m)^\s*[\*\u2022]\s+", "- ", cleaned)
+    lines = [re.sub(r"\s+", " ", line).strip(" -") for line in cleaned.split("\n")]
+    lines = [line for line in lines if line]
+    if len(lines) > 1:
+        points = []
+        for line in lines:
+            body = line[2:].strip() if line.startswith("- ") else line
+            if body:
+                points.append(f"- {body}")
+        return "\n".join(points)
+    blob = re.sub(r"\s+", " ", " ".join(lines)).strip()
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", blob) if part.strip()]
+    if len(sentences) <= 1:
+        return blob
+    return "\n".join(f"- {sentence}" for sentence in sentences)
 
 
 def other_student_names(relationship):

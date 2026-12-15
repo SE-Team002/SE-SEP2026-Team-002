@@ -74,7 +74,9 @@ def test_aide_grounds_a_short_answer_in_radar_transcript_and_report(client, app,
         json={"message": "What should I practice?", "relationship_id": relationship_id},
     )
     assert asked.status_code == 200, asked.get_json()
-    assert asked.get_json()["data"]["reply"] == "Practice Blockchain next. The report says you are on track."
+    assert asked.get_json()["data"]["reply"] == (
+        "- Practice Blockchain next.\n- The report says you are on track."
+    )
 
     prompt = captured["json"]["messages"][-1]["content"]
     assert "Blockchain" in prompt

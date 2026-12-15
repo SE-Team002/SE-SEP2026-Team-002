@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink } from 'react-router-dom';
+import { Outlet, NavLink, Link } from 'react-router-dom';
 import { LayoutDashboard, Handshake, MessageSquare, LogOut, Search } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import { messagesApi } from '@/api/messages';
@@ -51,7 +51,7 @@ export default function StudentLayout() {
   ];
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
+    <div className="dashboard-palette flex h-screen overflow-hidden text-black dark:text-white">
       {/* Glass Sidebar with Unified Emerald Gradient & Botanical Artwork */}
       <aside className="glass-sidebar relative w-64 flex flex-col shrink-0 overflow-hidden border-r border-black/10 dark:border-white/10 select-none">
         {/* Background Layer: Continuous Emerald Gradient Canvas */}
@@ -75,10 +75,14 @@ export default function StudentLayout() {
         {/* Sidebar Interactive Content Layer */}
         <div className="relative z-10 flex flex-col h-full text-black dark:text-white">
           {/* Brand */}
-          <div className="gloss-green flex items-center gap-2.5 px-6 py-5 min-w-0">
+          <Link
+            to="/"
+            aria-label="MentorLink home"
+            className="gloss-green flex items-center gap-2.5 px-6 py-5 min-w-0 hover:opacity-90 transition-opacity"
+          >
             <BrandMark className="h-10 w-14 shrink-0" />
             <span className="font-bold text-base tracking-tight min-w-0 truncate">MentorLink</span>
-          </div>
+          </Link>
 
           {/* Navigation */}
           <div className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">

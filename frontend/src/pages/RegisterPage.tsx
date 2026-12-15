@@ -43,10 +43,10 @@ export default function RegisterPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#0d1c12]/95 via-[#102216]/55 to-[#102216]/65 dark:from-[#08090c]/95 dark:via-[#08090c]/45 dark:to-[#08090c]/60" />
         </div>
 
-        <div className="relative z-10 flex items-center gap-3">
+        <Link to="/" aria-label="MentorLink home" className="relative z-10 flex items-center gap-3 hover:opacity-90 transition-opacity">
           <BrandMark className="h-12 w-16" />
           <span className="font-bold hero-white text-xl tracking-tight">MentorLink</span>
-        </div>
+        </Link>
 
         <div className="relative z-10 max-w-xl">
           <h1 className="text-3xl sm:text-5xl font-extrabold hero-white tracking-tight leading-tight">

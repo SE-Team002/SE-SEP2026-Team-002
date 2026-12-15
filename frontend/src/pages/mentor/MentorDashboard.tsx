@@ -12,7 +12,6 @@ import {
   Plus,
   Sparkles,
   Target,
-  Users,
   Video,
   XCircle,
 } from 'lucide-react';
@@ -518,13 +517,6 @@ export default function MentorDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link
-                to="/dashboard/mentor/mentees"
-                className="btn-secondary py-2 px-3 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Users size={14} />
-                <span>All Mentees</span>
-              </Link>
               {activeMentee && (
                 <Link
                   to={`/dashboard/mentor/messages?mentee=${activeMentee.id}`}
