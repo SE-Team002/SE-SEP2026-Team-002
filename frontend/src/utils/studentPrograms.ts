@@ -13,27 +13,18 @@ export interface StudentLevelOption {
   value: StudentLevel;
   label: string;
   badge: string;
-  description: string;
 }
 
 export const STUDENT_LEVEL_OPTIONS: readonly StudentLevelOption[] = [
   {
-    value: 'Foundation',
-    label: 'Foundation Level',
-    badge: 'Foundation',
-    description: 'Core fundamentals & early coursework',
-  },
-  {
     value: 'Diploma',
     label: 'Diploma Level',
     badge: 'Diploma',
-    description: 'Applied projects & diploma specialization',
   },
   {
     value: 'Degree',
     label: 'Degree Level',
     badge: 'Degree',
-    description: 'Advanced BSc / BS degree track',
   },
 ];
 
@@ -144,7 +135,6 @@ export function normalizeStudentDegree(raw?: string | null): StudentDegreeProgra
 
 export function normalizeStudentLevel(raw?: string | null): StudentLevel {
   const value = (raw || '').toLowerCase();
-  if (value.includes('foundation')) return 'Foundation';
   if (value.includes('diploma')) return 'Diploma';
   return 'Degree';
 }

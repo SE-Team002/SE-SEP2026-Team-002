@@ -21,7 +21,7 @@ export default function StatusStep({
 }: Props) {
   const levelGroupId = useId();
   const activeOption =
-    STUDENT_LEVEL_OPTIONS.find((opt) => opt.value === studentLevel) ?? STUDENT_LEVEL_OPTIONS[2];
+    STUDENT_LEVEL_OPTIONS.find((opt) => opt.value === studentLevel) ?? STUDENT_LEVEL_OPTIONS[1];
 
   return (
     <div className="hazy-glass-card p-5 sm:p-7 space-y-5 relative z-10">
@@ -56,7 +56,7 @@ export default function StatusStep({
             Academic Level <span aria-hidden="true">*</span>
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {STUDENT_LEVEL_OPTIONS.map((option) => {
               const selected = studentLevel === option.value;
               return (
@@ -77,8 +77,6 @@ export default function StatusStep({
               );
             })}
           </div>
-
-          <p className="text-xs hazy-subtitle">{activeOption.description}</p>
         </div>
       )}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Plus, X, Search, UserCheck, UserX, Ban, RotateCcw } from 'lucide-react';
 import { adminApi, type AdminMentorRow } from '@/api/admin';
+import { MAX_MENTOR_CAPACITY } from '@/utils/mentorAvailability';
 
 type AccountAction = 'active' | 'suspended' | 'deactivated';
 
@@ -212,7 +213,7 @@ export default function AdminMentors() {
 
               <div className="flex items-center justify-between pt-2 border-t border-black/10 dark:border-white/10 text-xs">
                 <span className="font-mono text-black/60 dark:text-white/60">
-                  Capacity: {m.active_mentee_count || 0}/{m.max_mentees || 0}
+                  Capacity: {m.active_mentee_count || 0}/{Math.min(MAX_MENTOR_CAPACITY, m.max_mentees || 0)}
                 </span>
                 <div className="flex items-center gap-2">
                   {m.account_status === 'pending_approval' ? (

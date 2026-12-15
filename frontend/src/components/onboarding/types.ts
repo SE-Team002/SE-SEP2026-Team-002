@@ -1,6 +1,6 @@
 export type OnboardingStep = 'role' | 'verify' | 'profile' | 'schedule' | 'allotment';
 export type Role = 'student' | 'mentor';
-export type StudentLevel = 'Foundation' | 'Diploma' | 'Degree';
+export type StudentLevel = 'Diploma' | 'Degree';
 
 export const STUDENT_STEPS: readonly OnboardingStep[] = ['role', 'verify', 'profile', 'allotment'];
 export const MENTOR_STEPS: readonly OnboardingStep[] = ['role', 'verify', 'profile', 'schedule', 'allotment'];

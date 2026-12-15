@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download, FileText, Loader2, MessageSquare, Paperclip, Search, Send } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { messagesApi } from '@/api/messages';
@@ -44,10 +45,13 @@ function formatFileSize(bytes?: number | null) {
 
 export default function MentorMessages() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const targetMenteeParam = searchParams.get('mentee');
+  const draftParam = searchParams.get('draft');
   const [chats, setChats] = useState<MenteeChat[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(draftParam || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -57,6 +61,12 @@ export default function MentorMessages() {
   const [notice, setNotice] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (draftParam) {
+      setInput((current) => current || draftParam);
+    }
+  }, [draftParam]);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +95,10 @@ export default function MentorMessages() {
         if (!active) return;
         setChats(loaded);
         if (loaded.length > 0) {
-          setSelectedId(loaded[0].relationshipId);
+          const matching = targetMenteeParam
+            ? loaded.find((c) => c.relationshipId === targetMenteeParam)
+            : null;
+          setSelectedId(matching ? matching.relationshipId : loaded[0].relationshipId);
         } else {
           setNotice('No mentees assigned yet. Conversations appear after allotment.');
         }
@@ -100,7 +113,7 @@ export default function MentorMessages() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [targetMenteeParam]);
 
   const selectedChat = chats.find((chat) => chat.relationshipId === selectedId) || null;
 

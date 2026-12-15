@@ -146,9 +146,9 @@
   }
 
   .tracker-card {
-    background: #123a29 !important;
-    border: 1px solid rgba(16, 185, 129, 0.25) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+    background: linear-gradient(155deg, #0e3324 0%, #081e15 100%) !important;
+    border: 1px solid rgba(52, 211, 153, 0.36) !important;
+    box-shadow: 0 10px 28px rgba(6, 36, 23, 0.28) !important;
     color: #ffffff !important;
   }
 }
@@ -290,7 +290,7 @@ html.dark .sidebar-emerald-canvas {
 
 html:not(.dark) .sidebar-emerald-canvas,
 html.light .sidebar-emerald-canvas {
-  background: linear-gradient(180deg, #f6f9f7 0%, #2d5337 100%) !important;
+  background: linear-gradient(180deg, #f6f9f7 0%, #eef5f0 56%, #2d5337 100%) !important;
 }
 
 .sidebar-illustration-layer {
@@ -304,6 +304,12 @@ html.light .sidebar-emerald-canvas {
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+}
+
+html:not(.dark) .sidebar-illustration-layer,
+html.light .sidebar-illustration-layer {
+  -webkit-mask-image: linear-gradient(to top, #000000 0%, #000000 36%, transparent 64%);
+  mask-image: linear-gradient(to top, #000000 0%, #000000 36%, transparent 64%);
 }
 
 html:not(.dark) .glass-sidebar,
@@ -644,6 +650,7 @@ html.dark .modal-glass-backdrop {
 }
 
 html.dark .fixed.inset-0 .card,
+html.dark dialog .card,
 html.dark .modal-glass {
   background: #161a20 !important;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
@@ -810,6 +817,10 @@ html.dark .striped-bar {
 /* 1. Emerald Elements: ALWAYS WHITE TEXT in both modes */
 .btn-primary,
 .btn-primary *,
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .bg-emerald-600,
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .bg-emerald-600 *,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .bg-emerald-600,
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .bg-emerald-600 *,
 .badge-emerald,
 .badge-emerald *,
 .nav-active,
@@ -839,7 +850,11 @@ div.bg-emerald-600.rounded-2xl {
   color: #000000 !important;
 }
 
-/* 3. Time Tracker Card: ALWAYS WHITE TEXT in both modes */
+/* 3. Time Tracker / Skill-Bridge Card: ALWAYS WHITE TEXT in both modes (even nested inside light .card modals) */
+html:not(.dark) .card .tracker-card.tracker-card,
+html:not(.dark) .card .tracker-card.tracker-card *:not(button),
+html.light .card .tracker-card.tracker-card,
+html.light .card .tracker-card.tracker-card *:not(button),
 .tracker-card,
 .tracker-card p,
 .tracker-card span,
@@ -847,17 +862,47 @@ div.bg-emerald-600.rounded-2xl {
 .tracker-card * {
   color: #ffffff !important;
 }
+html:not(.dark) .card .tracker-card.tracker-card .text-white\/80,
+html.light .card .tracker-card.tracker-card .text-white\/80,
 .tracker-card .text-white\/80 {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+html:not(.dark) .card .tracker-card.tracker-card .text-white\/60,
+html.light .card .tracker-card.tracker-card .text-white\/60,
+.tracker-card .text-white\/60 {
   color: rgba(255, 255, 255, 0.8) !important;
 }
-.tracker-card .text-white\/60 {
-  color: rgba(255, 255, 255, 0.6) !important;
+html:not(.dark) .card .tracker-card.tracker-card .text-emerald-200,
+html.light .card .tracker-card.tracker-card .text-emerald-200,
+.tracker-card .text-emerald-200 {
+  color: #a7f3d0 !important;
+}
+html:not(.dark) .card .tracker-card.tracker-card .text-emerald-300,
+html.light .card .tracker-card.tracker-card .text-emerald-300,
+.tracker-card .text-emerald-300 {
+  color: #6ee7b7 !important;
+}
+html:not(.dark) .card .tracker-card.tracker-card .text-emerald-100\/90,
+html.light .card .tracker-card.tracker-card .text-emerald-100\/90,
+.tracker-card .text-emerald-100\/90 {
+  color: rgba(209, 250, 229, 0.92) !important;
 }
 .tracker-card button {
   color: #000000 !important;
 }
 .tracker-card button * {
   color: #000000 !important;
+}
+.tracker-card button.tracker-ghost-btn,
+.tracker-card button.tracker-ghost-btn * {
+  color: #ffffff !important;
+}
+.tracker-card button.tracker-ghost-btn:disabled,
+.tracker-card button.tracker-ghost-btn:disabled * {
+  color: rgba(255, 255, 255, 0.75) !important;
+}
+.tracker-card button.tracker-ghost-btn .text-emerald-300 {
+  color: #6ee7b7 !important;
 }
 
 html:not(.dark) h1.hero-white,
@@ -1181,4 +1226,15 @@ html {
 html:not(.dark) .rb-tab-btn[aria-selected="true"]::after,
 html.light .rb-tab-btn[aria-selected="true"]::after {
   border-block-end-color: #059669;
+}
+
+/* Native modal dialog top-layer backdrop and scroll-chaining guard */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }

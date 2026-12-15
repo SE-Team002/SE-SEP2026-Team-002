@@ -56,7 +56,7 @@ describe('OnboardingPage', () => {
     expect(update.mock.calls[0][0].seeking_mentor).toBe(true);
   });
 
-  it('supports Foundation/Diploma/Degree tags and degree-specific mentorship domains for students', async () => {
+  it('supports Diploma/Degree tags without subtext and degree-specific mentorship domains for students', async () => {
     const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
       {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
     );
@@ -66,11 +66,19 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: /Student/ }));
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(screen.getByRole('button', { name: 'Foundation Level' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Diploma Level' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Degree Level' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Foundation/i })).not.toBeInTheDocument();
+    const diplomaBtn = screen.getByRole('button', { name: 'Diploma Level' });
+    const degreeBtn = screen.getByRole('button', { name: 'Degree Level' });
+    expect(diplomaBtn).toBeInTheDocument();
+    expect(degreeBtn).toBeInTheDocument();
+    expect(
+      diplomaBtn.compareDocumentPosition(degreeBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(/Advanced BSc/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Core fundamentals/i)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Diploma Level' }));
+    await user.click(diplomaBtn);
+    expect(screen.queryByText(/Applied projects/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Proceed' }));
 
     const degreeSelect = screen.getByLabelText(/Degree Track/i);

@@ -9,9 +9,15 @@ export interface MentorshipSessionItem {
   status: string;
   mentor_confirmed?: boolean;
   student_confirmed?: boolean;
+  mentor_confirmed_at?: string | null;
+  student_confirmed_at?: string | null;
+  completed_at?: string | null;
   action_items?: string[];
+  notes?: string | null;
+  mentor_feedback?: string | null;
   discussion_summary?: string | null;
   meeting_link?: string | null;
+  created_at?: string | null;
 }
 
 export interface ProgressEntry {
@@ -22,6 +28,10 @@ export interface ProgressEntry {
   notes?: string | null;
   progress_percent?: number;
   task_completed?: boolean;
+  overall_progress?: 'on_track' | 'needs_attention' | 'excellent' | string | null;
+  goals_achieved?: string | null;
+  recommendation?: string | null;
+  created_by?: string | null;
   created_at?: string | null;
 }
 
@@ -38,13 +48,35 @@ export interface SessionMetricsResponse {
 
 export interface SkillBridgeResponse {
   paired?: boolean;
+  perspective?: 'student' | 'mentor';
+  relationship_id?: string | null;
+  student_name?: string | null;
+  mentor_name?: string | null;
+  mentor_role?: string | null;
+  mentor_company?: string | null;
+  target_role?: string | null;
   alignment_percent?: number;
+  counts?: {
+    shared_core: number;
+    bridged: number;
+    in_progress: number;
+    target_gaps: number;
+    mentor_stack_total: number;
+  };
+  latest_signal?: {
+    type: string;
+    author: string;
+    text: string;
+    date: string | null;
+  } | null;
   next_topic?:
     | string
     | {
         title: string;
         reason?: string;
         focus_skill?: string | null;
+        suggested_duration_minutes?: number;
+        all_gaps_bridged?: boolean;
         agenda?: string[];
       }
     | null;
@@ -84,6 +116,8 @@ export interface SessionPlanItem {
   /** True when the mentor changed the AI wording; ai_* keep the original. */
   edited_by_mentor?: boolean;
   ai_title?: string;
+  ai_objective?: string;
+  ai_duration_minutes?: number;
 }
 
 /** A free upcoming time taken from the mentor's weekly availability. */
@@ -126,15 +160,38 @@ export const mentorshipsApi = {
       .post<{ data: { session: MentorshipSessionItem } }>(`/v1/mentorships/${relationshipId}/sessions`, data)
       .then((r) => r.data.data.session),
 
-  confirmAttendance: (sessionId: string) =>
+  confirmAttendance: (
+    sessionId: string,
+    payload?: { confirmed?: boolean; conducted_at?: string; feedback_notes?: string },
+  ) =>
     apiClient
-      .post(`/v1/sessions/${sessionId}/attendance`, { confirmed: true })
+      .post<{ data?: { session?: MentorshipSessionItem } }>(`/v1/sessions/${sessionId}/attendance`, {
+        confirmed: payload?.confirmed ?? true,
+        ...(payload?.conducted_at ? { conducted_at: payload.conducted_at } : {}),
+        ...(payload?.feedback_notes ? { feedback_notes: payload.feedback_notes } : {}),
+      })
       .then((r) => r.data),
 
   logSession: (
     sessionId: string,
-    data: { discussion_summary: string; action_items?: string[]; duration_minutes?: number },
+    data: {
+      topic_summary?: string;
+      notes?: string;
+      action_items?: string[] | string;
+      duration_minutes?: number;
+    },
   ) => apiClient.post(`/v1/sessions/${sessionId}/log`, data).then((r) => r.data),
+
+  createProgressReport: (
+    relationshipId: string,
+    data: {
+      overall_progress: 'on_track' | 'needs_attention' | 'excellent';
+      goals_achieved: string;
+      recommendation: string;
+      goal_title?: string;
+      milestone?: string;
+    },
+  ) => apiClient.post(`/v1/mentorships/${relationshipId}/progress-reports`, data).then((r) => r.data),
 
   getProgress: (relationshipId: string): Promise<ProgressEntry[]> =>
     apiClient

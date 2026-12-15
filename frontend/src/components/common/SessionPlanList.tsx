@@ -1,6 +1,19 @@
 import { useState } from 'react';
-import { CheckCircle2, CalendarClock, Sparkles, Pencil, Check, X, CalendarPlus, RotateCcw, Trash2, CalendarX } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarPlus,
+  Check,
+  CheckCircle2,
+  Clock,
+  Pencil,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  X,
+  XCircle,
+} from 'lucide-react';
 import type { SessionPlan, SessionPlanItem } from '@/api/mentorships';
+import { formatSuggestedDuration } from '@/utils/format';
 
 interface SessionPlanListProps {
   plan: SessionPlan;
@@ -28,9 +41,25 @@ interface Draft {
 }
 
 const STATUS_STYLE = {
-  done: { icon: CheckCircle2, label: 'Done', className: 'text-emerald-500' },
-  scheduled: { icon: CalendarClock, label: 'Scheduled', className: 'text-sky-500' },
-  suggested: { icon: Sparkles, label: 'Suggested', className: 'text-amber-500' },
+  done: {
+    icon: CheckCircle2,
+    label: 'Done',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    pillClass:
+      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+  },
+  scheduled: {
+    icon: CalendarClock,
+    label: 'Scheduled',
+    iconClass: 'text-sky-600 dark:text-sky-400',
+    pillClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
+  },
+  suggested: {
+    icon: Sparkles,
+    label: 'Suggested',
+    iconClass: 'text-amber-600 dark:text-amber-400',
+    pillClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/25',
+  },
 } as const;
 
 /** Ordered list of done, scheduled and suggested sessions for a mentorship. */
@@ -80,47 +109,72 @@ export default function SessionPlanList({
   }
 
   return (
-    <div className="space-y-2">
-      <p className="text-[11px] text-black/55 dark:text-white/55">
-        {plan.completed_sessions} of {plan.total_sessions} sessions done
-        {plan.remaining_suggestions > 0 ? ` · ${plan.remaining_suggestions} suggested` : ''}
-        {plan.target_role ? ` · towards ${plan.target_role}` : ''}
-      </p>
-      <ol className="space-y-1.5">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-semibold whitespace-nowrap">
+          {plan.completed_sessions} of {plan.total_sessions} done
+        </span>
+        {plan.scheduled_sessions > 0 && (
+          <span className="px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25 font-semibold whitespace-nowrap">
+            {plan.scheduled_sessions} scheduled
+          </span>
+        )}
+        {plan.remaining_suggestions > 0 && (
+          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-semibold whitespace-nowrap">
+            {plan.remaining_suggestions} suggested
+          </span>
+        )}
+        {plan.next_suggested?.suggested_duration_minutes && (
+          <span className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/75 font-mono text-[11px] whitespace-nowrap">
+            Suggested length: {formatSuggestedDuration(plan.next_suggested.suggested_duration_minutes)}/session
+          </span>
+        )}
+        {plan.target_role && (
+          <span className="px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/75 text-[11px] font-medium whitespace-nowrap">
+            Target: {plan.target_role}
+          </span>
+        )}
+      </div>
+
+      <ol className="space-y-2.5">
         {items.map((item) => {
           const style = STATUS_STYLE[item.status] || STATUS_STYLE.suggested;
           const Icon = style.icon;
-          const canEdit = editable && item.status === 'suggested';
+          const isTranscriptLesson = Boolean(item.key?.startsWith('transcript:'));
+          const canEdit = editable && item.status === 'suggested' && !isTranscriptLesson;
           const canCancel = editable && item.status === 'scheduled' && !!item.session_id && !!onCancelSession;
           const isEditing = canEdit && editingOrder === item.order;
 
           return (
             <li
               key={`${item.order}-${item.title}`}
-              className="p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-start gap-2 text-xs"
+              className="p-3.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] border border-black/10 dark:border-white/10 space-y-2"
             >
-              <span className="font-mono text-[10px] text-black/40 dark:text-white/40 mt-0.5 w-4 shrink-0">
-                {item.order}
-              </span>
-              <Icon size={13} className={`${style.className} mt-0.5 shrink-0`} aria-label={style.label} />
-
               {isEditing ? (
-                <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-black/70 dark:text-white/70">
+                      #{item.order}
+                    </span>
+                    <span className="font-semibold text-black/75 dark:text-white/80">
+                      Edit suggested session
+                    </span>
+                  </div>
                   <input
                     value={draft.title}
                     onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
                     placeholder="Session topic"
-                    className="input text-xs py-1"
+                    className="input text-xs py-1.5"
                   />
                   <textarea
                     value={draft.objective}
                     onChange={(e) => setDraft((d) => ({ ...d, objective: e.target.value }))}
                     placeholder="Objective (optional)"
                     rows={2}
-                    className="input text-xs py-1 resize-none"
+                    className="input text-xs py-1.5 resize-none"
                   />
-                  <div className="flex items-center gap-2">
-                    <label className="text-[10px] text-black/50 dark:text-white/50">Duration (min)</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-[11px] text-black/60 dark:text-white/60">Duration (min)</label>
                     <input
                       type="number"
                       min={15}
@@ -129,106 +183,171 @@ export default function SessionPlanList({
                       onChange={(e) => setDraft((d) => ({ ...d, duration: Number(e.target.value) }))}
                       className="input text-xs py-1 w-20"
                     />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          duration: item.ai_duration_minutes || item.suggested_duration_minutes || 45,
+                        }))
+                      }
+                      className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                    >
+                      AI suggested: {item.ai_duration_minutes || item.suggested_duration_minutes || 45}m
+                    </button>
                   </div>
-                  {editError && <p className="text-[10px] text-red-500">{editError}</p>}
-                  <div className="flex items-center gap-1.5 pt-0.5">
+                  {editError && <p className="text-[11px] text-red-500">{editError}</p>}
+                  <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={() => saveEdit(item)}
                       disabled={saving}
-                      className="btn-primary text-[10px] py-1 px-2 flex items-center gap-1"
+                      className="btn-primary text-xs py-1 px-3 flex items-center gap-1"
                     >
-                      <Check size={11} /> {saving ? 'Saving…' : 'Save'}
+                      <Check size={12} /> {saving ? 'Saving…' : 'Save'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingOrder(null)}
-                      className="btn-secondary text-[10px] py-1 px-2 flex items-center gap-1"
+                      className="btn-secondary text-xs py-1 px-3 flex items-center gap-1"
                     >
-                      <X size={11} /> Cancel
+                      <X size={12} /> Cancel
                     </button>
                   </div>
                 </div>
               ) : (
                 <>
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {item.title}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-black/70 dark:text-white/70">
+                        #{item.order}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${style.pillClass}`}
+                      >
+                        <Icon size={11} className={style.iconClass} aria-hidden="true" />
+                        <span>{style.label}</span>
+                      </span>
+                      {isTranscriptLesson && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                          From Transcript
+                        </span>
+                      )}
                       {item.edited_by_mentor && (
                         <span
-                          className="ml-1.5 align-middle text-[9px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400"
+                          className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           title={item.ai_title ? `AI suggested: ${item.ai_title}` : undefined}
                         >
                           Edited by mentor
                         </span>
                       )}
-                    </p>
-                    {item.objective && (
-                      <p className="text-[11px] text-black/55 dark:text-white/55">{item.objective}</p>
-                    )}
-                  </div>
-                  {item.suggested_duration_minutes ? (
-                    <span className="ml-auto text-[10px] text-black/40 dark:text-white/40 shrink-0">
-                      {item.suggested_duration_minutes}m
-                    </span>
-                  ) : null}
-                  {canEdit && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(item)}
-                        className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10"
-                        title="Edit this suggestion"
-                        aria-label="Edit this suggestion"
-                      >
-                        <Pencil size={12} />
-                      </button>
-                      {item.edited_by_mentor && onResetItem && (
-                        <button
-                          type="button"
-                          onClick={() => onResetItem(item)}
-                          className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10"
-                          title="Restore the AI suggestion"
-                          aria-label="Restore the AI suggestion"
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {item.suggested_duration_minutes ? (
+                        <span
+                          className={`inline-flex items-center gap-1 shrink-0 font-mono text-[11px] px-2.5 py-0.5 rounded-full border whitespace-nowrap ${
+                            item.status === 'suggested'
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/25 font-semibold'
+                              : 'bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/75 border-black/10 dark:border-white/10'
+                          }`}
+                          title={
+                            item.edited_by_mentor &&
+                            item.ai_duration_minutes &&
+                            item.ai_duration_minutes !== item.suggested_duration_minutes
+                              ? `AI suggested: ${item.ai_duration_minutes}m`
+                              : undefined
+                          }
                         >
-                          <RotateCcw size={12} />
-                        </button>
+                          <Clock size={11} aria-hidden="true" />
+                          {item.status === 'suggested'
+                            ? `Suggested: ${item.suggested_duration_minutes}m`
+                            : `${item.suggested_duration_minutes}m`}
+                          {item.edited_by_mentor &&
+                          item.ai_duration_minutes &&
+                          item.ai_duration_minutes !== item.suggested_duration_minutes
+                            ? ` (AI: ${item.ai_duration_minutes}m)`
+                            : ''}
+                        </span>
+                      ) : null}
+
+                      {(canEdit || (editable && isTranscriptLesson && onScheduleItem)) && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onScheduleItem && (
+                            <button
+                              type="button"
+                              onClick={() => onScheduleItem(item)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-600/25 cursor-pointer"
+                              title="Schedule this session"
+                              aria-label="Schedule this session"
+                            >
+                              <CalendarPlus size={12} />
+                              <span>Schedule</span>
+                            </button>
+                          )}
+                          {canEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => startEdit(item)}
+                                className="p-1.5 rounded-lg text-black/55 dark:text-white/60 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                                title="Edit this suggestion"
+                                aria-label="Edit this suggestion"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              {item.edited_by_mentor && onResetItem && (
+                                <button
+                                  type="button"
+                                  onClick={() => onResetItem(item)}
+                                  className="p-1.5 rounded-lg text-black/55 dark:text-white/60 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                                  title="Restore the AI suggestion"
+                                  aria-label="Restore the AI suggestion"
+                                >
+                                  <RotateCcw size={12} />
+                                </button>
+                              )}
+                              {onRemoveItem && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveItem(item)}
+                                  className="p-1.5 rounded-lg text-black/55 dark:text-white/60 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                                  title="Remove this suggestion"
+                                  aria-label="Remove this suggestion"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       )}
-                      {onScheduleItem && (
+
+                      {canCancel && (
                         <button
                           type="button"
-                          onClick={() => onScheduleItem(item)}
-                          className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-black/5 dark:hover:bg-white/10"
-                          title="Schedule this session"
-                          aria-label="Schedule this session"
+                          onClick={() => onCancelSession?.(item)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[11px] font-semibold shrink-0 cursor-pointer"
+                          title="Cancel this session"
+                          aria-label="Cancel this session"
                         >
-                          <CalendarPlus size={12} />
-                        </button>
-                      )}
-                      {onRemoveItem && (
-                        <button
-                          type="button"
-                          onClick={() => onRemoveItem(item)}
-                          className="p-1 rounded-md text-black/50 dark:text-white/50 hover:text-red-600 dark:hover:text-red-400 hover:bg-black/5 dark:hover:bg-white/10"
-                          title="Remove this suggestion"
-                          aria-label="Remove this suggestion"
-                        >
-                          <Trash2 size={12} />
+                          <XCircle size={12} />
+                          <span>Cancel</span>
                         </button>
                       )}
                     </div>
-                  )}
-                  {canCancel && (
-                    <button
-                      type="button"
-                      onClick={() => onCancelSession?.(item)}
-                      className="p-1 rounded-md shrink-0 text-black/50 dark:text-white/50 hover:text-red-600 dark:hover:text-red-400 hover:bg-black/5 dark:hover:bg-white/10"
-                      title="Cancel this session"
-                      aria-label="Cancel this session"
-                    >
-                      <CalendarX size={12} />
-                    </button>
-                  )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="text-[13px] font-semibold text-black dark:text-white leading-snug">
+                      {item.title}
+                    </p>
+                    {item.objective && (
+                      <p className="text-xs text-black/65 dark:text-white/65 leading-relaxed">
+                        {item.objective}
+                      </p>
+                    )}
+                  </div>
                 </>
               )}
             </li>
@@ -236,24 +355,24 @@ export default function SessionPlanList({
         })}
       </ol>
       {editable && onRestoreItem && (plan.dismissed_items || []).length > 0 && (
-        <div className="text-[10px] text-black/50 dark:text-white/50 flex flex-wrap items-center gap-1.5">
+        <div className="text-xs text-black/55 dark:text-white/60 flex flex-wrap items-center gap-1.5">
           <span>Removed suggestions:</span>
           {(plan.dismissed_items || []).map((d) => (
             <button
               key={d.key}
               type="button"
               onClick={() => onRestoreItem(d.key)}
-              className="flex items-center gap-1 rounded-full px-2 py-0.5 bg-black/5 dark:bg-white/10 hover:text-emerald-600 dark:hover:text-emerald-400"
+              className="flex items-center gap-1 rounded-full px-2.5 py-0.5 bg-black/5 dark:bg-white/10 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer"
               title="Restore this suggestion"
             >
-              <RotateCcw size={10} /> {d.title}
+              <RotateCcw size={11} /> {d.title}
             </button>
           ))}
         </div>
       )}
       {editable && (
-        <p className="text-[10px] text-black/40 dark:text-white/40">
-          Suggested sessions are AI-generated. Edit the topic, objective or duration, then schedule when you are ready.
+        <p className="text-[11px] text-black/50 dark:text-white/50">
+          Suggested sessions are AI-generated from skill gaps. Edit topics, objectives, or duration before scheduling.
         </p>
       )}
     </div>
