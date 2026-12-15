@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Save, Plus, X, Check } from 'lucide-react';
 import { studentsApi } from '@/api/students';
+import { normalizeStudentLevel } from '@/utils/studentPrograms';
 
 interface StudentProfileForm {
   rollNumber: string;
@@ -45,7 +46,10 @@ const degreeOptions = [
   'BS Electronic Systems',
   'BS Programming and Data Science',
 ];
-const levelOptions = ['Foundation', 'Diploma', 'Degree', 'Level 1 (Foundation)', 'Level 2 (Diploma)', 'Level 3 (Degree)'];
+const levelOptions = [
+  { value: 'Diploma', label: 'Diploma Level' },
+  { value: 'Degree', label: 'Degree Level' },
+];
 const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Consumer Tech', 'Healthcare'];
 const roleOptions = ['Software Engineer', 'Data Scientist', 'ML Engineer', 'Product Manager', 'Data Analyst', 'Quant Analyst'];
 
@@ -70,7 +74,7 @@ export default function StudentProfile() {
           rollNumber: typeof profile.cohort === 'string' ? profile.cohort : '',
           cgpa: profile.cgpa != null ? String(profile.cgpa) : '',
           degree: typeof profile.program === 'string' && profile.program ? profile.program : DEFAULT_FORM.degree,
-          level: typeof profile.academic_level === 'string' && profile.academic_level ? profile.academic_level : DEFAULT_FORM.level,
+          level: typeof profile.academic_level === 'string' && profile.academic_level ? normalizeStudentLevel(profile.academic_level) : DEFAULT_FORM.level,
           careerGoal: Array.isArray(profile.career_interests) ? profile.career_interests.join(', ') : '',
           mentoringNeeds: typeof profile.mentoring_needs === 'string' ? profile.mentoring_needs : '',
           currentPosition: typeof profile.current_position === 'string' ? profile.current_position : '',
@@ -183,7 +187,15 @@ export default function StudentProfile() {
             <div>
               <label className="label">Current Level</label>
               <select name="level" value={form.level} onChange={handleChange} className="input">
-                {(levelOptions.includes(form.level) ? levelOptions : [form.level, ...levelOptions]).map((l) => <option key={l} value={l} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{l}</option>)}
+                {levelOptions.map((opt) => (
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    className="bg-white text-black dark:bg-[#0c0d12] dark:text-white"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="sm:col-span-2">

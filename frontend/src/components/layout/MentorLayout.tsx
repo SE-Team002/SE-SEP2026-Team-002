@@ -1,19 +1,52 @@
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Inbox, Users, MessageSquare, LogOut } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
+import { mentorsApi } from '@/api/mentors';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
 
-const menuItems = [
-  { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/dashboard/mentor/mentees', icon: Users, label: 'Mentees' },
-  { to: '/dashboard/mentor/requests', icon: Inbox, label: 'Allotments' },
-  { to: '/dashboard/mentor/messages', icon: MessageSquare, label: 'Messages' },
-];
-
 export default function MentorLayout() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const [activeMenteesCount, setActiveMenteesCount] = useState(0);
+  const [pendingInboxCount, setPendingInboxCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadNavStatus() {
+      try {
+        const [mentees, reqs, allotments] = await Promise.all([
+          mentorsApi.getMeMentees().catch(() => []),
+          mentorsApi.getMeRequests().catch(() => []),
+          mentorsApi.getAllotments().catch(() => []),
+        ]);
+        if (!isMounted) return;
+        setActiveMenteesCount(Array.isArray(mentees) ? mentees.length : 0);
+        const pendingReqs = Array.isArray(reqs)
+          ? reqs.filter((r) => ['pending', 'pending_mentor'].includes(r.status)).length
+          : 0;
+        const pendingAllots = Array.isArray(allotments) ? allotments.length : 0;
+        setPendingInboxCount(pendingReqs + pendingAllots);
+      } catch {
+        if (isMounted) {
+          setActiveMenteesCount(0);
+          setPendingInboxCount(0);
+        }
+      }
+    }
+    loadNavStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const menuItems = [
+    { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+    { to: '/dashboard/mentor/mentees', icon: Users, label: 'Mentees', badge: activeMenteesCount > 0 ? String(activeMenteesCount) : undefined },
+    { to: '/dashboard/mentor/requests', icon: Inbox, label: 'Allotments', badge: pendingInboxCount > 0 ? String(pendingInboxCount) : undefined },
+    { to: '/dashboard/mentor/messages', icon: MessageSquare, label: 'Messages', badge: undefined },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
@@ -53,13 +86,13 @@ export default function MentorLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label }) => (
+                {menuItems.map(({ to, icon: Icon, label, badge }) => (
                   <NavLink
                     key={to}
                     to={to}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
+                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
                           : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
@@ -70,6 +103,11 @@ export default function MentorLayout() {
                       <Icon size={16} className="shrink-0" />
                       <span className="truncate">{label}</span>
                     </div>
+                    {badge && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10 shrink-0">
+                        {badge}
+                      </span>
+                    )}
                   </NavLink>
                 ))}
               </nav>

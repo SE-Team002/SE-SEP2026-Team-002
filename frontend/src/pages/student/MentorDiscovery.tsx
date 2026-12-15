@@ -7,7 +7,6 @@ import {
   type SuggestedMentorItem,
 } from '@/api/students';
 import { cn } from '@/utils/cn';
-import MentorAssistant from '@/components/ai/MentorAssistant';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -460,8 +459,6 @@ export default function MentorDiscovery() {
           </div>
         </div>
       )}
-
-      <MentorAssistant />
     </div>
   );
 }

@@ -1,17 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Calendar, MessageSquare, ShieldCheck, Plus, FileText, X, Sparkles, UserRound } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Calendar, CalendarClock, ClipboardCheck, FileText, MessageSquare, ShieldCheck, Plus, X, Sparkles, UserRound, XCircle } from 'lucide-react';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
 import {
   mentorshipsApi,
+  type MentorshipSessionItem,
+  type ProgressEntry,
   type SessionPlan,
   type SessionPlanItem,
-  type SkillRadarAxis,
+  type SkillBridgeResponse,
   type SuggestedSlot,
 } from '@/api/mentorships';
+import MentorshipReportModal from '@/components/common/MentorshipReportModal';
 import SessionPlanList from '@/components/common/SessionPlanList';
-import SkillRadarChart from '@/components/common/SkillRadarChart';
 import StudentProfileModal from '@/components/common/StudentProfileModal';
+import MentorshipCalendarCard, {
+  type CalendarMeetingItem,
+} from '@/components/dashboard/MentorshipCalendarCard';
+import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
+import MenteeHistoryCard from '@/components/mentor/MenteeHistoryCard';
+import {
+  MentorCancelSessionModal,
+  MentorPostSessionModal,
+  MentorRescheduleModal,
+} from '@/components/mentor/MentorSessionModals';
+import { formatDateTime } from '@/utils/format';
+import { MAX_MENTOR_CAPACITY, parseMentorAvailability } from '@/utils/mentorAvailability';
+import {
+  applyTranscriptToSessionPlan,
+  extractLatestTranscript,
+  isNewlyAllottedMentee,
+} from '@/utils/menteeTranscript';
+import {
+  getSessionCompletionSummary,
+  isFinalMentorshipReportEntry,
+} from '@/utils/mentorshipReport';
+import {
+  getConcludedTiming,
+  getSessionDisplayStatus,
+  getSessionEffectiveDateIso,
+  isConcludedSession,
+  isConfirmedScheduledSession,
+} from '@/utils/sessionStatus';
 import type { StudentDetails } from '@/api/students';
 
 /** UTC ISO time -> value for a datetime-local input, in the browser's timezone. */
@@ -38,41 +68,91 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export default function MentorMentees() {
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [mentees, setMentees] = useState<MentorMenteeItem[]>([]);
+  const [selectedMenteeRelId, setSelectedMenteeRelId] = useState<string>('');
+  const [sessionsByRel, setSessionsByRel] = useState<Record<string, MentorshipSessionItem[]>>({});
+  const [progressByRel, setProgressByRel] = useState<Record<string, ProgressEntry[]>>({});
+  const [radarRefreshKey, setRadarRefreshKey] = useState(0);
+  const [reportTargetRelId, setReportTargetRelId] = useState<string | null>(null);
+  const [reportBridge, setReportBridge] = useState<SkillBridgeResponse | null>(null);
+  const [mentorWeeklySlots, setMentorWeeklySlots] = useState<string[]>([]);
+  const [mentorMaxMentees, setMentorMaxMentees] = useState(MAX_MENTOR_CAPACITY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  const [rescheduleTarget, setRescheduleTarget] = useState<MentorshipSessionItem | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<MentorshipSessionItem | null>(null);
+  const [postSessionTarget, setPostSessionTarget] = useState<{
+    session: MentorshipSessionItem;
+    studentName?: string;
+  } | null>(null);
 
   // Schedule Session Modal
   const [sessionRelId, setSessionRelId] = useState<string | null>(null);
   const [topic, setTopic] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(45);
+  const [recommendedDuration, setRecommendedDuration] = useState<number | null>(null);
   const [savingSession, setSavingSession] = useState(false);
 
   const [scheduleSuggestions, setScheduleSuggestions] = useState<SessionPlanItem[]>([]);
   const [slotSuggestions, setSlotSuggestions] = useState<SuggestedSlot[]>([]);
 
-  // Session Plan Modal (AI plan + radar chart)
+  // Session Plan Modal
   const [planRelId, setPlanRelId] = useState<string | null>(null);
   const [planName, setPlanName] = useState('');
   const [plan, setPlan] = useState<SessionPlan | null>(null);
-  const [planAxes, setPlanAxes] = useState<SkillRadarAxis[]>([]);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
   const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
-  // Progress Update Modal
-  const [progressRelId, setProgressRelId] = useState<string | null>(null);
-  const [progressSummary, setProgressSummary] = useState('');
-  const [nextSteps, setNextSteps] = useState('');
-  const [savingProgress, setSavingProgress] = useState(false);
-
   async function loadMentees() {
     setLoading(true);
     try {
-      const list = await mentorsApi.getMeMentees();
-      setMentees(list);
+      const [list, meProfile] = await Promise.all([
+        mentorsApi.getMeMentees(),
+        mentorsApi.getMeProfile().catch(() => null),
+      ]);
+      const cappedList = list.slice(0, MAX_MENTOR_CAPACITY);
+      setMentees(cappedList);
+      setSelectedMenteeRelId((prev) =>
+        prev && cappedList.some((m) => m.relationship.id === prev)
+          ? prev
+          : cappedList[0]?.relationship.id || '',
+      );
+      setMentorMaxMentees(
+        Math.min(
+          MAX_MENTOR_CAPACITY,
+          Math.max(1, meProfile?.max_mentees || MAX_MENTOR_CAPACITY),
+        ),
+      );
+      const { slots } = parseMentorAvailability(
+        meProfile?.availability,
+        meProfile?.available_slots,
+      );
+      setMentorWeeklySlots(slots);
+      const entries = await Promise.all(
+        cappedList.map(async (item) => {
+          const [sess, prog, reports] = await Promise.all([
+            mentorshipsApi.getSessions(item.relationship.id).catch(() => []),
+            mentorshipsApi.getProgress(item.relationship.id).catch(() => []),
+            mentorshipsApi.getProgressReports(item.relationship.id).catch(() => []),
+          ]);
+          const combinedProg = [...prog];
+          for (const rep of reports) {
+            if (!combinedProg.some((p) => p.id === rep.id)) {
+              combinedProg.push(rep);
+            }
+          }
+          return { relId: item.relationship.id, sess, prog: combinedProg };
+        }),
+      );
+      setSessionsByRel(Object.fromEntries(entries.map((e) => [e.relId, e.sess])));
+      setProgressByRel(Object.fromEntries(entries.map((e) => [e.relId, e.prog])));
+      setRadarRefreshKey((k) => k + 1);
     } catch (err) {
       setError(errorMessage(err, 'Unable to load mentees.'));
     } finally {
@@ -84,30 +164,57 @@ export default function MentorMentees() {
     loadMentees();
   }, []);
 
+  useEffect(() => {
+    if (!loading && location.hash === '#schedule-calendar') {
+      const el = document.getElementById('schedule-calendar');
+      if (typeof el?.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [loading, location.hash]);
+
+  const allCalendarSessions: CalendarMeetingItem[] = mentees.flatMap((item) =>
+    (sessionsByRel[item.relationship.id] || []).map((sess) => ({
+      ...sess,
+      participantName: item.student?.display_name || 'Mentee',
+    })),
+  );
+
+  function transcriptForRel(relId: string, progOverride?: ProgressEntry[]) {
+    return extractLatestTranscript(progOverride ?? progressByRel[relId] ?? [], relId);
+  }
+
   /**
    * Open the schedule form pre-filled with the plan's next suggestion and the
    * next free time from the mentor's availability. The mentor can change both.
    */
-  function openSchedule(relId: string, suggestion?: SessionPlanItem | null) {
+  function openSchedule(relId: string, suggestion?: SessionPlanItem | null, presetDateTime?: string) {
     setSessionRelId(relId);
     setTopic(suggestion?.title || '');
-    setScheduledAt('');
-    if (suggestion?.suggested_duration_minutes) setDurationMinutes(suggestion.suggested_duration_minutes);
+    setScheduledAt(presetDateTime || '');
+    setRecommendedDuration(suggestion?.suggested_duration_minutes ?? null);
+    setDurationMinutes(suggestion?.suggested_duration_minutes || 45);
     setScheduleSuggestions([]);
     setSlotSuggestions([]);
     mentorshipsApi
       .getSessionPlan(relId)
-      .then((p) => {
+      .then((rawPlan) => {
+        const p = applyTranscriptToSessionPlan(rawPlan, transcriptForRel(relId));
         const suggested = p.items.filter((i) => i.status === 'suggested');
         setScheduleSuggestions(suggested.slice(0, 4));
         const next = suggestion || suggested[0];
         if (next) {
           setTopic((current) => current || next.title);
-          if (!suggestion && next.suggested_duration_minutes) setDurationMinutes(next.suggested_duration_minutes);
+          if (next.suggested_duration_minutes) {
+            setRecommendedDuration(next.suggested_duration_minutes);
+            if (!suggestion) setDurationMinutes(next.suggested_duration_minutes);
+          }
         }
         const slots = p.suggested_slots || [];
         setSlotSuggestions(slots);
-        if (slots[0]) setScheduledAt((current) => current || toLocalInputValue(slots[0].start));
+        if (!presetDateTime && slots[0]) {
+          setScheduledAt((current) => current || toLocalInputValue(slots[0].start));
+        }
       })
       .catch(() => {
         setScheduleSuggestions([]);
@@ -123,13 +230,16 @@ export default function MentorMentees() {
       objective: patch.objective,
       duration_minutes: patch.suggested_duration_minutes,
     });
-    setPlan(updated);
+    setPlan(applyTranscriptToSessionPlan(updated, transcriptForRel(planRelId)));
   }
 
   async function handleRemovePlanItem(item: SessionPlanItem) {
     if (!planRelId || !item.key) return;
     try {
-      setPlan(await mentorshipsApi.updateSessionPlanItem(planRelId, item.key, { dismissed: true }));
+      const updated = await mentorshipsApi.updateSessionPlanItem(planRelId, item.key, {
+        dismissed: true,
+      });
+      setPlan(applyTranscriptToSessionPlan(updated, transcriptForRel(planRelId)));
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to remove this suggestion.'));
     }
@@ -138,7 +248,10 @@ export default function MentorMentees() {
   async function handleRestorePlanItem(key: string) {
     if (!planRelId) return;
     try {
-      setPlan(await mentorshipsApi.updateSessionPlanItem(planRelId, key, { dismissed: false }));
+      const updated = await mentorshipsApi.updateSessionPlanItem(planRelId, key, {
+        dismissed: false,
+      });
+      setPlan(applyTranscriptToSessionPlan(updated, transcriptForRel(planRelId)));
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to restore this suggestion.'));
     }
@@ -150,7 +263,8 @@ export default function MentorMentees() {
     if (!window.confirm(`Cancel "${item.title}"${when}? Your mentee will see it as cancelled.`)) return;
     try {
       await mentorshipsApi.cancelSession(item.session_id);
-      setPlan(await mentorshipsApi.getSessionPlan(planRelId));
+      const reloaded = await mentorshipsApi.getSessionPlan(planRelId);
+      setPlan(applyTranscriptToSessionPlan(reloaded, transcriptForRel(planRelId)));
       setSuccessMsg('Session cancelled.');
       await loadMentees();
     } catch (err) {
@@ -161,7 +275,8 @@ export default function MentorMentees() {
   async function handleResetPlanItem(item: SessionPlanItem) {
     if (!planRelId || !item.key) return;
     try {
-      setPlan(await mentorshipsApi.resetSessionPlanItem(planRelId, item.key));
+      const reset = await mentorshipsApi.resetSessionPlanItem(planRelId, item.key);
+      setPlan(applyTranscriptToSessionPlan(reset, transcriptForRel(planRelId)));
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to restore the AI suggestion.'));
     }
@@ -178,22 +293,30 @@ export default function MentorMentees() {
     setPlanRelId(relId);
     setPlanName(name);
     setPlan(null);
-    setPlanAxes([]);
     setPlanError('');
     setPlanLoading(true);
     try {
-      const [p, bridge] = await Promise.all([
-        mentorshipsApi.getSessionPlan(relId),
-        mentorshipsApi.getSkillBridge(relId).catch(() => null),
-      ]);
-      setPlan(p);
-      setPlanAxes(bridge?.axes || []);
+      const p = await mentorshipsApi.getSessionPlan(relId);
+      setPlan(applyTranscriptToSessionPlan(p, transcriptForRel(relId)));
     } catch (err) {
       setPlanError(errorMessage(err, 'Unable to load the session plan.'));
     } finally {
       setPlanLoading(false);
     }
   }
+
+  useEffect(() => {
+    const targetPlanId = searchParams.get('plan');
+    if (loading || !targetPlanId || mentees.length === 0) return;
+    const match = mentees.find((m) => m.relationship.id === targetPlanId);
+    if (!match) return;
+    setSelectedMenteeRelId(match.relationship.id);
+    openPlan(match.relationship.id, match.student?.display_name || 'Student');
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('plan');
+    setSearchParams(nextParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, mentees, searchParams]);
 
   async function handleScheduleSession(e: React.FormEvent) {
     e.preventDefault();
@@ -221,41 +344,29 @@ export default function MentorMentees() {
     }
   }
 
-  async function handleSubmitProgress(e: React.FormEvent) {
-    e.preventDefault();
-    if (!progressRelId) return;
-    setSavingProgress(true);
-    setError('');
-    setSuccessMsg('');
-    try {
-      await mentorshipsApi.submitProgressUpdate(progressRelId, {
-        goal_title: progressSummary.trim().slice(0, 255),
-        milestone: nextSteps.trim() ? nextSteps.trim().slice(0, 255) : undefined,
-        notes: progressSummary.trim(),
-      });
-      setProgressRelId(null);
-      setProgressSummary('');
-      setNextSteps('');
-      setSuccessMsg('Progress update recorded.');
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to submit progress update.'));
-    } finally {
-      setSavingProgress(false);
-    }
+  async function openReportModal(relId: string) {
+    const bridge = await mentorshipsApi.getSkillBridge(relId).catch(() => null);
+    setReportBridge(bridge);
+    setReportTargetRelId(relId);
   }
 
+  const selectedMenteeItem =
+    mentees.find((m) => m.relationship.id === selectedMenteeRelId) || mentees[0] || null;
+  const reportMenteeItem =
+    reportTargetRelId ? mentees.find((m) => m.relationship.id === reportTargetRelId) || null : null;
+
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Assigned Mentees</h1>
           <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-            Schedule sessions, record qualitative progress, and message active mentees
+            Manage scheduled and concluded sessions from the calendar above, then select a mentee below.
           </p>
         </div>
-        <span className="badge-emerald text-xs px-3 py-1.5 font-semibold">
+        <span className="badge-emerald text-xs px-3 py-1.5 font-semibold shrink-0">
           <ShieldCheck size={13} className="inline mr-1" />
-          {mentees.length} Active {mentees.length === 1 ? 'Mentee' : 'Mentees'}
+          {mentees.length} / {mentorMaxMentees} Active (Max {MAX_MENTOR_CAPACITY})
         </span>
       </div>
 
@@ -266,87 +377,365 @@ export default function MentorMentees() {
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
           Loading assigned mentees...
         </div>
-      ) : mentees.length === 0 ? (
-        <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
-          No active mentees assigned yet. Accept an incoming request to get started.
-        </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-4">
-          {mentees.map((item) => {
-            const student = item.student;
-            const rel = item.relationship;
-            const summary = item.session_summary || { total: 0, completed: 0 };
-            return (
-              <div key={rel.id} className="card p-5 space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-bold text-base">{student?.display_name || 'Student'}</h2>
-                    <p className="text-xs text-black/50 dark:text-white/50 font-mono">{student?.email}</p>
-                    {student?.program && (
-                      <p className="text-xs text-black/60 dark:text-white/60 mt-1">
-                        {student.program} {student.academic_level ? `· ${student.academic_level}` : ''}
-                      </p>
+        <>
+          {/* ══ Top Detailed Session Calendar ══ */}
+          <MentorshipCalendarCard
+            id="schedule-calendar"
+            role="mentor"
+            sessions={allCalendarSessions}
+            weeklySlots={mentorWeeklySlots}
+            onScheduleSlot={
+              mentees.length > 0
+                ? (presetLocal) => {
+                    const targetRel =
+                      selectedMenteeItem?.relationship.id || mentees[0]?.relationship.id;
+                    if (targetRel) openSchedule(targetRel, null, presetLocal);
+                  }
+                : undefined
+            }
+            onRescheduleSession={(sess) => setRescheduleTarget(sess)}
+            onCancelSession={(sess) => setCancelTarget(sess)}
+            onLogSession={(sess) =>
+              setPostSessionTarget({
+                session: sess,
+                studentName: sess.participantName || undefined,
+              })
+            }
+          />
+
+          {/* ══ Bottom Mentees Menu + Focused Mentee Details ══ */}
+          {mentees.length === 0 ? (
+            <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
+              No active mentees assigned yet. Accept an incoming request to get started.
+            </div>
+          ) : selectedMenteeItem ? (
+            <div className="grid lg:grid-cols-12 gap-5 items-start">
+              {/* Left: Clean Mentees Menu */}
+              <nav
+                aria-label="Mentees Menu"
+                className="lg:col-span-4 card p-4 space-y-2 lg:sticky lg:top-6"
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-black/10 dark:border-white/10">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-black/60 dark:text-white/60">
+                    Mentees Menu
+                  </h2>
+                  <span className="text-[11px] font-mono text-black/50 dark:text-white/50">
+                    {mentees.length} / {mentorMaxMentees}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {mentees.map((item) => {
+                    const relId = item.relationship.id;
+                    const student = item.student;
+                    const isSelected = relId === selectedMenteeItem.relationship.id;
+                    const relSessions = (sessionsByRel[relId] || []).filter(
+                      (s) => s.status !== 'cancelled',
+                    );
+                    const scheduledCount = relSessions.filter((s) => s.status === 'scheduled').length;
+                    const concludedCount = relSessions.filter((s) => isConcludedSession(s)).length;
+
+                    return (
+                      <button
+                        key={relId}
+                        type="button"
+                        onClick={() => setSelectedMenteeRelId(relId)}
+                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                            : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-black dark:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold truncate">
+                            {student?.display_name || 'Student'}
+                          </p>
+                          <p
+                            className={`text-[10px] truncate mt-0.5 ${
+                              isSelected
+                                ? 'text-white/80'
+                                : 'text-black/55 dark:text-white/55'
+                            }`}
+                          >
+                            {scheduledCount} scheduled · {concludedCount} concluded
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                            isSelected
+                              ? 'bg-white/20 text-white'
+                              : 'bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/70'
+                          }`}
+                        >
+                          {(item.session_summary?.completed ?? concludedCount)}/{Math.max(relSessions.length, item.session_summary?.total ?? 0)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+
+              {/* Right: Mentee Profile Card + Stacked Skill Radar + Complete History */}
+              {(() => {
+                const item = selectedMenteeItem;
+                const student = item.student;
+                const rel = item.relationship;
+                const relProgress = progressByRel[rel.id] || [];
+                const rawRelSessions = sessionsByRel[rel.id] || [];
+                const relSessions = rawRelSessions.filter(
+                  (s) => s.status !== 'cancelled',
+                );
+                const completion = getSessionCompletionSummary(rawRelSessions, item.session_summary);
+                const existingFinalReport =
+                  relProgress.find(isFinalMentorshipReportEntry) || null;
+                const scheduledSessions = relSessions
+                  .filter((s) => s.status === 'scheduled')
+                  .sort(
+                    (a, b) =>
+                      new Date(a.scheduled_at || 0).getTime() -
+                      new Date(b.scheduled_at || 0).getTime(),
+                  );
+                const concludedSessions = relSessions
+                  .filter((s) => isConcludedSession(s))
+                  .sort(
+                    (a, b) =>
+                      new Date(getSessionEffectiveDateIso(b) || 0).getTime() -
+                      new Date(getSessionEffectiveDateIso(a) || 0).getTime(),
+                  );
+
+                return (
+                  <div className="lg:col-span-8 space-y-5">
+                    <div className="card p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="font-bold text-lg">{student?.display_name || 'Student'}</h2>
+                          <span className="badge-emerald text-[10px] font-bold">{rel.status}</span>
+                        </div>
+                        <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                          {student?.program || 'BS Program'}
+                          {student?.academic_level ? ` · ${student.academic_level}` : ''}
+                          {student?.email ? ` · ${student.email}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        {student && (
+                          <button
+                            type="button"
+                            onClick={() => setProfileStudent(student)}
+                            className="btn-secondary py-2 px-3 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <UserRound size={13} /> Profile
+                          </button>
+                        )}
+                        <Link
+                          to={`/dashboard/mentor/messages?mentee=${rel.id}`}
+                          className="btn-secondary py-2 px-3 text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <MessageSquare size={13} /> Message
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openPlan(rel.id, student?.display_name || 'Student')}
+                          className="btn-primary py-2.5 px-5 text-sm font-bold flex items-center gap-2 cursor-pointer shadow-md"
+                        >
+                          <Sparkles size={15} /> Session Plan
+                        </button>
+                      </div>
+                    </div>
+
+                    {(student?.skills || []).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(student?.skills || []).slice(0, 6).map((skill) => (
+                          <span key={skill} className="badge-yellow px-2.5 py-0.5 text-[10px] font-semibold">
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
                     )}
+
+                    {/* Sessions Split Cleanly: Confirmed/Scheduled vs Concluded */}
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-[11px] font-bold uppercase tracking-wider text-black/55 dark:text-white/55 flex items-center gap-1.5">
+                            <Calendar size={12} className="text-emerald-500" />
+                            Scheduled &amp; Confirmed ({scheduledSessions.length})
+                          </h3>
+                        </div>
+
+                        {scheduledSessions.length === 0 ? (
+                          <p className="text-xs text-black/50 dark:text-white/50 p-3 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10">
+                            No scheduled sessions yet.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {scheduledSessions.map((sess) => {
+                              const canModify =
+                                !sess.mentor_confirmed && !sess.student_confirmed;
+                              const badge = getSessionDisplayStatus(sess);
+                              return (
+                                <div
+                                  key={sess.id}
+                                  className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] space-y-2"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <span className="font-semibold truncate">
+                                      {sess.topic || 'Mentorship Sync'}
+                                    </span>
+                                    <span className={`${badge.badgeClass} text-[9px] shrink-0`}>
+                                      {isConfirmedScheduledSession(sess) ? 'Confirmed' : badge.label}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-black/55 dark:text-white/55 font-mono">
+                                    {sess.scheduled_at ? formatDateTime(sess.scheduled_at) : 'Unscheduled'}
+                                    {sess.duration_minutes ? ` · ${sess.duration_minutes}m` : ''}
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPostSessionTarget({
+                                          session: sess,
+                                          studentName: student?.display_name,
+                                        })
+                                      }
+                                      className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <ClipboardCheck size={11} className="text-emerald-600 dark:text-emerald-400" />
+                                      Log Progress
+                                    </button>
+                                    {canModify && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => setRescheduleTarget(sess)}
+                                          className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <CalendarClock size={11} /> Reschedule
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setCancelTarget(sess)}
+                                          className="py-1 px-2 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <XCircle size={11} /> Cancel
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <h3 className="text-[11px] font-bold uppercase tracking-wider text-black/55 dark:text-white/55">
+                          Concluded Sessions ({concludedSessions.length})
+                        </h3>
+
+                        {concludedSessions.length === 0 ? (
+                          <p className="text-xs text-black/50 dark:text-white/50 p-3 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10">
+                            No concluded sessions yet.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {concludedSessions.map((sess) => {
+                              const notesText = sess.notes || sess.discussion_summary;
+                              const { concludedIso, scheduledIso, differsFromScheduled } =
+                                getConcludedTiming(sess);
+                              const effectiveIso = concludedIso || sess.scheduled_at;
+                              return (
+                                <div
+                                  key={sess.id}
+                                  className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] space-y-1.5"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <span className="font-semibold truncate">
+                                      {sess.topic || 'Mentorship Sync'}
+                                    </span>
+                                    <span className="badge-emerald text-[9px] shrink-0">
+                                      Concluded
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-black/55 dark:text-white/55 font-mono">
+                                    Concluded: {effectiveIso ? formatDateTime(effectiveIso) : 'Recorded'}
+                                    {sess.duration_minutes ? ` · ${sess.duration_minutes}m` : ''}
+                                  </p>
+                                  {differsFromScheduled && scheduledIso && (
+                                    <p className="text-[10px] text-black/45 dark:text-white/45 font-mono">
+                                      Scheduled: {formatDateTime(scheduledIso)}
+                                    </p>
+                                  )}
+                                  {notesText && (
+                                    <p className="text-[10px] text-black/65 dark:text-white/65 line-clamp-2">
+                                      {notesText}
+                                    </p>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPostSessionTarget({
+                                        session: sess,
+                                        studentName: student?.display_name,
+                                      })
+                                    }
+                                    className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <ClipboardCheck size={11} className="text-emerald-600 dark:text-emerald-400" />
+                                    Log Progress
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    </div>
+
+                    <SkillBridgeCard
+                      perspective="mentor"
+                      relationshipId={rel.id}
+                      sessions={rawRelSessions}
+                      progressEntries={relProgress}
+                      isNewMentee={isNewlyAllottedMentee(rawRelSessions, item.session_summary)}
+                      guidanceDomains={student?.preferred_domains || student?.career_interests || undefined}
+                      totalSessionsCount={completion.totalCount}
+                      completedSessionsCount={completion.concludedCount}
+                      refreshKey={radarRefreshKey}
+                      reportAlreadySent={Boolean(existingFinalReport)}
+                      onSessionBooked={loadMentees}
+                      onTranscriptSaved={loadMentees}
+                      onAllotMilestone={async (ms) => {
+                        await mentorshipsApi.submitProgressUpdate(rel.id, {
+                          goal_title: ms.title.slice(0, 255),
+                          milestone: ms.domain.slice(0, 255),
+                          notes: `${ms.timeframe} · ${ms.rationale}`.slice(0, 500),
+                          progress_percent: 0,
+                          task_completed: false,
+                        });
+                        setSuccessMsg(`Milestone allotted: ${ms.title}`);
+                        await loadMentees();
+                      }}
+                      onSendReport={() => openReportModal(rel.id)}
+                    />
+
+                    <MenteeHistoryCard
+                      studentName={student?.display_name || 'Student'}
+                      sessions={rawRelSessions}
+                      progressEntries={relProgress}
+                    />
                   </div>
-                  <span className="badge-emerald text-[10px] font-bold">{rel.status}</span>
-                </div>
-
-                {(student?.skills || []).length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {(student?.skills || []).map((skill) => (
-                      <span key={skill} className="badge-yellow px-2.5 py-0.5 text-[10px] font-semibold">
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="text-xs text-black/60 dark:text-white/60 flex items-center gap-1.5">
-                  <Calendar size={13} /> {summary.completed}/{summary.total} sessions completed
-                  {student && (
-                    <button
-                      type="button"
-                      onClick={() => setProfileStudent(student)}
-                      className="ml-auto flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                    >
-                      <UserRound size={12} /> Profile
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openPlan(rel.id, student?.display_name || 'Student')}
-                    className={`${student ? 'ml-2' : 'ml-auto'} flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline`}
-                  >
-                    <Sparkles size={12} /> Session Plan
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/10 dark:border-white/10 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => openSchedule(rel.id)}
-                    className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
-                  >
-                    <Plus size={13} /> Schedule Session
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProgressRelId(rel.id)}
-                    className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1"
-                  >
-                    <FileText size={13} /> Progress Update
-                  </button>
-                  <Link
-                    to="/dashboard/mentor/messages"
-                    className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto"
-                  >
-                    <MessageSquare size={13} /> Message
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                );
+              })()}
+            </div>
+          ) : null}
+        </>
       )}
 
       {sessionRelId && (
@@ -357,7 +746,33 @@ export default function MentorMentees() {
             </button>
             <h2 className="text-lg font-bold">Schedule Mentorship Session</h2>
             <form onSubmit={handleScheduleSession} className="space-y-3 text-xs">
-              <input required value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Session topic *" className="input" />
+              {mentees.length > 1 && (
+                <div className="space-y-1">
+                  <label htmlFor="session-mentee-select" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
+                    Mentee
+                  </label>
+                  <select
+                    id="session-mentee-select"
+                    value={sessionRelId}
+                    onChange={(e) => openSchedule(e.target.value, null, scheduledAt)}
+                    className="input"
+                  >
+                    {mentees.map((m) => (
+                      <option key={m.relationship.id} value={m.relationship.id}>
+                        {m.student?.display_name || 'Student'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <input
+                required
+                autoFocus
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="Session topic *"
+                className="input"
+              />
               {scheduleSuggestions.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] text-black/50 dark:text-white/50 flex items-center gap-1">
@@ -370,11 +785,14 @@ export default function MentorMentees() {
                         type="button"
                         onClick={() => {
                           setTopic(s.title);
-                          if (s.suggested_duration_minutes) setDurationMinutes(s.suggested_duration_minutes);
+                          if (s.suggested_duration_minutes) {
+                            setDurationMinutes(s.suggested_duration_minutes);
+                            setRecommendedDuration(s.suggested_duration_minutes);
+                          }
                         }}
                         className={`badge-yellow px-2 py-0.5 text-[10px] cursor-pointer ${topic === s.title ? 'ring-1 ring-emerald-500' : ''}`}
                       >
-                        {s.title}
+                        {s.title} · ~{s.suggested_duration_minutes || 45}m
                       </button>
                     ))}
                   </div>
@@ -417,9 +835,20 @@ export default function MentorMentees() {
                 )}
               </div>
               <div className="space-y-1">
-                <label htmlFor="session-duration" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
-                  Session duration (minutes)
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="session-duration" className="block text-[11px] font-semibold text-black/70 dark:text-white/70">
+                    Session duration (minutes)
+                  </label>
+                  {recommendedDuration && (
+                    <button
+                      type="button"
+                      onClick={() => setDurationMinutes(recommendedDuration)}
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      AI suggested: {recommendedDuration}m
+                    </button>
+                  )}
+                </div>
                 <input
                   id="session-duration"
                   type="number"
@@ -431,7 +860,9 @@ export default function MentorMentees() {
                   className="input"
                 />
                 <p className="text-[10px] text-black/50 dark:text-white/50">
-                  How long the session will run. Enter a value between 15 and 180 minutes (default 45).
+                  {recommendedDuration
+                    ? `Recommended time limit: ${recommendedDuration} minutes (adjustable between 15 and 180 minutes).`
+                    : 'How long the session will run. Enter a value between 15 and 180 minutes (default 45).'}
                 </p>
               </div>
               <div className="flex justify-end gap-2 pt-1">
@@ -447,57 +878,80 @@ export default function MentorMentees() {
 
       {planRelId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-2xl p-6 relative space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <button type="button" onClick={() => setPlanRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
-              <X size={18} />
+          <div className="card w-full max-w-3xl p-6 relative flex flex-col gap-4 shadow-2xl max-h-[90vh] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setPlanRelId(null)}
+              aria-label="Close session plan"
+              className="absolute right-4 top-4 w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center text-black/60 dark:text-white/60 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X size={16} />
             </button>
-            <div>
-              <h2 className="text-lg font-bold">Session Plan · {planName}</h2>
-              <p className="text-[11px] text-black/50 dark:text-white/50">
-                Suggested from the mentee's goals, skills and progress. You decide what is actually scheduled.
+            <div className="shrink-0 pr-10 pb-3 border-b border-black/10 dark:border-white/10">
+              <h2 className="text-lg font-bold">Session Plan &middot; {planName}</h2>
+              <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                Suggested from goals and progress. Schedule suggestions or add your own custom session.
               </p>
             </div>
-            {planLoading ? (
-              <p className="text-xs text-black/50 dark:text-white/50">Loading plan...</p>
-            ) : planError ? (
-              <p className="text-xs text-red-600 dark:text-red-400">{planError}</p>
-            ) : plan ? (
-              <div className="grid sm:grid-cols-[220px_1fr] gap-5 items-start">
-                <div className="space-y-1">
-                  <h3 className="font-bold text-xs">Strengths and gaps</h3>
-                  {planAxes.length >= 3 ? (
-                    <SkillRadarChart axes={planAxes} size={210} />
-                  ) : (
-                    <p className="text-[11px] text-black/50 dark:text-white/50">Not enough skill data yet.</p>
-                  )}
-                </div>
-                <div className="space-y-3">
-                  <SessionPlanList
-                    plan={plan}
-                    editable
-                    onUpdateItem={handleUpdatePlanItem}
-                    onResetItem={handleResetPlanItem}
-                    onRemoveItem={handleRemovePlanItem}
-                    onRestoreItem={handleRestorePlanItem}
-                    onCancelSession={handleCancelPlanSession}
-                    onScheduleItem={handleSchedulePlanItem}
-                  />
-                  {plan.next_suggested && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const relId = planRelId;
-                        setPlanRelId(null);
-                        openSchedule(relId, plan.next_suggested);
-                      }}
-                      className="btn-primary text-xs py-2 px-3 flex items-center gap-1"
-                    >
-                      <Plus size={13} /> Schedule next suggestion
-                    </button>
-                  )}
-                </div>
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              {(() => {
+                const activePlanTranscript = transcriptForRel(planRelId);
+                if (!activePlanTranscript) return null;
+                return (
+                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5">
+                        <FileText size={13} /> Custom Lesson Plan calibrated from transcript
+                      </span>
+                      <span className="text-[10px] font-mono text-black/60 dark:text-white/60">
+                        {activePlanTranscript.customLessons.length} module(s) integrated
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-black/70 dark:text-white/75 leading-relaxed">
+                      {activePlanTranscript.summary}
+                    </p>
+                  </div>
+                );
+              })()}
+              {planLoading ? (
+                <p className="text-xs text-black/50 dark:text-white/50 py-6">Loading session plan...</p>
+              ) : planError ? (
+                <p className="text-xs text-red-600 dark:text-red-400">{planError}</p>
+              ) : plan ? (
+                <SessionPlanList
+                  plan={plan}
+                  editable
+                  onUpdateItem={handleUpdatePlanItem}
+                  onResetItem={handleResetPlanItem}
+                  onRemoveItem={handleRemovePlanItem}
+                  onRestoreItem={handleRestorePlanItem}
+                  onCancelSession={handleCancelPlanSession}
+                  onScheduleItem={handleSchedulePlanItem}
+                />
+              ) : null}
+            </div>
+            {plan && !planLoading && !planError && (
+              <div className="shrink-0 pt-3 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                <p className="text-xs text-black/55 dark:text-white/60">
+                  {plan.next_suggested
+                    ? `Pre-fills "${plan.next_suggested.title}" (~${
+                        plan.next_suggested.suggested_duration_minutes || 45
+                      }m) — edit freely.`
+                    : 'Choose a time slot and customize your session topic.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const relId = planRelId;
+                    setPlanRelId(null);
+                    openSchedule(relId, plan.next_suggested);
+                  }}
+                  className="btn-primary text-xs py-2.5 px-5 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Plus size={14} /> Add Custom Session
+                </button>
               </div>
-            ) : null}
+            )}
           </div>
         </div>
       )}
@@ -505,38 +959,57 @@ export default function MentorMentees() {
       {profileStudent && (
         <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
       )}
+      <MentorRescheduleModal
+        session={rescheduleTarget}
+        onClose={() => setRescheduleTarget(null)}
+        onRescheduled={async () => {
+          setSuccessMsg('Session rescheduled.');
+          await loadMentees();
+        }}
+      />
 
-      {progressRelId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
-            <button type="button" onClick={() => setProgressRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
-              <X size={18} />
-            </button>
-            <h2 className="text-lg font-bold">Submit Qualitative Progress Update</h2>
-            <form onSubmit={handleSubmitProgress} className="space-y-3 text-xs">
-              <textarea
-                required
-                rows={3}
-                value={progressSummary}
-                onChange={(e) => setProgressSummary(e.target.value)}
-                placeholder="Qualitative progress summary (no numerical ratings) *"
-                className="input resize-none"
-              />
-              <input
-                value={nextSteps}
-                onChange={(e) => setNextSteps(e.target.value)}
-                placeholder="Recommended next steps (optional)"
-                className="input"
-              />
-              <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setProgressRelId(null)} className="btn-secondary py-2 px-4">Cancel</button>
-                <button type="submit" disabled={savingProgress} className="btn-primary py-2 px-4 disabled:opacity-50">
-                  {savingProgress ? 'Saving...' : 'Submit Update'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      <MentorCancelSessionModal
+        session={cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={async () => {
+          setSuccessMsg('Session cancelled.');
+          await loadMentees();
+        }}
+      />
+
+      <MentorPostSessionModal
+        session={postSessionTarget?.session || null}
+        studentName={postSessionTarget?.studentName}
+        onClose={() => setPostSessionTarget(null)}
+        onSaved={async () => {
+          setSuccessMsg('Post-session log and progress recorded.');
+          await loadMentees();
+        }}
+      />
+
+      {reportMenteeItem && (
+        <MentorshipReportModal
+          open={Boolean(reportMenteeItem)}
+          mode="send"
+          relationshipId={reportMenteeItem.relationship.id}
+          studentName={reportMenteeItem.student?.display_name || 'Student'}
+          targetRole={reportBridge?.target_role || reportMenteeItem.student?.program || undefined}
+          bridge={reportBridge}
+          sessions={sessionsByRel[reportMenteeItem.relationship.id] || []}
+          progressEntries={progressByRel[reportMenteeItem.relationship.id] || []}
+          existingReport={
+            (progressByRel[reportMenteeItem.relationship.id] || []).find(
+              isFinalMentorshipReportEntry,
+            ) || null
+          }
+          onClose={() => setReportTargetRelId(null)}
+          onSent={async () => {
+            setSuccessMsg(
+              `Detailed mentorship report sent to ${reportMenteeItem.student?.display_name || 'the student'}'s dashboard.`,
+            );
+            await loadMentees();
+          }}
+        />
       )}
     </div>
   );

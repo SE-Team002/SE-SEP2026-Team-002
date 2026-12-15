@@ -12,6 +12,11 @@ export function formatDate(dateStr: string): string {
   }
 }
 
+export function formatSuggestedDuration(minutes?: number | null, fallback = 45): string {
+  const value = typeof minutes === 'number' && minutes > 0 ? Math.round(minutes) : fallback;
+  return `~${value}m`;
+}
+
 export function formatDateTime(dateStr: string): string {
   try {
     const date = new Date(dateStr);

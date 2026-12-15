@@ -74,6 +74,7 @@ export interface BackendMentorshipRequest {
   requested_skills?: string[];
   status: string;
   flow_status?: string;
+  relationship_id?: string | null;
   relationship_status?: string | null;
   mentor_response?: string | null;
   admin_notes?: string | null;

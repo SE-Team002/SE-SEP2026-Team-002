@@ -16,6 +16,7 @@ export interface MeMentorProfile {
   available_slots?: string[];
   bio?: string | null;
   linkedin_url?: string | null;
+  github_url?: string | null;
   is_available: boolean;
   max_mentees: number;
   active_mentee_count?: number;

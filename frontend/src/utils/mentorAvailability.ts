@@ -1,5 +1,6 @@
 export const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 export const DEFAULT_SLOT_TIMES = ['09:00', '11:00', '14:00', '17:00', '19:00', '21:00'] as const;
+export const MAX_MENTOR_CAPACITY = 4;
 
 const DAY_ALIASES: Record<string, string> = {
   mon: 'Mon',

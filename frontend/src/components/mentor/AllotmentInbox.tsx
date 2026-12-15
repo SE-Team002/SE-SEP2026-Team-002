@@ -4,6 +4,7 @@ import StudentProfileModal from '@/components/common/StudentProfileModal';
 import type { StudentDetails } from '@/api/students';
 import { mentorsApi, type MentorAllotmentItem } from '@/api/mentors';
 import { formatDate } from '@/utils/format';
+import { MAX_MENTOR_CAPACITY } from '@/utils/mentorAvailability';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -17,12 +18,25 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
+  const [atCapacity, setAtCapacity] = useState(false);
 
   async function loadAllotments() {
     setLoading(true);
     try {
-      const items = await mentorsApi.getAllotments();
+      const [items, profile] = await Promise.all([
+        mentorsApi.getAllotments(),
+        mentorsApi.getMeProfile().catch(() => null),
+      ]);
       setAllotments(items);
+      if (profile) {
+        const cappedMax = Math.min(
+          MAX_MENTOR_CAPACITY,
+          Math.max(1, profile.max_mentees || MAX_MENTOR_CAPACITY),
+        );
+        setAtCapacity(Number(profile.active_mentee_count || 0) >= cappedMax);
+      } else {
+        setAtCapacity(false);
+      }
     } catch (error) {
       setActionError(errorMessage(error, 'Unable to load pending allotments.'));
     } finally {
@@ -58,7 +72,7 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
     }
   }
 
-  if (compact && !loading && pending.length === 0) {
+  if (compact && (loading || pending.length === 0)) {
     return null;
   }
 
@@ -75,6 +89,12 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
       </div>
 
       {actionError && <p className="text-xs text-red-600 dark:text-red-400">{actionError}</p>}
+
+      {atCapacity && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-200">
+          Maximum mentee capacity reached (max {MAX_MENTOR_CAPACITY}). Complete an active mentorship before accepting another.
+        </div>
+      )}
 
       {loading ? (
         <p className="text-xs text-black/50 dark:text-white/50 py-2">Loading allotments...</p>
@@ -134,7 +154,7 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={busyId === relationship.id}
+                  disabled={busyId === relationship.id || atCapacity}
                   onClick={() => decide(relationship.id, 'accept')}
                   className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >

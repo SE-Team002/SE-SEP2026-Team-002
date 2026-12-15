@@ -1,19 +1,54 @@
+import { useEffect, useState } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import { LayoutDashboard, Handshake, MessageSquare, LogOut, Search } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
+import { messagesApi } from '@/api/messages';
+import { studentsApi } from '@/api/students';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
 
-const menuItems = [
-  { to: '/dashboard/student/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/dashboard/student/discover', icon: Search, label: 'Discover' },
-  { to: '/dashboard/student/mentorship', icon: Handshake, label: 'Mentorship' },
-  { to: '/dashboard/student/messages', icon: MessageSquare, label: 'Messages' },
-];
-
 export default function StudentLayout() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const [mentorshipActive, setMentorshipActive] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadNavStatus() {
+      try {
+        const data = await studentsApi.getMeMentorship();
+        const relId = data?.relationship?.id ? String(data.relationship.id) : null;
+        if (!isMounted) return;
+        setMentorshipActive(Boolean(relId));
+        if (relId) {
+          const msgs = await messagesApi.getMessages(relId).catch(() => []);
+          if (isMounted && Array.isArray(msgs)) {
+            const unread = msgs.filter((m) => m.sender_id !== user?.id && !m.read_at).length;
+            setUnreadCount(unread);
+          }
+        } else {
+          setUnreadCount(0);
+        }
+      } catch {
+        if (isMounted) {
+          setMentorshipActive(false);
+          setUnreadCount(0);
+        }
+      }
+    }
+    loadNavStatus();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const menuItems = [
+    { to: '/dashboard/student/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
+    { to: '/dashboard/student/discover', icon: Search, label: 'Discover', badge: undefined },
+    { to: '/dashboard/student/mentorship', icon: Handshake, label: 'Mentorship', badge: mentorshipActive ? 'Active' : undefined },
+    { to: '/dashboard/student/messages', icon: MessageSquare, label: 'Messages', badge: unreadCount > 0 ? String(unreadCount) : undefined },
+  ];
 
   return (
     <div className="flex h-screen overflow-hidden bg-transparent text-black dark:text-white">
@@ -53,13 +88,13 @@ export default function StudentLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label }) => (
+                {menuItems.map(({ to, icon: Icon, label, badge }) => (
                   <NavLink
                     key={to}
                     to={to}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
+                        'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
                           : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
@@ -70,6 +105,11 @@ export default function StudentLayout() {
                       <Icon size={16} className="shrink-0" />
                       <span className="truncate">{label}</span>
                     </div>
+                    {badge && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10 shrink-0">
+                        {badge}
+                      </span>
+                    )}
                   </NavLink>
                 ))}
               </nav>

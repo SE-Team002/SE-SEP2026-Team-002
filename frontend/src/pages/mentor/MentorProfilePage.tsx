@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Save, ToggleLeft, ToggleRight, Check, GraduationCap } from 'lucide-react';
-import { mentorsApi } from '@/api/mentors';
 import {
+  CalendarClock,
+  Check,
+  ChevronRight,
+  GraduationCap,
+  Layers,
+  LayoutList,
+  Save,
+} from 'lucide-react';
+import { mentorsApi } from '@/api/mentors';
+import MentorExpertisePicker from '@/components/onboarding/MentorExpertisePicker';
+import MentorScheduleStep from '@/components/onboarding/MentorScheduleStep';
+import {
+  MAX_MENTOR_CAPACITY,
   buildAvailabilityPayload,
   parseMentorAvailability,
 } from '@/utils/mentorAvailability';
-import MentorAvailabilityPicker, {
-  MAX_MENTOR_CAPACITY,
-} from '@/components/mentor/MentorAvailabilityPicker';
-import DomainExpertisePicker from '@/components/mentor/DomainExpertisePicker';
 
 interface MentorSettings {
   category: 'bs_alumni' | 'industry_professional' | 'iic_csr_sponsor';
@@ -28,7 +35,10 @@ interface MentorSettings {
   preferredCommunication: string;
   bio: string;
   linkedinUrl: string;
+  githubUrl: string;
 }
+
+type ProfileSection = 'schedule' | 'expertise' | 'background' | 'all';
 
 const DEFAULT_SETTINGS: MentorSettings = {
   category: 'bs_alumni',
@@ -48,16 +58,64 @@ const DEFAULT_SETTINGS: MentorSettings = {
   preferredCommunication: 'async_messaging',
   bio: '',
   linkedinUrl: '',
+  githubUrl: '',
 };
 
-const industryOptions = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
-const specializationOptions = [
-  'Interview Prep', 'Career Transition', 'Resume Review',
-  'System Design', 'Higher Studies (MS/PhD)', 'Research Publications', 'Open Source Guidance'
+function getGithubStorageKey(userId?: string | null): string {
+  return `mentorlink_mentor_github_url_${userId || 'me'}`;
+}
+
+function readStoredGithubUrl(userId?: string | null): string {
+  try {
+    return window.localStorage.getItem(getGithubStorageKey(userId)) || '';
+  } catch {
+    return '';
+  }
+}
+
+function persistStoredGithubUrl(url: string, userId?: string | null): void {
+  try {
+    const key = getGithubStorageKey(userId);
+    if (url) {
+      window.localStorage.setItem(key, url);
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+const DEGREE_TRACK_OPTIONS = [
+  'BS in Data Science & Applications',
+  'BS in Electronic Systems',
+  'BS in Management & Data Science',
+  'BS in Aeronautics & Space Technology',
+];
+
+const INDUSTRY_OPTIONS = [
+  'Technology',
+  'Finance',
+  'Consulting',
+  'Research',
+  'Healthcare',
+  'Automotive',
+];
+
+const SPECIALIZATION_OPTIONS = [
+  'Interview Prep',
+  'Career Transition',
+  'Resume Review',
+  'System Design',
+  'Higher Studies (MS/PhD)',
+  'Research Publications',
+  'Open Source Guidance',
 ];
 
 export default function MentorProfilePage() {
   const [form, setForm] = useState<MentorSettings>(DEFAULT_SETTINGS);
+  const [activeSection, setActiveSection] = useState<ProfileSection>('schedule');
+  const [mentorUserId, setMentorUserId] = useState<string | null>(null);
   const [activeMenteeCount, setActiveMenteeCount] = useState(0);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [saved, setSaved] = useState(false);
@@ -72,8 +130,17 @@ export default function MentorProfilePage() {
         if (!profile) return;
         const parsedSchedule = parseMentorAvailability(profile.availability, profile.available_slots);
         setAwaitingVerification(profile.is_verified === false);
+        setMentorUserId(profile.user_id || null);
         setActiveMenteeCount(Number(profile.active_mentee_count || 0));
-        setPendingRequestsCount(Number((profile as Record<string, unknown>).pending_requests_count || 0));
+        setPendingRequestsCount(
+          Number((profile as Record<string, unknown>).pending_requests_count || 0),
+        );
+        const backendGithub =
+          'github_url' in profile
+            ? typeof profile.github_url === 'string'
+              ? profile.github_url
+              : ''
+            : readStoredGithubUrl(profile.user_id);
         setForm({
           category: (profile.category as MentorSettings['category']) || 'bs_alumni',
           degreeTrack: profile.degree_track || DEFAULT_SETTINGS.degreeTrack,
@@ -92,12 +159,15 @@ export default function MentorProfilePage() {
           preferredCommunication: profile.preferred_communication || 'async_messaging',
           bio: profile.bio || '',
           linkedinUrl: profile.linkedin_url || '',
+          githubUrl: backendGithub,
         });
       })
       .catch(() => {});
   }, []);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
+  function handleChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+  ) {
     const { name, value } = e.target;
     const numeric = ['graduationYear', 'yearsExperience', 'maxMentees'];
     setForm((prev) => ({
@@ -121,18 +191,27 @@ export default function MentorProfilePage() {
 
     const minAllowed = Math.max(1, activeMenteeCount);
     if (form.maxMentees < minAllowed || form.maxMentees > MAX_MENTOR_CAPACITY) {
+      setActiveSection('schedule');
       setSaveError(
         `Student capacity must be between ${minAllowed} and ${MAX_MENTOR_CAPACITY} mentees.`,
       );
       return;
     }
 
-    if (form.isAvailable && form.availableSlots.length === 0 && (form.days.length === 0 || form.timeSlots.length === 0)) {
-      setSaveError('Select at least one preferred day and time slot while marked available for matching.');
+    if (
+      form.isAvailable &&
+      form.availableSlots.length === 0 &&
+      (form.days.length === 0 || form.timeSlots.length === 0)
+    ) {
+      setActiveSection('schedule');
+      setSaveError(
+        'Select at least one preferred day and time slot while marked available for matching.',
+      );
       return;
     }
 
     setSaving(true);
+    const trimmedGithub = form.githubUrl.trim();
     try {
       const updated = await mentorsApi.updateMeProfile({
         category: form.category,
@@ -150,7 +229,9 @@ export default function MentorProfilePage() {
         preferred_communication: form.preferredCommunication,
         bio: form.bio,
         linkedin_url: form.linkedinUrl || null,
+        github_url: trimmedGithub || null,
       });
+      persistStoredGithubUrl(trimmedGithub, updated?.user_id || mentorUserId);
       if (updated) {
         const parsedSchedule = parseMentorAvailability(updated.availability, updated.available_slots);
         setActiveMenteeCount(Number(updated.active_mentee_count ?? activeMenteeCount));
@@ -163,7 +244,7 @@ export default function MentorProfilePage() {
         }));
       }
       setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
+      setTimeout(() => setSaved(false), 3000);
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { message?: string } }; message?: string };
       setSaveError(e2?.response?.data?.message || e2?.message || 'Failed to save mentor profile.');
@@ -172,209 +253,517 @@ export default function MentorProfilePage() {
     }
   }
 
+  const showSchedule = activeSection === 'schedule' || activeSection === 'all';
+  const showExpertise = activeSection === 'expertise' || activeSection === 'all';
+  const showBackground = activeSection === 'background' || activeSection === 'all';
+
+  const sectionItems = [
+    {
+      id: 'schedule' as const,
+      label: 'Schedule & Capacity',
+      description: 'Slot timings, days & student limit',
+      badge: `${form.maxMentees} max · ${form.availableSlots.length} slots`,
+      icon: CalendarClock,
+    },
+    {
+      id: 'expertise' as const,
+      label: 'Expertise & Domains',
+      description: 'Guidance topics & domain tags',
+      badge: `${form.skills.length + form.specializations.length} topics`,
+      icon: Layers,
+    },
+    {
+      id: 'background' as const,
+      label: 'Alumni & Bio',
+      description: 'Degree, role, company & intro',
+      badge: form.currentRole || 'Profile info',
+      icon: GraduationCap,
+    },
+  ];
+
+  const degreeChoices = Array.from(
+    new Set([
+      ...DEGREE_TRACK_OPTIONS,
+      ...(form.degreeTrack ? [form.degreeTrack] : []),
+    ]),
+  );
+
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6 text-black dark:text-white">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-black dark:text-white tracking-tight">Mentor Profile & Preferences</h1>
-          <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
-            Keep your profile complete with your alumni details, guidance topics, and availability
-          </p>
-        </div>
-        {saved && (
-          <div className="badge-emerald flex items-center gap-1.5 px-3 py-1.5 animate-in fade-in">
-            <Check size={14} className="text-white" />
-            <span>Settings Saved</span>
-          </div>
-        )}
-      </div>
-
-      {awaitingVerification && (
-        <div className="card p-4 text-xs text-amber-700 dark:text-amber-400">
-          Your profile is waiting for admin verification. Students will be able to find you once it is verified.
-        </div>
-      )}
-
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* Availability Card */}
-        <div className="card p-6 flex items-center justify-between">
+    <div className="p-6 max-w-5xl mx-auto space-y-5 text-black dark:text-white">
+      <form id="mentor-profile-form" onSubmit={handleSave} className="space-y-5">
+        {/* Header Bar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h2 className="font-bold text-black dark:text-white text-base">Mentoring Availability Status</h2>
-            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              When turned off, new mentees will not be matched with you.
+            <h1 className="text-2xl font-bold tracking-tight">Mentor Profile &amp; Preferences</h1>
+            <p className="text-black/55 dark:text-white/55 text-xs mt-0.5">
+              Easily adjust your weekly slot timings, preferred student capacity, guidance topics, and alumni profile.
             </p>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {saved && (
+              <div className="badge-emerald flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold">
+                <Check size={14} />
+                <span>Settings Saved</span>
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="btn-primary px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Save size={14} />
+              <span>{saving ? 'Saving...' : saved ? 'Saved' : 'Save Settings'}</span>
+            </button>
+          </div>
+        </div>
+
+        {awaitingVerification && (
+          <div className="card p-3.5 border-l-4 border-l-amber-500 text-xs text-amber-800 dark:text-amber-300 font-medium">
+            Your profile is waiting for admin verification. Students will be able to find you once verified.
+          </div>
+        )}
+
+        {/* Quick Status Strip */}
+        <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={form.isAvailable ? 'badge-emerald' : 'badge-yellow'}>
+              {form.isAvailable ? 'Open for Matching' : 'Matching Paused'}
+            </span>
+            <span className="badge-black font-mono">
+              Capacity: {activeMenteeCount}/{form.maxMentees} students (max {MAX_MENTOR_CAPACITY})
+            </span>
+            <span className="badge-black font-mono">
+              {form.availableSlots.length} weekly slot{form.availableSlots.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
           <button
             type="button"
+            role="switch"
+            aria-checked={form.isAvailable}
+            aria-label="Available for future matches"
             onClick={() => setForm((prev) => ({ ...prev, isAvailable: !prev.isAvailable }))}
-            className={`flex items-center gap-2 text-sm font-bold transition-colors cursor-pointer ${
-              form.isAvailable ? 'text-emerald-600 dark:text-emerald-400' : 'text-black/40 dark:text-white/40'
-            }`}
+            className="inline-flex items-center gap-2.5 text-xs font-semibold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 rounded-full py-0.5"
           >
-            {form.isAvailable ? <ToggleRight size={32} className="text-emerald-600 dark:text-emerald-400" /> : <ToggleLeft size={32} />}
-            <span>{form.isAvailable ? 'Available for matching' : 'Paused'}</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-300 ease-in-out ${
+                form.isAvailable
+                  ? 'bg-emerald-600'
+                  : 'bg-slate-300 dark:bg-white/20'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-in-out ${
+                  form.isAvailable ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </span>
+            <span
+              className={`transition-colors duration-200 ${
+                form.isAvailable
+                  ? 'text-emerald-700 dark:text-emerald-400 font-bold'
+                  : 'text-black/60 dark:text-white/60'
+              }`}
+            >
+              {form.isAvailable ? 'Available for matching' : 'Paused for future matches'}
+            </span>
           </button>
         </div>
 
-        <div className="card p-6 space-y-4">
-          <div>
-            <h2 className="font-bold text-black dark:text-white text-base">Student Capacity &amp; Weekly Schedule</h2>
-            <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-              Synced with your onboarding setup, student discovery cards, and automatic inbox-freeze capacity limits.
-            </p>
-          </div>
-          <MentorAvailabilityPicker
-            days={form.days}
-            timeSlots={form.timeSlots}
-            slots={form.availableSlots}
-            maxMentees={form.maxMentees}
-            activeMenteeCount={activeMenteeCount}
-            pendingRequestsCount={pendingRequestsCount}
-            onScheduleChange={({ days, timeSlots, slots }) =>
-              setForm((prev) => ({
-                ...prev,
-                days,
-                timeSlots,
-                availableSlots: slots,
-              }))
-            }
-            onMaxMenteesChange={(nextCap) =>
-              setForm((prev) => ({
-                ...prev,
-                maxMentees: nextCap,
-              }))
-            }
-          />
-        </div>
-
-        <div className="card p-6 space-y-4">
-          <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-            <GraduationCap size={20} />
-            <h2 className="font-bold text-black dark:text-white text-base">Alumni Affiliation</h2>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="label">Mentor Category</label>
-              <div className="input bg-black/5 dark:bg-white/5 font-semibold text-xs flex items-center justify-between text-black dark:text-white">
-                <span>IIT Madras BS Degree Alumni</span>
-                <span className="badge-emerald text-[10px]">Verified BS Alum</span>
-              </div>
+        {/* Clean 2-Column Workspace: Sticky Section Menu + Focused Panels */}
+        <div className="grid lg:grid-cols-12 gap-5 items-start">
+          {/* Left Section Navigator */}
+          <nav
+            aria-label="Profile sections"
+            className="lg:col-span-4 card p-3 space-y-1.5 lg:sticky lg:top-6"
+          >
+            <div className="flex items-center justify-between px-2 pb-2 border-b border-black/10 dark:border-white/10">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-black/60 dark:text-white/60">
+                Profile Sections
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveSection((prev) => (prev === 'all' ? 'schedule' : 'all'))
+                }
+                className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <LayoutList size={12} />
+                <span>{activeSection === 'all' ? 'Focused view' : 'View all'}</span>
+              </button>
             </div>
 
-            <div>
-              <label className="label">Degree Track</label>
-              <input
-                name="degreeTrack"
-                value={form.degreeTrack}
-                onChange={handleChange}
-                className="input"
-                placeholder="e.g. BS in Data Science & Applications"
-              />
-            </div>
-            <div>
-              <label className="label">Graduation Year</label>
-              <input
-                name="graduationYear"
-                type="number"
-                value={form.graduationYear}
-                onChange={handleChange}
-                className="input font-mono"
-                placeholder="2021"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Professional Details */}
-        <div className="card p-6 space-y-4">
-          <h2 className="font-bold text-black dark:text-white text-base">Professional & Industry Information</h2>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="label">Current Job Role</label>
-              <input name="currentRole" value={form.currentRole} onChange={handleChange} className="input" />
-            </div>
-            <div>
-              <label className="label">Company / Organization</label>
-              <input name="company" value={form.company} onChange={handleChange} className="input" />
-            </div>
-            <div>
-              <label className="label">Industry Domain</label>
-              <select name="industry" value={form.industry} onChange={handleChange} className="input">
-                {industryOptions.map((i) => <option key={i} value={i} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{i}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="label">Years of Professional Experience</label>
-              <input name="yearsExperience" type="number" min="0" value={form.yearsExperience} onChange={handleChange} className="input font-mono" />
-            </div>
-            <div>
-              <label className="label">Preferred way to connect</label>
-              <select name="preferredCommunication" value={form.preferredCommunication} onChange={handleChange} className="input">
-                <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Messaging</option>
-                <option value="video_call" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Periodic Video Calls</option>
-                <option value="both" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">Both</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Specializations */}
-        <div className="card p-6 space-y-4">
-          <h2 className="font-bold text-black dark:text-white text-base">Primary Guidance Areas</h2>
-          <div className="flex flex-wrap gap-2">
-            {specializationOptions.map((s) => {
-              const isSelected = form.specializations.includes(s);
+            {sectionItems.map((sec) => {
+              const Icon = sec.icon;
+              const isSelected = activeSection === sec.id;
               return (
                 <button
-                  key={s}
+                  key={sec.id}
                   type="button"
-                  onClick={() => toggleSpecialization(s)}
-                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-all duration-150 cursor-pointer ${
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={() => setActiveSection(sec.id)}
+                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                     isSelected
-                      ? 'bg-yellow-400 text-black shadow-xs font-bold border border-yellow-300'
-                      : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/70 dark:text-white/70 hover:border-black/30 dark:hover:border-white/30 hover:bg-black/10 dark:hover:bg-white/10 hover:text-black dark:hover:text-white'
+                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                      : 'bg-black/[0.03] dark:bg-white/[0.04] border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 text-black dark:text-white'
                   }`}
                 >
-                  {s}
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Icon
+                      size={16}
+                      className={`shrink-0 mt-0.5 ${
+                        isSelected ? '' : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{sec.label}</p>
+                      <p
+                        className={`text-[10px] truncate mt-0.5 ${
+                          isSelected ? 'opacity-90' : 'text-black/55 dark:text-white/55'
+                        }`}
+                      >
+                        {sec.description}
+                      </p>
+                      <span
+                        className={`inline-block mt-1 text-[10px] font-mono px-2 py-0.5 rounded-full ${
+                          isSelected
+                            ? 'bg-white/20'
+                            : 'bg-black/5 dark:bg-white/10 text-black/70 dark:text-white/70'
+                        }`}
+                      >
+                        {sec.badge}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={14}
+                    className={`shrink-0 ${isSelected ? '' : 'text-black/35 dark:text-white/35'}`}
+                  />
                 </button>
               );
             })}
+          </nav>
+
+          {/* Right Content Panels */}
+          <div className="lg:col-span-8 space-y-5">
+            {showSchedule && (
+              <section aria-label="Schedule and Capacity" className="card p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/10 dark:border-white/10">
+                  <div>
+                    <h2 className="font-bold text-base">Weekly Slot Timings &amp; Student Capacity</h2>
+                    <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                      Pick how many students you want to mentor, choose preferred days, and click quick or custom time slots.
+                    </p>
+                  </div>
+                  <div className="sm:w-52 shrink-0">
+                    <label htmlFor="mentor-comm-mode" className="label text-[10px] mb-1">
+                      Preferred Way to Connect
+                    </label>
+                    <select
+                      id="mentor-comm-mode"
+                      name="preferredCommunication"
+                      value={form.preferredCommunication}
+                      onChange={handleChange}
+                      className="input text-xs py-1.5"
+                    >
+                      <option value="async_messaging" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
+                        Messaging
+                      </option>
+                      <option value="video_call" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
+                        Periodic Video Calls
+                      </option>
+                      <option value="both" className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
+                        Messaging &amp; Video Calls
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <MentorScheduleStep
+                  days={form.days}
+                  timeSlots={form.timeSlots}
+                  slots={form.availableSlots}
+                  maxMentees={form.maxMentees}
+                  activeMenteeCount={activeMenteeCount}
+                  pendingRequestsCount={pendingRequestsCount}
+                  onScheduleChange={({ days, timeSlots, slots }) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      days,
+                      timeSlots,
+                      availableSlots: slots,
+                    }))
+                  }
+                  onMaxMenteesChange={(nextCap) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      maxMentees: nextCap,
+                    }))
+                  }
+                />
+              </section>
+            )}
+
+            {showExpertise && (
+              <section aria-label="Expertise and Guidance Areas" className="card p-6 space-y-6">
+                <div className="pb-3 border-b border-black/10 dark:border-white/10">
+                  <h2 className="font-bold text-base">Expertise &amp; Guidance Domains</h2>
+                  <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                    Select domains and mentoring focus areas used by student matching and your Mentee Skill Radar.
+                  </p>
+                </div>
+
+                <MentorExpertisePicker
+                  selectedDomains={form.skills}
+                  onChange={(nextSkills) => setForm((prev) => ({ ...prev, skills: nextSkills }))}
+                />
+
+                <div className="pt-5 border-t border-black/10 dark:border-white/10 space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-black/65 dark:text-white/70">
+                    Primary Guidance Areas
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {SPECIALIZATION_OPTIONS.map((s) => {
+                      const isSelected = form.specializations.includes(s);
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => toggleSpecialization(s)}
+                          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer inline-flex items-center gap-1.5 ${
+                            isSelected
+                              ? 'bg-emerald-600 text-white border border-emerald-600 shadow-xs'
+                              : 'bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-black/75 dark:text-white/75 hover:bg-black/10 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          {isSelected && <Check size={12} />}
+                          <span>{s}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {showBackground && (
+              <section aria-label="Alumni Background and Bio" className="card p-6 space-y-5">
+                <div className="pb-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-base">Alumni Affiliation, Role &amp; Statement</h2>
+                    <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                      Displayed on mentor discovery cards and your student mentorship view.
+                    </p>
+                  </div>
+                  <span className="badge-emerald text-[10px] shrink-0">Verified BS Alum</span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="mentor-degree-track" className="label">
+                      Degree Track
+                    </label>
+                    <select
+                      id="mentor-degree-track"
+                      name="degreeTrack"
+                      value={form.degreeTrack}
+                      onChange={handleChange}
+                      className="input text-xs"
+                    >
+                      {degreeChoices.map((deg) => (
+                        <option key={deg} value={deg} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
+                          {deg}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="mentor-grad-year" className="label">
+                      Graduation Year
+                    </label>
+                    <input
+                      id="mentor-grad-year"
+                      name="graduationYear"
+                      type="number"
+                      value={form.graduationYear}
+                      onChange={handleChange}
+                      className="input font-mono text-xs"
+                      placeholder="2021"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="mentor-job-role" className="label">
+                      Current Job Role
+                    </label>
+                    <input
+                      id="mentor-job-role"
+                      name="currentRole"
+                      value={form.currentRole}
+                      onChange={handleChange}
+                      className="input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="mentor-company" className="label">
+                      Company / Organization
+                    </label>
+                    <input
+                      id="mentor-company"
+                      name="company"
+                      value={form.company}
+                      onChange={handleChange}
+                      className="input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="mentor-industry" className="label">
+                      Industry Domain
+                    </label>
+                    <select
+                      id="mentor-industry"
+                      name="industry"
+                      value={form.industry}
+                      onChange={handleChange}
+                      className="input text-xs"
+                    >
+                      {INDUSTRY_OPTIONS.map((i) => (
+                        <option key={i} value={i} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
+                          {i}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="mentor-years-exp" className="label">
+                      Years of Experience
+                    </label>
+                    <input
+                      id="mentor-years-exp"
+                      name="yearsExperience"
+                      type="number"
+                      min="0"
+                      value={form.yearsExperience}
+                      onChange={handleChange}
+                      className="input font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label htmlFor="mentor-bio" className="label">
+                      Mentorship Statement
+                    </label>
+                    <textarea
+                      id="mentor-bio"
+                      name="bio"
+                      value={form.bio}
+                      onChange={handleChange}
+                      rows={3}
+                      placeholder="Share how you help students prepare, project topics you enjoy guiding, and expectations..."
+                      className="input resize-none text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label htmlFor="mentor-linkedin" className="label">
+                      LinkedIn URL
+                    </label>
+                    <input
+                      id="mentor-linkedin"
+                      name="linkedinUrl"
+                      value={form.linkedinUrl}
+                      onChange={handleChange}
+                      placeholder="https://linkedin.com/in/..."
+                      className="input font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label htmlFor="mentor-github" className="label">
+                      GitHub URL{' '}
+                      <span className="font-normal normal-case tracking-normal text-black/45 dark:text-white/45">
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      id="mentor-github"
+                      name="githubUrl"
+                      value={form.githubUrl}
+                      onChange={handleChange}
+                      placeholder="https://github.com/..."
+                      className="input font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {saveError && (
+              <div className="card p-3.5 border-l-4 border-l-red-500 text-xs text-red-600 dark:text-red-400 font-medium">
+                {saveError}
+              </div>
+            )}
+
+            {/* Footer Save + Quick Step Navigation */}
+            <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {activeSection === 'schedule' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('expertise')}
+                    className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Next: Expertise &amp; Domains</span>
+                    <ChevronRight size={13} />
+                  </button>
+                )}
+                {activeSection === 'expertise' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('schedule')}
+                      className="btn-ghost py-2 px-3 text-xs font-semibold cursor-pointer"
+                    >
+                      &larr; Schedule
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('background')}
+                      className="btn-secondary py-2 px-3 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Next: Alumni &amp; Bio</span>
+                      <ChevronRight size={13} />
+                    </button>
+                  </>
+                )}
+                {activeSection === 'background' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('expertise')}
+                    className="btn-ghost py-2 px-3 text-xs font-semibold cursor-pointer"
+                  >
+                    &larr; Expertise &amp; Domains
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn-primary px-6 py-2.5 text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Save size={15} />
+                <span>{saving ? 'Saving...' : saved ? 'Settings Saved' : 'Save Mentoring Settings'}</span>
+              </button>
+            </div>
           </div>
-        </div>
-
-        {/* Domains & Skills */}
-        <div className="card p-6">
-          <DomainExpertisePicker
-            label="Domain Expertise & Skills"
-            helperText="Pick from curated domains, toggle popular tracks, or add custom expertise synced across onboarding & matching."
-            selectedDomains={form.skills}
-            onChange={(nextSkills) => setForm((prev) => ({ ...prev, skills: nextSkills }))}
-          />
-        </div>
-
-        {/* Bio */}
-        <div className="card p-6 space-y-4">
-          <h2 className="font-bold text-black dark:text-white text-base">Bio & Profile Link</h2>
-          <div>
-            <label className="label">Mentorship Statement</label>
-            <textarea name="bio" value={form.bio} onChange={handleChange} rows={3} className="input resize-none" />
-          </div>
-          <div>
-            <label className="label">LinkedIn URL</label>
-            <input name="linkedinUrl" value={form.linkedinUrl} onChange={handleChange} className="input font-mono text-xs" />
-          </div>
-        </div>
-
-        {saveError && (
-          <p className="text-xs text-red-600 dark:text-red-400 text-right">{saveError}</p>
-        )}
-
-        <div className="flex justify-end">
-          <button type="submit" disabled={saving} className="btn-primary px-7 py-3 text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50">
-            <Save size={16} />
-            {saving ? 'Saving...' : saved ? 'Settings Saved' : 'Save Mentoring Settings'}
-          </button>
         </div>
       </form>
     </div>

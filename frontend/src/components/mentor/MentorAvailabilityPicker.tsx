@@ -1,9 +1,12 @@
 import { Calendar, Clock, Users, X } from 'lucide-react';
 import {
+  MAX_MENTOR_CAPACITY,
   WEEK_DAYS,
   normalizeDayLabel,
 } from '@/utils/mentorAvailability';
 import TimeDialPicker from '@/components/mentor/TimeDialPicker';
+
+export { MAX_MENTOR_CAPACITY };
 
 interface MentorAvailabilityPickerProps {
   days: string[];
@@ -20,7 +23,6 @@ interface MentorAvailabilityPickerProps {
 const WEEKDAY_PRESET = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const WEEKEND_PRESET = ['Sat', 'Sun'];
 const CAPACITY_PRESETS = [1, 2, 3, 4] as const;
-export const MAX_MENTOR_CAPACITY = 4;
 
 export default function MentorAvailabilityPicker({
   days,
