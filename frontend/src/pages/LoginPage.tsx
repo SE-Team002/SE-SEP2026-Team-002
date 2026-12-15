@@ -69,7 +69,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8faf9] dark:bg-[#08090c] text-black dark:text-white">
+    <div className="dashboard-palette min-h-screen flex flex-col lg:flex-row text-black dark:text-white">
       {/* Artwork Showcase: 60% */}
       <section className="relative w-full lg:w-[60%] min-h-[300px] lg:h-screen lg:sticky lg:top-0 shrink-0 flex flex-col justify-between p-8 sm:p-14 overflow-hidden select-none border-b lg:border-b-0 lg:border-r border-black/10 dark:border-white/10">
         <div className="absolute inset-0 z-0">
@@ -99,7 +99,7 @@ export default function LoginPage() {
       </section>
 
       {/* 40% Dotted Grid */}
-      <main className="dotted-grid-canvas w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
+      <main className="w-full lg:w-[40%] flex flex-col justify-between p-6 sm:p-10 relative select-none">
         {/* Top Bar */}
         <div className="flex justify-end mb-4 relative z-10">
           <button
