@@ -11,7 +11,7 @@ interface ChatMessage {
 }
 
 const INSTANT = import.meta.env.MODE === 'test';
-const TYPE_MS = INSTANT ? 0 : 28;
+const TYPE_MS = INSTANT ? 0 : 18;
 
 function prefersReducedMotion() {
   return typeof window !== 'undefined'
@@ -27,7 +27,8 @@ function TypedReply({ text, animate, onTick }: { text: string; animate?: boolean
   useEffect(() => {
     if (!shouldType || count >= text.length) return;
     const timer = window.setTimeout(() => {
-      setCount((current) => Math.min(text.length, current + (INSTANT ? text.length : 1)));
+      const step = INSTANT ? text.length : Math.max(1, Math.ceil(text.length / 140));
+      setCount((current) => Math.min(text.length, current + step));
       onTick();
     }, TYPE_MS);
     return () => window.clearTimeout(timer);
@@ -179,7 +180,7 @@ export default function MentorAssistant({
               className={
                 message.role === 'user'
                   ? 'max-w-[85%] rounded-2xl rounded-br-md bg-emerald-600 px-3.5 py-2.5 text-[13px] leading-relaxed text-white'
-                  : 'max-w-[92%] rounded-2xl rounded-bl-md bg-white border border-black/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-[#143026] dark:bg-white/[0.04] dark:border-white/10 dark:text-white/90'
+                  : 'max-w-[92%] whitespace-pre-wrap rounded-2xl rounded-bl-md bg-white border border-black/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-[#143026] dark:bg-white/[0.04] dark:border-white/10 dark:text-white/90'
               }
             >
               {message.role === 'assistant' ? (

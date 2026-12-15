@@ -1,7 +1,8 @@
-"""One local dossier per mentorship. Spark reads this file and nothing else."""
+"""One local dossier per mentorship. Private facts for that pair only."""
 
 import json
 import os
+import tempfile
 import threading
 from pathlib import Path
 
@@ -36,9 +37,16 @@ def _lock_for(key):
 
 
 def cache_dir():
-    folder = Path(current_app.instance_path) / "spark_cache"
+    if current_app.config.get("TESTING"):
+        folder = Path(tempfile.gettempdir()) / "mentorlink-spark-cache-test"
+    else:
+        folder = Path(current_app.instance_path) / "spark_cache"
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def dossier_path(relationship_id):
+    return _path_for(relationship_id)
 
 
 def _path_for(relationship_id):

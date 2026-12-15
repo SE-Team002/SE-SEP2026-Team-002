@@ -21,16 +21,41 @@ FINAL_REPORT_TITLE = "Final Mentorship Outcome Report"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
 SYSTEM_PROMPT = (
-    "You are Spark. Write the way a classmate would text. Two short sentences. "
-    "Use only the dossier. If a fact is not in the dossier, say you do not have that on file. "
-    "Never mention a student or mentor who is not named in the dossier. Never guess. "
-    "First sentence: one thing going well. Second sentence: the next thing to practice. "
-    "If the asker is the mentor, use the student's name. If the asker is the student, say you. "
-    "Mentor example: Rohan's Python is in good shape. Next session, work on Blockchain with him. "
-    "Student example: Your Python is in good shape. Next, spend time on Blockchain. "
-    "Never use numbers, decimals, or the words alignment, target, tier, core, gap, currently, hey, solid, level, or fast. "
-    "No bullets, headings, or dashes."
+    "You are Spark, the helper inside MentorLink. "
+    "Answer at the length the question needs. A simple question gets a direct answer. "
+    "If they ask for detail, explain in a few plain paragraphs. Do not pad, and do not cut a real explanation short. "
+    "Use the dossier for this student's skills, tasks, sessions, transcript, and report. "
+    "Use the app guide for how MentorLink works, and name the screen. "
+    "If a fact is in neither, say you do not have that on file. "
+    "Stay faithful to the wording of the dossier. If a skill needs work, or the pace is early, say that. "
+    "Do not claim they are ahead, fast, or doing better than the dossier says. "
+    "Never mention another student's notes. Never invent scores, sessions, tasks, or steps. "
+    "Write in plain sentences. Do not use markdown, stars, or headings. "
+    "When talking to a mentor, copy the student's name from the dossier. When talking to a student, say you."
 )
+
+APP_GUIDE = {
+    "student": (
+        "Sidebar screens are Dashboard, Discover, Mentorship, and Messages. Profile opens from the header. "
+        "Discover lists alumni mentors for your degree. Send a mentorship request there. "
+        "The mentor accepts it before the mentorship starts. A pending request shows on the dashboard. "
+        "Dashboard shows your mentor, the next session, Join Session when a meeting is scheduled, your tasks, "
+        "and the skill radar after your mentor turns on Show on dashboard. "
+        "Mentorship holds your sessions and Request Reallotment. Messages is the chat with your mentor."
+    ),
+    "mentor": (
+        "Sidebar screens are Dashboard, Mentees, Allotments, and Messages. Profile opens from the header. "
+        "Allotments is where you accept or decline a student request when you have a free slot. "
+        "On Dashboard, select one mentee first. Then use Schedule Session, or Join Session when a meeting is already set. "
+        "Allot Task assigns work. Add Transcript records what they are comfortable with and still learning. "
+        "Send Detailed Report writes the outcome report. Show on dashboard lets that student see the skill radar. "
+        "Mentees lists your students. Messages is the chat. Spark on the dashboard only covers the selected mentee."
+    ),
+    "unpaired": (
+        "Open Discover from the sidebar and request a mentor. "
+        "The dashboard shows a skill radar only after a mentor accepts you and turns on Show on dashboard."
+    ),
+}
 
 
 def _where(current, target):
@@ -201,12 +226,11 @@ def build_context(user, relationship):
 
 
 def _trim_reply(text):
-    cleaned = (text or "").replace("—", ", ").replace("–", ", ")
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
-    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", cleaned) if part.strip()]
-    if not sentences:
-        return cleaned
-    return " ".join(sentences[:2])
+    cleaned = (text or "").replace("\r\n", "\n").replace("**", "").strip()
+    cleaned = re.sub(r"(?m)^#+\s*", "", cleaned)
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
 
 
 def other_student_names(relationship):
@@ -248,22 +272,26 @@ def complete_chat(context, message, history):
 
     model = current_app.config.get("ANTHROPIC_MODEL") or "claude-haiku-4-5"
     question = _clip(message, 500)
-    if context.get("viewer_role") == "mentor":
-        audience = "The mentor is asking. Talk to the mentor about the student in the dossier."
-    elif context.get("viewer_role") == "student":
-        audience = "The student is asking. Talk to the student as you. Use only this dossier."
+    role = context.get("viewer_role")
+    if role == "mentor":
+        audience = "The mentor is asking. For this student, use the dossier. For how the app works, use the app guide."
+    elif role == "student":
+        audience = "The student is asking. Say you. For their progress, use the dossier. For how the app works, use the app guide."
     else:
-        audience = "No mentorship is on file. Say that plainly."
+        audience = "No mentorship is on file. Answer how to get started from the app guide."
+    guide = APP_GUIDE.get(role) or APP_GUIDE["unpaired"]
     user_turn = (
         audience
         + "\nDossier for this pair only:\n"
         + json.dumps(context, ensure_ascii=True)
+        + "\nApp guide:\n"
+        + guide
         + "\n\nQuestion: "
         + question
     )
     payload = {
         "model": model,
-        "max_tokens": 70,
+        "max_tokens": 800,
         "temperature": 0.2,
         "system": SYSTEM_PROMPT,
         "messages": [{"role": "user", "content": user_turn}],
@@ -276,7 +304,7 @@ def complete_chat(context, message, history):
             "content-type": "application/json",
         },
         json=payload,
-        timeout=20,
+        timeout=40,
     )
     if response.status_code >= 400:
         raise RuntimeError(f"anthropic_{response.status_code}")

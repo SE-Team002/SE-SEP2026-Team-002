@@ -78,12 +78,15 @@ def test_aide_grounds_a_short_answer_in_radar_transcript_and_report(client, app,
 
     prompt = captured["json"]["messages"][-1]["content"]
     assert "Blockchain" in prompt
+    assert "Discover" in prompt
+    assert "Join Session" in prompt
+    assert "Allot Task" not in prompt
     assert "Strong in Python" in prompt
     assert "Spend the next session on Blockchain basics." in prompt
     assert "needs work" in prompt or "in good shape" in prompt or "partway there" in prompt
     assert "0.7" not in prompt
     assert captured["json"]["model"] == "claude-haiku-4-5"
-    assert captured["json"]["max_tokens"] == 70
+    assert captured["json"]["max_tokens"] == 800
     assert captured["headers"]["x-api-key"] == "test-key"
 
     register(client, "outsider@test.local", role="student", display_name="Outsider")
@@ -101,7 +104,9 @@ def test_spark_cache_answers_only_for_the_selected_student(client, app, monkeypa
     first_id = _activate(client, app, student_headers, mentor_headers)
     register(client, "priya@test.local", role="student", display_name="Priya Shah")
     priya_headers = bearer(client, "priya@test.local")
-    from tests.test_api_flows import user_id
+    from tests.test_api_flows import put_student_profile, user_id
+
+    assert put_student_profile(client, priya_headers).status_code == 201
 
     submitted = client.post(
         "/api/v1/students/me/mentorship-requests",
@@ -183,11 +188,13 @@ def test_spark_cache_answers_only_for_the_selected_student(client, app, monkeypa
     prompt = calls[-1]["messages"][-1]["content"]
     assert secret not in prompt
     assert "Priya" not in prompt
+    assert "Allot Task" in prompt
+    assert "Discover lists" not in prompt
     assert len(calls[-1]["messages"]) == 1
 
-    from pathlib import Path
+    with app.app_context():
+        from app.services.spark_cache import dossier_path
 
-    cached = Path(app.instance_path) / "spark_cache" / f"{first_id}.json"
-    cached_text = cached.read_text(encoding="utf-8")
+        cached_text = dossier_path(first_id).read_text(encoding="utf-8")
     assert secret not in cached_text
     assert "Priya" not in cached_text
