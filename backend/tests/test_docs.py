@@ -28,7 +28,7 @@ def test_openapi_json_is_served(client):
     assert "/openapi.yaml" in spec["paths"]
     assert "/openapi.json" in spec["paths"]
     assert "/mentors" in spec["paths"]
-    assert "/admin/mentorship-requests" in spec["paths"]
+    assert "/admin/mentorship-requests" not in spec["paths"]
     for health_path in ("/health", "/health/live", "/health/db", "/health/ready"):
         assert health_path in spec["paths"]
 

@@ -128,10 +128,8 @@ All documentation endpoints are also available under `/api/v1`. For example, ope
 | `/api/v1/students/me/mentorship-requests` | POST | Submit a request to a selected mentor |
 | `/api/v1/mentors/me/mentorship-requests` | GET | List incoming and decided requests for the signed-in mentor |
 | `/api/v1/mentorship-requests/{id}/mentor-decision` | POST | Mentor accepts or declines a request |
-| `/api/v1/admin/mentorship-requests` | GET | Admin approval queue with status counts |
-| `/api/v1/admin/mentorship-requests/{id}/decision` | POST | Admin approves or rejects a mentor-accepted match |
 
-The workflow is `pending_mentor` → `pending_admin` → `approved` or `rejected`. Admin approval activates the relationship and increments the mentor's active mentee count.
+The workflow is `pending_mentor` → `approved` or `rejected`. When the mentor accepts, the mentorship becomes active straight away and the mentor's active mentee count increases.
 
 ---
 

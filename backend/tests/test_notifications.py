@@ -89,23 +89,6 @@ def test_request_flow_notifies_mentor_student_and_admin(client, app):
     assert not _mails_to("admin@test.local")
 
 
-def test_admin_can_end_an_active_pairing_with_a_reason(client, app):
-    admin_headers, student_headers, mentor_headers, _ = _paired(client, app)
-    listed = client.get("/api/v1/admin/mentorship-requests?status=all", headers=admin_headers).get_json()["data"]
-    [item] = [r for r in listed["requests"] if r["flow_status"] == "approved"]
-    url = f"/api/v1/admin/mentorship-requests/{item['id']}/decision"
-
-    assert client.post(url, headers=admin_headers, json={"decision": "reject"}).status_code == 400
-    ended = client.post(url, headers=admin_headers, json={"decision": "reject", "notes": "Pairing is not working out."})
-    assert ended.status_code == 200, ended.get_json()
-
-    assert "Your mentorship was ended by the admin team" in _titles(client, student_headers)
-    assert "A mentorship was ended by the admin team" in _titles(client, mentor_headers)
-    after = client.get("/api/v1/students/me/mentorship", headers=student_headers).get_json()["data"]
-    assert after["mentorship"] is None
-    assert client.post(url, headers=admin_headers, json={"decision": "reject", "notes": "again"}).status_code == 409
-
-
 def test_sessions_notify_the_other_member_only(client, app):
     _, student_headers, mentor_headers, relationship_id = _paired(client, app)
     before_mentor = len(_titles(client, mentor_headers))

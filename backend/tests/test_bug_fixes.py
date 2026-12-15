@@ -1,4 +1,4 @@
-"""Regression tests for reallotment capacity, admin approval, early attendance,
+"""Regression tests for reallotment capacity, early attendance,
 mentor suspension, audit ids and CORS."""
 
 import uuid
@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 from app.extensions import db
 from app.models.audit import AuditLog
-from app.models.mentor import MentorProfile
 from app.models.relationship import MentorshipRelationship, MentorshipRequest
 from app.models.session import MentorshipSession
 from app.models.user import User
@@ -115,34 +114,6 @@ def test_reallotment_audit_rows_have_entity_ids(client, app):
     with app.app_context():
         row = AuditLog.query.filter_by(action="reallotment.request").one()
         assert row.entity_id == request_id
-
-
-def test_admin_approve_records_signoff_on_active_match(client, app):
-    admin_headers, student_headers, mentor_headers = setup_student_and_mentor(client, app)
-    request_id, relationship_id = _request_and_accept(
-        client, student_headers, mentor_headers, user_id(app, "mentor@test.local")
-    )
-
-    approved = client.post(
-        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
-        headers=admin_headers,
-        json={"decision": "approve", "notes": "Looks good."},
-    )
-    assert approved.status_code == 200, approved.get_json()
-    data = approved.get_json()["data"]
-    assert data["relationship"]["status"] == "active"
-    assert data["request"]["admin_decided_at"] is not None
-
-    with app.app_context():
-        profile = MentorProfile.query.filter_by(user_id=uuid.UUID(user_id(app, "mentor@test.local"))).one()
-        assert profile.active_mentee_count == 1  # not double counted
-
-    again = client.post(
-        f"/api/v1/admin/mentorship-requests/{request_id}/decision",
-        headers=admin_headers,
-        json={"decision": "approve"},
-    )
-    assert again.status_code == 409
 
 
 def test_attendance_blocked_before_scheduled_time(client, app):

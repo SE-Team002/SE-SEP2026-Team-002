@@ -23,7 +23,7 @@ STUDENT_REQUESTS = "/dashboard/student/requests"
 MENTOR_HOME = "/dashboard/mentor/dashboard"
 MENTOR_MENTEES = "/dashboard/mentor/mentees"
 MENTOR_ALLOTMENTS = "/dashboard/mentor/requests"
-ADMIN_MATCHES = "/dashboard/admin/matches"
+ADMIN_CONNECTIONS = "/dashboard/admin/connections"
 ADMIN_REALLOTMENTS = "/dashboard/admin/requests"
 ADMIN_MENTORS = "/dashboard/admin/mentors"
 
@@ -94,7 +94,7 @@ def notify_admins(event, title, body="", link=None, email=True):
 
 
 # ---------------------------------------------------------------------------
-# Mentorship requests (student -> mentor -> admin)
+# Mentorship requests (student -> mentor)
 # ---------------------------------------------------------------------------
 
 def on_request_submitted(student, mentor):
@@ -114,44 +114,14 @@ def on_request_mentor_declined(student_id, mentor, reason=None):
 
 
 def on_request_mentor_accepted(student, mentor):
-    # Mentor acceptance activates the mentorship; an admin signs it off later.
+    # Mentor acceptance activates the mentorship. Admins are told, and can see the pair under Allotments.
     notify(student, "mentorship_request.mentor_accept", "Your mentorship is active",
            f"{_name(mentor)} accepted your request and is now your mentor. "
            "Say hello and schedule your first session.",
            STUDENT_HOME)
     notify_admins("mentorship_request.mentor_accept", "New mentorship started",
-                  f"{_name(mentor)} accepted {_name(student)}'s request and the mentorship is now active. "
-                  "You can view it, or end it if needed, in Match Review.",
-                  ADMIN_MATCHES)
-
-
-def on_request_admin_approved(student_id, mentor_id):
-    notify(student_id, "mentorship_request.admin_approve", "Your mentorship is approved",
-           f"The admin team approved your mentorship with {_name(mentor_id)}.",
-           STUDENT_HOME)
-    notify(mentor_id, "mentorship_request.admin_approve", "Mentorship approved",
-           f"The admin team approved your mentorship with {_name(student_id)}.",
-           MENTOR_MENTEES)
-
-
-def on_request_admin_declined(student_id, mentor_id, reason=None, was_active=False):
-    note = f"\n\nAdmin note: {reason}" if reason else ""
-    if was_active:
-        notify(student_id, "mentorship_request.admin_end", "Your mentorship was ended by the admin team",
-               f"The admin team has ended your mentorship with {_name(mentor_id)}. "
-               f"You can request another mentor.{note}",
-               STUDENT_REQUESTS)
-        notify(mentor_id, "mentorship_request.admin_end", "A mentorship was ended by the admin team",
-               f"The admin team has ended your mentorship with {_name(student_id)}.{note}",
-               MENTOR_HOME)
-        return
-    notify(student_id, "mentorship_request.admin_decline", "Mentorship not approved",
-           f"The admin team did not approve your mentorship with {_name(mentor_id)}, so it has ended. "
-           f"You can request another mentor.{note}",
-           STUDENT_REQUESTS)
-    notify(mentor_id, "mentorship_request.admin_decline", "Mentorship not approved",
-           f"The admin team did not approve your mentorship with {_name(student_id)}, so it has ended.{note}",
-           MENTOR_HOME)
+                  f"{_name(mentor)} accepted {_name(student)}'s request and the mentorship is now active.",
+                  ADMIN_CONNECTIONS)
 
 
 # ---------------------------------------------------------------------------
