@@ -160,10 +160,6 @@ export default function LoginPage() {
               >
                 {loading ? 'Signing in...' : 'Sign in'}
               </button>
-              <p className="text-[10px] hazy-subtitle text-center">
-                Accounts use <span className="font-mono">firstname.lastname@mentorlink.local</span> and password{' '}
-                <span className="font-mono">DemoPass123</span>.
-              </p>
             </form>
           </div>
 

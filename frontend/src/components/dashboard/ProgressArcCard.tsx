@@ -21,7 +21,7 @@ export default function ProgressArcCard({
   const clampedPercent = Math.max(0, Math.min(100, percent));
 
   return (
-    <div className="card p-5 flex flex-col items-center justify-between text-center">
+    <div className="card p-5 flex flex-col items-center justify-between text-center h-full">
       <div className="w-full flex items-center justify-between mb-1 gap-2">
         <div className="text-left min-w-0">
           <h2 className="font-bold text-black dark:text-white text-sm">{title}</h2>

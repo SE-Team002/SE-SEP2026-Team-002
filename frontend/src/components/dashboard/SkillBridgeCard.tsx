@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowUpRight,
   CalendarPlus,
   CheckCircle2,
   ChevronDown,
@@ -669,7 +668,7 @@ export default function SkillBridgeCard({
     <>
       <div
         onClick={() => openPopOut()}
-        className="tracker-card rounded-2xl p-5 text-white flex flex-col justify-between relative overflow-hidden hover-lift cursor-pointer group"
+        className="tracker-card rounded-2xl p-5 text-white flex flex-col justify-between relative overflow-hidden hover-lift cursor-pointer group h-full"
       >
         <div className="relative z-10 flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -779,22 +778,10 @@ export default function SkillBridgeCard({
                   <span>{activeTranscript ? 'Update Transcript' : 'Add Transcript'}</span>
                 </button>
               )}
-              {perspective === 'mentor' ? (
+              {perspective === 'mentor' && (
                 <span className="badge-emerald text-[11px] font-bold py-0.5 px-2.5 font-mono whitespace-nowrap shrink-0">
                   {loading && !data ? '…' : `${alignPct}% Aligned`}
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openPopOut();
-                  }}
-                  className="tracker-ghost-btn font-bold shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-300/35 cursor-pointer transition-colors"
-                >
-                  <span className="text-emerald-300">Pop out</span>
-                  <ArrowUpRight size={13} className="text-emerald-300" />
-                </button>
               )}
             </div>
           </div>

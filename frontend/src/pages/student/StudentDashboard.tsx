@@ -604,18 +604,13 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {skillBridgeShared && relationshipId && (
-        <SkillBridgeCard
-          perspective="student"
-          relationshipId={relationshipId}
-          sessions={sessionsListState}
-          progressEntries={rawProgress}
-        />
-      )}
-
-      {/* ══ Bottom Row: Mentor Guidance + Task Progress Arc ══ */}
-      <div className="grid lg:grid-cols-2 gap-5">
-        <div className="card p-5 flex flex-col justify-between">
+      {/* ══ Bottom Row: Mentor Guidance, Skill Radar, Task Progress ══ */}
+      <div
+        className={`grid gap-5 items-stretch ${
+          skillBridgeShared && relationshipId ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+        }`}
+      >
+        <div className="card p-5 flex flex-col justify-between h-full">
           {mentorGuidance ? (
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -702,6 +697,17 @@ export default function StudentDashboard() {
             </Link>
           </div>
         </div>
+
+        {skillBridgeShared && relationshipId && (
+          <div className="min-w-0 h-full">
+            <SkillBridgeCard
+              perspective="student"
+              relationshipId={relationshipId}
+              sessions={sessionsListState}
+              progressEntries={rawProgress}
+            />
+          </div>
+        )}
 
         <ProgressArcCard
           title="Task Progress"
