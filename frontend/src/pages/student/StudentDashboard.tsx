@@ -239,12 +239,6 @@ export default function StudentDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link
-                to="/dashboard/student/mentorship"
-                className="btn-primary py-2 px-3 flex items-center gap-1.5 text-xs font-bold shadow-sm"
-              >
-                <Plus size={14} /> Log Progress
-              </Link>
               <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3 text-xs font-bold">
                 Message Mentor
               </Link>
@@ -501,7 +495,7 @@ export default function StudentDashboard() {
                   className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer text-xs font-bold"
                 >
                   <Video size={15} />
-                  <span>Join Meeting</span>
+                  <span>Join Session</span>
                 </a>
               ) : (
                 <Link
@@ -509,7 +503,7 @@ export default function StudentDashboard() {
                   className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
                 >
                   <Video size={15} />
-                  <span>View Session Details</span>
+                  <span>Join Session</span>
                 </Link>
               )
             ) : (

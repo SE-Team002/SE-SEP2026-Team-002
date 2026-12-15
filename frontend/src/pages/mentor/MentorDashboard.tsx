@@ -1041,16 +1041,26 @@ export default function MentorDashboard() {
                   </div>
 
                   <div className="pt-1 flex flex-wrap gap-2">
-                    {activeMentee.nextSession?.meeting_link ? (
-                      <a
-                        href={activeMentee.nextSession.meeting_link}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-primary flex-1 py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold cursor-pointer shadow-md"
-                      >
-                        <Video size={15} />
-                        <span>Join Meeting</span>
-                      </a>
+                    {activeMentee.nextSession ? (
+                      activeMentee.nextSession.meeting_link ? (
+                        <a
+                          href={activeMentee.nextSession.meeting_link}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn-primary flex-1 py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold cursor-pointer shadow-md"
+                        >
+                          <Video size={15} />
+                          <span>Join Session</span>
+                        </a>
+                      ) : (
+                        <Link
+                          to="/dashboard/mentor/mentees"
+                          className="btn-primary flex-1 py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold shadow-md"
+                        >
+                          <Video size={15} />
+                          <span>Join Session</span>
+                        </Link>
+                      )
                     ) : (
                       <Link
                         to="/dashboard/mentor/mentees"
