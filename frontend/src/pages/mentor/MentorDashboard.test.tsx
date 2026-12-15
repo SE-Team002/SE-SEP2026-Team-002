@@ -148,6 +148,8 @@ describe('MentorDashboard', () => {
     expect(screen.queryByText('Schedule & Availability Calendar')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open MentorLink Guide/i })).toBeInTheDocument();
     expect(await screen.findByText('55% Aligned')).toBeInTheDocument();
+    expect(screen.queryByText('Pop out')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Show on dashboard/i })).toBeInTheDocument();
     expect(screen.getAllByText('Current Skill Set').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Desired Skill Set').length).toBeGreaterThan(0);
     expect(screen.getByTestId('allotment-inbox')).toBeInTheDocument();
@@ -165,7 +167,7 @@ describe('MentorDashboard', () => {
     expect(screen.getByText('planned')).toBeInTheDocument();
     expect(screen.getByText('completed')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Open interactive Skill-Bridge Radar/i }));
+    await user.click(screen.getByText('Mentee Skill Radar'));
     expect(screen.getByText('Current Skill Set vs. Desired Skill Set')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close expanded radar' }));
   });

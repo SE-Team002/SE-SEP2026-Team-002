@@ -635,6 +635,39 @@ def skill_bridge_radar():
 
 
 # ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/skill-bridge-visibility
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/skill-bridge-visibility", methods=["POST"])
+@roles_required("mentor")
+def set_skill_bridge_visibility(relationship_id):
+    """Let the mentor show or hide the skill bridge on this student's dashboard."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can share the skill bridge.", 403)
+    if str(relationship.status) != "active":
+        return error("Skill bridge can only be shared for an active mentorship.", 409)
+
+    data = json_body() or {}
+    shared = data.get("shared")
+    if not isinstance(shared, bool):
+        return error("shared must be true or false.", 400)
+
+    relationship.skill_bridge_shared = shared
+    db.session.commit()
+    return success(
+        data={
+            "relationship_id": str(relationship.id),
+            "skill_bridge_shared": bool(relationship.skill_bridge_shared),
+        },
+        message="Skill bridge is now visible on the student dashboard." if shared else "Skill bridge hidden from the student dashboard.",
+    )
+
+
+# ----------------------------------------------------------
 # POST /api/v1/sessions/{id}/cancel
 # ----------------------------------------------------------
 

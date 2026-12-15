@@ -60,6 +60,8 @@ class MentorshipRelationship(db.Model):
     ended_at = db.Column(db.DateTime(timezone=True))
     end_reason = db.Column(db.String(255))
     rejection_reason = db.Column(db.Text)
+    # Mentor chooses whether this student sees the skill bridge on their dashboard.
+    skill_bridge_shared = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
 
     activities = db.relationship('Activity', backref='relationship', cascade='all, delete-orphan')
 
@@ -74,6 +76,7 @@ class MentorshipRelationship(db.Model):
             'ended_at': self.ended_at.isoformat() if self.ended_at else None,
             'end_reason': self.end_reason,
             'rejection_reason': self.rejection_reason,
+            'skill_bridge_shared': bool(self.skill_bridge_shared),
         }
 
 

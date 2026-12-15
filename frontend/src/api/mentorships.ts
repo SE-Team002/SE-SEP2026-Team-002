@@ -56,6 +56,8 @@ export interface SkillBridgeResponse {
   mentor_company?: string | null;
   target_role?: string | null;
   alignment_percent?: number;
+  /** Mentor toggle: when true, this student sees the skill bridge on their dashboard. */
+  skill_bridge_shared?: boolean;
   counts?: {
     shared_core: number;
     bridged: number;
@@ -225,6 +227,11 @@ export const mentorshipsApi = {
         params: relationshipId ? { relationship_id: relationshipId } : undefined,
       })
       .then((r) => r.data.data),
+
+  setSkillBridgeShared: (relationshipId: string, shared: boolean) =>
+    apiClient
+      .post(`/v1/mentorships/${relationshipId}/skill-bridge-visibility`, { shared })
+      .then((r) => r.data),
 
   getSessionPlan: (relationshipId: string): Promise<SessionPlan> =>
     apiClient

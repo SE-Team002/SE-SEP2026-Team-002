@@ -101,6 +101,7 @@ def relationship_brief(relationship):
         "end_reason": relationship.end_reason,
         "rejection_reason": relationship.rejection_reason,
         "request_id": str(relationship.request_id) if relationship.request_id else None,
+        "skill_bridge_shared": bool(relationship.skill_bridge_shared),
     }
 
 
@@ -857,6 +858,7 @@ def compute_skill_bridge(user, relationship=None):
         "paired": True,
         "perspective": pair_role(relationship, user.id) or enum_value(user.role),
         "relationship_id": str(relationship.id),
+        "skill_bridge_shared": bool(relationship.skill_bridge_shared),
         "student_name": student.display_name if student else "Student",
         "mentor_name": mentor.display_name if mentor else "Mentor",
         "mentor_role": mp.current_role if mp else "Mentor",

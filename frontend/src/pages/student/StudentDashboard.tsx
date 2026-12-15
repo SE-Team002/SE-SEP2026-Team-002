@@ -26,6 +26,7 @@ import MentorshipCalendarCard, {
   type CalendarMeetingItem,
 } from '@/components/dashboard/MentorshipCalendarCard';
 import ProgressArcCard from '@/components/dashboard/ProgressArcCard';
+import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
 import ConfirmAttendanceModal, {
   type PendingAttendanceSession,
 } from '@/components/student/ConfirmAttendanceModal';
@@ -68,6 +69,7 @@ export default function StudentDashboard() {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [pendingSessions, setPendingSessions] = useState<PendingAttendanceSession[]>([]);
   const [modalSession, setModalSession] = useState<PendingAttendanceSession | null>(null);
+  const [skillBridgeShared, setSkillBridgeShared] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -107,6 +109,7 @@ export default function StudentDashboard() {
       if (mentor && rel?.id) {
         const relId = String(rel.id);
         setRelationshipId(relId);
+        setSkillBridgeShared(Boolean(rel.skill_bridge_shared));
 
         const name = String(mentor.display_name || 'Mentor');
         const initials = name
@@ -195,6 +198,7 @@ export default function StudentDashboard() {
         setPendingSessions(awaiting);
       } else {
         setRelationshipId(undefined);
+        setSkillBridgeShared(false);
         setSuggestedNextTopic(null);
         setMentorGuidance(null);
         setTasks([]);
@@ -599,6 +603,15 @@ export default function StudentDashboard() {
           </Link>
         </div>
       </div>
+
+      {skillBridgeShared && relationshipId && (
+        <SkillBridgeCard
+          perspective="student"
+          relationshipId={relationshipId}
+          sessions={sessionsListState}
+          progressEntries={rawProgress}
+        />
+      )}
 
       {/* ══ Bottom Row: Mentor Guidance + Task Progress Arc ══ */}
       <div className="grid lg:grid-cols-2 gap-5">

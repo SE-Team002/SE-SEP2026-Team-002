@@ -171,6 +171,33 @@ describe('StudentDashboard', () => {
     expect(screen.queryByText(/Study \/ Session Timer/i)).not.toBeInTheDocument();
   });
 
+  it('shows the skill bridge on the dashboard only after the mentor shares it', async () => {
+    vi.spyOn(studentsApi, 'getMeMentorship').mockResolvedValue({
+      relationship: {
+        id: REL_ID,
+        career_goal: 'Ship reliable backend systems',
+        skill_bridge_shared: true,
+      },
+      mentor: {
+        display_name: 'Vikram Rao',
+        current_role: 'Staff Engineer',
+        company: 'Google',
+        skills: ['System Design', 'Go', 'Distributed Systems'],
+      },
+      sessions: [],
+      pendingAllotment: null,
+      pendingMentor: null,
+    });
+
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Skill Radar')).toBeInTheDocument();
+  });
+
   it('inspects scheduled meetings on the calendar and confirms pending attendance modal', async () => {
     const confirmSpy = vi
       .spyOn(mentorshipsApi, 'confirmAttendance')

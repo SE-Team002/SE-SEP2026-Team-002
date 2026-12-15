@@ -990,6 +990,32 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /mentorships/{id}/skill-bridge-visibility:
+    post:
+      tags: [Sessions]
+      summary: Show or hide the skill bridge on the student's dashboard
+      description: Mentor of this active pair only. When shared is true, that student sees the skill bridge on their dashboard. When false, it is hidden again.
+      operationId: setSkillBridgeVisibility
+      parameters:
+        - $ref: "#/components/parameters/RelationshipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shared]
+              properties:
+                shared: {type: boolean}
+      responses:
+        "200":
+          description: Visibility saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
   /mentorships/{id}/session-plan:
     get:
       tags: [Sessions]
@@ -2530,6 +2556,7 @@ components:
         ended_at: {type: string, format: date-time, nullable: true}
         end_reason: {type: string, nullable: true}
         rejection_reason: {type: string, nullable: true}
+        skill_bridge_shared: {type: boolean, description: "When true, the student sees the skill bridge on their dashboard."}
 
     Session:
       type: object

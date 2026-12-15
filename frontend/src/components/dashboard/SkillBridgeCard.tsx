@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Eye,
   FileText,
   Loader2,
   Maximize2,
@@ -409,6 +410,8 @@ export default function SkillBridgeCard({
   const [booking, setBooking] = useState(false);
   const [bookError, setBookError] = useState<string | null>(null);
   const [bookedToast, setBookedToast] = useState<string | null>(null);
+  const [sharedWithStudent, setSharedWithStudent] = useState(Boolean(initialData?.skill_bridge_shared));
+  const [sharing, setSharing] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -433,6 +436,7 @@ export default function SkillBridgeCard({
           : undefined;
       const res = await mentorshipsApi.getSkillBridge(validRel);
       setData(res);
+      setSharedWithStudent(Boolean(res.skill_bridge_shared));
       setSelectedSkill(null);
     } catch {
       // Keep fallback radar geometry or initial data if endpoint is unavailable
@@ -602,6 +606,22 @@ export default function SkillBridgeCard({
   const alignPct = effectiveData?.alignment_percent ?? 0;
   const isPaired = Boolean((effectiveData?.paired ?? data?.paired) && effectiveRelId);
 
+  async function toggleStudentVisibility(event: MouseEvent) {
+    event.stopPropagation();
+    if (!effectiveRelId || sharing) return;
+    const next = !sharedWithStudent;
+    setSharing(true);
+    try {
+      await mentorshipsApi.setSkillBridgeShared(effectiveRelId, next);
+      setSharedWithStudent(next);
+      setData((prev) => (prev ? { ...prev, skill_bridge_shared: next } : prev));
+    } catch {
+      // Keep the previous visibility if the save fails.
+    } finally {
+      setSharing(false);
+    }
+  }
+
   function triggerTranscriptModal() {
     if (onOpenTranscriptModal) {
       onOpenTranscriptModal();
@@ -665,23 +685,47 @@ export default function SkillBridgeCard({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="badge-emerald text-[11px] font-bold py-0.5 px-2.5 font-mono whitespace-nowrap">
-              {loading && !data ? '…' : `${alignPct}% Aligned`}
-            </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openPopOut();
-              }}
-              className="tracker-ghost-btn p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
-              aria-label="Open interactive Skill-Bridge Radar"
-            >
-              <Maximize2
-                size={14}
-                className="text-white group-hover:text-emerald-300 transition-colors"
-              />
-            </button>
+            {perspective === 'mentor' && isPaired ? (
+              <button
+                type="button"
+                aria-pressed={sharedWithStudent}
+                disabled={sharing}
+                onClick={toggleStudentVisibility}
+                title={
+                  sharedWithStudent
+                    ? 'This student can see the skill bridge on their dashboard'
+                    : 'Let this student see the skill bridge on their dashboard'
+                }
+                className={`tracker-ghost-btn px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors border ${
+                  sharedWithStudent
+                    ? 'bg-emerald-400 text-emerald-950 border-emerald-200'
+                    : 'bg-white/15 text-white border-emerald-300/40 hover:bg-white/25'
+                }`}
+              >
+                <Eye size={12} />
+                <span>{sharedWithStudent ? 'Visible to student' : 'Show on dashboard'}</span>
+              </button>
+            ) : (
+              <>
+                <span className="badge-emerald text-[11px] font-bold py-0.5 px-2.5 font-mono whitespace-nowrap">
+                  {loading && !data ? '…' : `${alignPct}% Aligned`}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openPopOut();
+                  }}
+                  className="tracker-ghost-btn p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
+                  aria-label="Open interactive Skill-Bridge Radar"
+                >
+                  <Maximize2
+                    size={14}
+                    className="text-white group-hover:text-emerald-300 transition-colors"
+                  />
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -735,17 +779,23 @@ export default function SkillBridgeCard({
                   <span>{activeTranscript ? 'Update Transcript' : 'Add Transcript'}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openPopOut();
-                }}
-                className="tracker-ghost-btn font-bold shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-300/35 cursor-pointer transition-colors"
-              >
-                <span className="text-emerald-300">Pop out</span>
-                <ArrowUpRight size={13} className="text-emerald-300" />
-              </button>
+              {perspective === 'mentor' ? (
+                <span className="badge-emerald text-[11px] font-bold py-0.5 px-2.5 font-mono whitespace-nowrap shrink-0">
+                  {loading && !data ? '…' : `${alignPct}% Aligned`}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openPopOut();
+                  }}
+                  className="tracker-ghost-btn font-bold shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400/15 hover:bg-emerald-400/25 border border-emerald-300/35 cursor-pointer transition-colors"
+                >
+                  <span className="text-emerald-300">Pop out</span>
+                  <ArrowUpRight size={13} className="text-emerald-300" />
+                </button>
+              )}
             </div>
           </div>
 

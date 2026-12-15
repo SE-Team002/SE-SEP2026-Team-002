@@ -137,6 +137,40 @@ def test_radar_scores_move_with_completed_tasks_and_status(client, app):
     assert after_status["current_score"] > after_task["current_score"]
 
 
+def test_mentor_shares_skill_bridge_with_that_student_only(client, app):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = _activate(client, app, student_headers, mentor_headers)
+
+    hidden = client.get("/api/v1/students/me/mentorship", headers=student_headers).get_json()["data"]
+    assert hidden["mentorship"]["skill_bridge_shared"] is False
+    radar = client.get("/api/v1/dashboard/me/skill-bridge", headers=student_headers).get_json()["data"]
+    assert radar["skill_bridge_shared"] is False
+
+    assert client.post(
+        f"/api/v1/mentorships/{relationship_id}/skill-bridge-visibility",
+        headers=student_headers,
+        json={"shared": True},
+    ).status_code == 403
+    assert client.post(
+        f"/api/v1/mentorships/{relationship_id}/skill-bridge-visibility",
+        headers=mentor_headers,
+        json={"shared": "yes"},
+    ).status_code == 400
+
+    shared = client.post(
+        f"/api/v1/mentorships/{relationship_id}/skill-bridge-visibility",
+        headers=mentor_headers,
+        json={"shared": True},
+    )
+    assert shared.status_code == 200, shared.get_json()
+    assert shared.get_json()["data"]["skill_bridge_shared"] is True
+
+    visible = client.get("/api/v1/students/me/mentorship", headers=student_headers).get_json()["data"]
+    assert visible["mentorship"]["skill_bridge_shared"] is True
+    shown = client.get("/api/v1/dashboard/me/skill-bridge", headers=mentor_headers).get_json()["data"]
+    assert shown["skill_bridge_shared"] is True
+
+
 # ---------------------------------------------------------------------------
 # Session plan
 # ---------------------------------------------------------------------------
