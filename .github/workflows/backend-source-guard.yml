@@ -1,4 +1,5 @@
 name: Backend Source-of-Truth Guard
+# backend/ on main/frontend must match origin/vishal/backend
 
 on:
   push:
