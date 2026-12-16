@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,10 @@ import MentorDashboard from './MentorDashboard';
 import { mentorsApi } from '@/api/mentors';
 import { mentorshipsApi } from '@/api/mentorships';
 import { TRANSCRIPT_MILESTONE } from '@/utils/menteeTranscript';
+import {
+  buildArtifactPinSubmission,
+  buildPreCallPulseSubmission,
+} from '@/utils/syncBriefArtifacts';
 
 const REL_ID = '22222222-2222-2222-2222-222222222222';
 
@@ -139,7 +143,8 @@ describe('MentorDashboard', () => {
     expect(await screen.findByText('Allotted Tasks & Milestones')).toBeInTheDocument();
     expect(screen.getByText('Containerize FastAPI inference service')).toBeInTheDocument();
     expect(screen.getByText(/AI Suggested Next Topic: Bridge Kubernetes Gaps \(Suggested time: ~60m\)/)).toBeInTheDocument();
-    expect(screen.getByText('Curriculum & Milestone Progress')).toBeInTheDocument();
+    expect(screen.getByText('Mentee Check-Ins & Shared Links')).toBeInTheDocument();
+    expect(screen.getByText('Milestones Met')).toBeInTheDocument();
     expect(screen.getByText('Mentee Skill Radar')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Schedule Calendar Preview' })).toBeInTheDocument();
     expect(
@@ -257,20 +262,29 @@ describe('MentorDashboard', () => {
     expect(screen.getByText('Mentee Skill Radar')).toBeInTheDocument();
   });
 
-  it('logs post-session progress, reschedules, and cancels a scheduled session on mentor dashboard', async () => {
-    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
-      {
-        id: 'sess-up-1',
-        relationship_id: REL_ID,
-        topic: 'Kubernetes Deployment Workshop',
-        scheduled_at: '2026-12-21T14:00:00Z',
-        duration_minutes: 45,
-        status: 'scheduled',
-        mentor_confirmed: false,
-        student_confirmed: false,
-        meeting_link: 'https://meet.google.com/xyz-1234',
-      },
-    ]);
+  it('logs post-session progress for past unlogged sessions, hides feedback logging on future sessions, and reschedules/cancels planned sessions', async () => {
+    const sessPast = {
+      id: 'sess-past-1',
+      relationship_id: REL_ID,
+      topic: 'Cluster Networking Deep-Dive',
+      scheduled_at: '2026-12-10T14:00:00Z',
+      duration_minutes: 45,
+      status: 'scheduled',
+      mentor_confirmed: false,
+      student_confirmed: false,
+    };
+    const sessUpcoming = {
+      id: 'sess-up-1',
+      relationship_id: REL_ID,
+      topic: 'Kubernetes Deployment Workshop',
+      scheduled_at: '2099-01-21T14:00:00Z',
+      duration_minutes: 45,
+      status: 'scheduled',
+      mentor_confirmed: false,
+      student_confirmed: false,
+      meeting_link: 'https://meet.google.com/xyz-1234',
+    };
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([sessPast, sessUpcoming]);
     const confirmSpy = vi.spyOn(mentorshipsApi, 'confirmAttendance').mockResolvedValue({});
     const logSpy = vi.spyOn(mentorshipsApi, 'logSession').mockResolvedValue({});
     const progressSpy = vi.spyOn(mentorshipsApi, 'submitProgressUpdate').mockResolvedValue({});
@@ -283,7 +297,7 @@ describe('MentorDashboard', () => {
       id: 'sess-new-2',
       relationship_id: REL_ID,
       topic: 'Kubernetes Deployment Workshop',
-      scheduled_at: '2026-12-22T18:00:00Z',
+      scheduled_at: '2099-01-22T18:00:00Z',
       status: 'scheduled',
     });
 
@@ -297,43 +311,19 @@ describe('MentorDashboard', () => {
     expect(
       (await screen.findAllByText('Kubernetes Deployment Workshop')).length,
     ).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: /Log Post-Session Progress/i }));
+
+    // Past session missing feedback appears at priority via Fill Post-Session Feedback (no generic button on future session)
+    expect(screen.queryByRole('button', { name: /Log Post-Session Progress/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Fill Post-Session Feedback/i }));
 
     expect(
       (screen.getByLabelText(/Session Date & Time \(Concluded\) \*/i) as HTMLInputElement).value,
     ).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
-    // Required fields only (leaving optional point-wise Allotted Tasks blank)
+    // Fill qualitative feedback + optional point-wise Allotted Tasks
     await user.type(
       screen.getByLabelText(/Qualitative Feedback \*/i),
       'Great grasp of cluster networking concepts.',
-    );
-    await user.click(screen.getByRole('button', { name: /Save Post-Session Log/i }));
-
-    await waitFor(() => {
-      expect(confirmSpy).toHaveBeenCalledWith(
-        'sess-up-1',
-        expect.objectContaining({
-          confirmed: true,
-          feedback_notes: 'Great grasp of cluster networking concepts.',
-        }),
-      );
-      expect(logSpy).toHaveBeenCalledWith(
-        'sess-up-1',
-        expect.objectContaining({
-          topic_summary: 'Kubernetes Deployment Workshop',
-          duration_minutes: 45,
-          notes: 'Great grasp of cluster networking concepts.',
-        }),
-      );
-      expect(progressSpy).not.toHaveBeenCalled();
-    });
-
-    // Re-open and add point-wise optional Allotted Tasks
-    await user.click(screen.getByRole('button', { name: /Log Post-Session Progress/i }));
-    await user.type(
-      screen.getByLabelText(/Qualitative Feedback \*/i),
-      'Follow-up metrics check.',
     );
     await user.type(screen.getByLabelText('Allotted task 1'), 'Add Prometheus metrics');
     await user.click(screen.getByRole('button', { name: /Add Task/i }));
@@ -341,9 +331,19 @@ describe('MentorDashboard', () => {
     await user.click(screen.getByRole('button', { name: /Save Post-Session Log/i }));
 
     await waitFor(() => {
-      expect(logSpy).toHaveBeenCalledWith(
-        'sess-up-1',
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'sess-past-1',
         expect.objectContaining({
+          confirmed: true,
+          feedback_notes: 'Great grasp of cluster networking concepts.',
+        }),
+      );
+      expect(logSpy).toHaveBeenCalledWith(
+        'sess-past-1',
+        expect.objectContaining({
+          topic_summary: 'Cluster Networking Deep-Dive',
+          duration_minutes: 45,
+          notes: 'Great grasp of cluster networking concepts.',
           action_items: ['Add Prometheus metrics', 'Load-test worker locally'],
         }),
       );
@@ -693,5 +693,195 @@ describe('MentorDashboard', () => {
 
     await user.click(screen.getByRole('button', { name: /^Close transcript modal$/i }));
     expect(await screen.findByText(/Next Milestone Idea:/i)).toBeInTheDocument();
+  });
+
+  it('prioritizes missing post-session feedback and hides Reschedule/Cancel when no upcoming session is planned', async () => {
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-past-no-fb',
+        relationship_id: REL_ID,
+        topic: 'Past Architecture Review',
+        scheduled_at: '2026-10-01T14:00:00Z',
+        duration_minutes: 45,
+        status: 'completed',
+        mentor_confirmed: true,
+        student_confirmed: true,
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <MentorDashboard />
+      </MemoryRouter>,
+    );
+
+    const pendingCard = await screen.findByRole('region', { name: 'Pending Post-Session Log' });
+    expect(pendingCard).toBeInTheDocument();
+    expect(screen.getByText(/Pending Post-Session Log \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Fill Post-Session Feedback$/i })).toBeInTheDocument();
+    expect(screen.getByText('Feedback Pending')).toBeInTheDocument();
+    // Pending card is separate from the Scheduled Session card
+    const scheduledLabel = screen.getByText('Scheduled Session');
+    expect(pendingCard.contains(scheduledLabel)).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Reschedule$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cancel$/i })).not.toBeInTheDocument();
+  });
+
+  it('does not allow editing already-filled feedback or logging future sessions on MentorDashboard', async () => {
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-past-filled',
+        relationship_id: REL_ID,
+        topic: 'Past Architecture Review',
+        scheduled_at: '2026-10-01T14:00:00Z',
+        duration_minutes: 45,
+        status: 'completed',
+        mentor_confirmed: true,
+        student_confirmed: true,
+        mentor_feedback: 'Strong architecture decomposition.',
+      },
+      {
+        id: 'sess-future',
+        relationship_id: REL_ID,
+        topic: 'Upcoming System Sync',
+        scheduled_at: '2099-02-01T14:00:00Z',
+        duration_minutes: 45,
+        status: 'scheduled',
+        mentor_confirmed: false,
+        student_confirmed: false,
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <MentorDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Upcoming System Sync')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fill Post-Session Feedback/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Log Post-Session Progress/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Edit Feedback/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Fill post-session feedback for/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Reschedule$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Cancel$/i })).toBeInTheDocument();
+  });
+
+  it('opens mentee full profile with LinkedIn, GitHub, and resume links and lets mentor review proof artifacts', async () => {
+    const user = userEvent.setup();
+    const submitSpy = vi.spyOn(mentorshipsApi, 'submitProgressUpdate').mockResolvedValue({});
+
+    vi.spyOn(mentorsApi, 'getMeMentees').mockResolvedValue([
+      {
+        relationship: { id: REL_ID, status: 'active', started_at: '2026-12-01T10:00:00Z' },
+        student: {
+          id: 'stu-aero',
+          display_name: 'Riya Sharma',
+          email: 'riya@study.iitm.ac.in',
+          program: 'BS in Aeronautics & Space Technology',
+          academic_level: 'Degree',
+          cohort: 'Jan-2025',
+          cgpa: 9.1,
+          bio: 'Exploring supersonic CFD and orbital trade studies.',
+          linkedin_url: 'https://linkedin.com/in/riya-aero',
+          github_url: 'https://github.com/riya-aero',
+          resume_url: 'https://drive.google.com/file/d/123456789/view',
+          skills: ['ANSYS Fluent', 'OpenVSP'],
+          target_roles: ['Propulsion Engineer'],
+        },
+        session_summary: { total: 2, completed: 1 },
+      },
+    ]);
+
+    const pulseEntry = buildPreCallPulseSubmission({
+      status: 'blocked',
+      question: 'Need review on airfoil mesh y+ convergence.',
+      blockerTask: 'Validate NACA Mesh',
+      authorRole: 'student',
+    });
+    const proofEntry = buildArtifactPinSubmission({
+      kind: 'proof',
+      categoryLabel: 'CFD / ANSYS Report',
+      title: 'NACA 2412 Solver Output',
+      url: 'https://github.com/riya-aero/naca-cfd',
+      addedByRole: 'student',
+    });
+
+    vi.spyOn(mentorshipsApi, 'getProgress').mockResolvedValue([
+      {
+        id: 'sync-1',
+        relationship_id: REL_ID,
+        goal_title: pulseEntry.goal_title,
+        milestone: pulseEntry.milestone,
+        notes: pulseEntry.notes,
+        created_at: '2026-12-16T08:00:00Z',
+      },
+      {
+        id: 'sync-2',
+        relationship_id: REL_ID,
+        goal_title: proofEntry.goal_title,
+        milestone: proofEntry.milestone,
+        notes: proofEntry.notes,
+        created_at: '2026-12-16T09:00:00Z',
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <MentorDashboard />
+      </MemoryRouter>,
+    );
+
+    // Selected Mentee card and sub-selector links expose LinkedIn, GitHub, and full StudentProfileModal
+    const selectorRegion = await screen.findByRole('region', { name: 'Select Mentee' });
+    expect(within(selectorRegion).getByRole('button', { name: /View Full Profile & Resume/i })).toBeInTheDocument();
+    expect(within(selectorRegion).getByRole('link', { name: /LinkedIn/i })).toHaveAttribute(
+      'href',
+      'https://linkedin.com/in/riya-aero',
+    );
+    expect(within(selectorRegion).getByRole('link', { name: /GitHub/i })).toHaveAttribute(
+      'href',
+      'https://github.com/riya-aero',
+    );
+    const workspaceRegion = screen.getByRole('region', { name: 'Mentee Check-Ins & Shared Links' });
+    expect(
+      within(workspaceRegion).queryByRole('button', { name: /View Full Profile & Resume/i }),
+    ).not.toBeInTheDocument();
+
+    const profileCardBtn = await screen.findByRole('button', { name: /View Riya Sharma profile/i });
+    expect(within(profileCardBtn).getByText('LinkedIn')).toBeInTheDocument();
+    expect(within(profileCardBtn).getByText('GitHub')).toBeInTheDocument();
+
+    await user.click(profileCardBtn);
+    const dialog = screen.getByRole('dialog', { name: /Riya Sharma/i });
+    expect(within(dialog).getByText('Jan-2025')).toBeInTheDocument();
+    expect(within(dialog).getByText('9.1 / 10')).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /LinkedIn/i })).toHaveAttribute(
+      'href',
+      'https://linkedin.com/in/riya-aero',
+    );
+    expect(within(dialog).getByRole('link', { name: /GitHub/i })).toHaveAttribute(
+      'href',
+      'https://github.com/riya-aero',
+    );
+    expect(within(dialog).getByRole('button', { name: /View resume/i })).toBeInTheDocument();
+    expect(within(dialog).getByText('NACA 2412 Solver Output')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Mentee Check-Ins & Shared Links adapts to Aeronautics & Space and lets mentor mark work checked
+    expect(screen.getByText('Aeronautics & Space')).toBeInTheDocument();
+    expect(screen.getByText('Need review on airfoil mesh y+ convergence.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Work & Guides/i }));
+    await user.click(screen.getByRole('button', { name: /^Mark Checked$/i }));
+    await user.click(screen.getByRole('button', { name: /^Save Check$/i }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(
+        REL_ID,
+        expect.objectContaining({ goal_title: 'Checked Work: NACA 2412 Solver Output' }),
+      );
+    });
   });
 });

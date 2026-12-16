@@ -11,10 +11,13 @@ import {
   MessageSquare,
   RefreshCw,
   TrendingUp,
+  Video,
   X,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { notificationsApi, type AppNotification } from '@/api/notifications';
 import { studentsApi, type BackendMentorshipRequest } from '@/api/students';
+import { useOptionalAuth } from '@/context/AuthContext';
 import {
   mentorshipsApi,
   type MentorshipSessionItem,
@@ -26,14 +29,27 @@ import MentorshipCalendarCard from '@/components/dashboard/MentorshipCalendarCar
 import ConfirmAttendanceModal, {
   type PendingAttendanceSession,
 } from '@/components/student/ConfirmAttendanceModal';
+import SessionAlertsBanner from '@/components/student/SessionAlertsBanner';
 import { formatDateTime } from '@/utils/format';
 import {
   extractMentorshipFeedbacks,
+  isCancelledDueToReschedule,
   isFinalMentorshipReportEntry,
   parseFinalReport,
 } from '@/utils/mentorshipReport';
 import { mergeProgressTasks } from '@/utils/progressTasks';
-import { getConcludedTiming, isConcludedSession } from '@/utils/sessionStatus';
+import {
+  getConcludedTiming,
+  getSessionDisplayStatus,
+  isConcludedSession,
+  isJoinSessionWindowOpen,
+} from '@/utils/sessionStatus';
+import {
+  buildStudentSessionAlerts,
+  loadDismissedSessionAlertIds,
+  saveDismissedSessionAlertIds,
+  type StudentSessionAlert,
+} from '@/utils/studentSessionAlerts';
 
 interface ArchivedMentorshipItem {
   relationshipId: string;
@@ -262,7 +278,7 @@ function PastMentorshipsArchive({
                               key={t.id}
                               className="p-2 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-between gap-2"
                             >
-                              <span className="font-medium truncate">{t.title}</span>
+                              <span className="font-medium break-words">{t.title}</span>
                               <span
                                 className={`text-[10px] font-semibold shrink-0 ${
                                   t.done
@@ -293,7 +309,7 @@ function PastMentorshipsArchive({
                               key={fb.id}
                               className="p-2 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-0.5"
                             >
-                              <p className="font-semibold text-[11px] truncate">{fb.title}</p>
+                              <p className="font-semibold text-[11px] break-words">{fb.title}</p>
                               <p className="text-[11px] text-black/70 dark:text-white/70">
                                 {fb.feedbackText}
                               </p>
@@ -330,12 +346,18 @@ function PastMentorshipsArchive({
 }
 
 export default function StudentMentorship() {
+  const auth = useOptionalAuth();
+  const alertScopeId = auth?.user?.id || 'student';
   const location = useLocation();
   const [relationship, setRelationship] = useState<Record<string, unknown> | null>(null);
   const [mentor, setMentor] = useState<Record<string, unknown> | null>(null);
   const [pendingAllotment, setPendingAllotment] = useState<Record<string, unknown> | null>(null);
   const [pendingMentor, setPendingMentor] = useState<Record<string, unknown> | null>(null);
   const [sessions, setSessions] = useState<MentorshipSessionItem[]>([]);
+  const [appNotifications, setAppNotifications] = useState<AppNotification[]>([]);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(() =>
+    loadDismissedSessionAlertIds(alertScopeId),
+  );
   const [progress, setProgress] = useState<ProgressEntry[]>([]);
   const [finalReportEntry, setFinalReportEntry] = useState<ProgressEntry | null>(null);
   const [reportBridge, setReportBridge] = useState<SkillBridgeResponse | null>(null);
@@ -358,10 +380,14 @@ export default function StudentMentorship() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [data, requestsList] = await Promise.all([
+      const [data, requestsList, notifData] = await Promise.all([
         studentsApi.getMeMentorship(),
         studentsApi.getMeRequests().catch(() => [] as BackendMentorshipRequest[]),
+        notificationsApi
+          .list(20)
+          .catch(() => ({ notifications: [] as AppNotification[], unread_count: 0, email_notifications: true })),
       ]);
+      setAppNotifications(Array.isArray(notifData?.notifications) ? notifData.notifications : []);
       const rel = data.relationship || null;
       const activeRelId = rel?.id ? String(rel.id) : undefined;
       setRelationship(rel);
@@ -514,6 +540,26 @@ export default function StudentMentorship() {
     );
   }
 
+  function handleDismissAlert(alert: StudentSessionAlert) {
+    const nextDismissed = new Set(dismissedAlertIds);
+    nextDismissed.add(alert.id);
+    setDismissedAlertIds(nextDismissed);
+    saveDismissedSessionAlertIds(alertScopeId, nextDismissed);
+    if (alert.backendNotificationId) {
+      setAppNotifications((prev) =>
+        prev.map((n) => (n.id === alert.backendNotificationId ? { ...n, is_read: true } : n)),
+      );
+      notificationsApi
+        .markRead(alert.backendNotificationId)
+        .then(() => window.dispatchEvent(new Event('mentorlink:notifications-refresh')))
+        .catch(() => undefined);
+    }
+  }
+
+  const sessionAlerts = buildStudentSessionAlerts(sessions, appNotifications).filter(
+    (a) => !dismissedAlertIds.has(a.id),
+  );
+
   const allottedTasks = mergeProgressTasks(progress, 'Current Cycle');
   const feedbackItems = extractMentorshipFeedbacks(sessions, progress);
 
@@ -549,6 +595,8 @@ export default function StudentMentorship() {
 
       {actionError && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{actionError}</div>}
       {actionMsg && <div className="card p-4 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">{actionMsg}</div>}
+
+      <SessionAlertsBanner alerts={sessionAlerts} onDismiss={handleDismissAlert} />
 
       <div className="card p-5 space-y-3">
         <h2 className="font-bold text-sm">Mentor Profile</h2>
@@ -619,10 +667,26 @@ export default function StudentMentorship() {
               const isConcluded = isConcludedSession(s);
               const { concludedIso, scheduledIso, differsFromScheduled } = getConcludedTiming(s);
               const displayIso = isConcluded ? concludedIso || s.scheduled_at : s.scheduled_at;
+              const isReschedCancel =
+                s.status === 'cancelled' && isCancelledDueToReschedule(s, sessions);
+              const st = isReschedCancel
+                ? {
+                    label: 'Rescheduled',
+                    badgeClass:
+                      'px-2 py-0.5 rounded-full bg-zinc-500/15 text-zinc-700 dark:bg-zinc-400/15 dark:text-zinc-300 border border-zinc-500/30 font-semibold',
+                  }
+                : s.status === 'cancelled'
+                  ? {
+                      label: 'Cancelled',
+                      badgeClass:
+                        'px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 font-semibold',
+                    }
+                  : getSessionDisplayStatus(s);
+              const canJoinNow = isJoinSessionWindowOpen(s) && Boolean(s.meeting_link);
               return (
               <div key={s.id} className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div>
-                  <p className="font-semibold">{s.topic || 'Mentorship Session'}</p>
+                <div className="min-w-0">
+                  <p className="font-semibold break-words">{s.topic || 'Mentorship Session'}</p>
                   <p className="text-[11px] text-black/50 dark:text-white/50">
                     {isConcluded ? 'Concluded: ' : ''}
                     {displayIso ? formatDateTime(displayIso) : ''}
@@ -633,8 +697,23 @@ export default function StudentMentorship() {
                       Originally scheduled: {formatDateTime(scheduledIso)}
                     </p>
                   )}
+                  {(s.status === 'cancelled' || isReschedCancel) && s.notes && (
+                    <p className="text-[11px] text-black/65 dark:text-white/70 mt-1 break-words">
+                      {s.notes}
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
+                  {canJoinNow && s.meeting_link && (
+                    <a
+                      href={s.meeting_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-primary text-[11px] py-1 px-2.5 inline-flex items-center gap-1"
+                    >
+                      <Video size={11} /> Join Session
+                    </a>
+                  )}
                   {!s.student_confirmed && s.status !== 'cancelled' && s.scheduled_at && new Date(s.scheduled_at) <= new Date() && (
                     <button
                       type="button"
@@ -644,8 +723,8 @@ export default function StudentMentorship() {
                       Confirm Attendance
                     </button>
                   )}
-                  <span className="badge-emerald text-[10px] flex items-center gap-1">
-                    <CheckCircle2 size={11} /> {isConcluded ? 'Concluded' : s.status}
+                  <span className={`${st.badgeClass} text-[10px] flex items-center gap-1`}>
+                    {isConcluded && <CheckCircle2 size={11} />} {st.label}
                   </span>
                 </div>
               </div>
@@ -656,57 +735,52 @@ export default function StudentMentorship() {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5">
-        <div className="card p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-bold text-sm flex items-center gap-1.5">
-              <ClipboardCheck size={15} className="text-emerald-500" />
-              Past Allotted Tasks ({allottedTasks.length})
-            </h2>
-            {allottedTasks.length > 0 && (
-              <span className="text-[11px] font-mono text-black/55 dark:text-white/55">
-                {allottedTasks.filter((t) => t.done).length}/{allottedTasks.length} completed
-              </span>
-            )}
-          </div>
-          {allottedTasks.length === 0 ? (
-            <p className="text-xs text-black/50 dark:text-white/50">
-              No allotted tasks recorded yet.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {allottedTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <p
-                      className={`font-semibold ${
-                        task.done ? 'line-through text-black/50 dark:text-white/50' : ''
-                      }`}
-                    >
-                      {task.title}
-                    </p>
-                    <p className="text-[11px] text-black/55 dark:text-white/55 font-mono truncate">
-                      {task.category ? `${task.category} · ` : ''}
-                      {task.due}
-                    </p>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
-                      task.done
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                    }`}
-                  >
-                    {task.done && <Check size={10} />}
-                    {task.done ? 'Completed' : 'Pending'}
+        {(() => {
+          const completedTasks = allottedTasks.filter((t) => t.done);
+          return (
+            <div className="card p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold text-sm flex items-center gap-1.5">
+                  <ClipboardCheck size={15} className="text-emerald-500" />
+                  Past Allotted Tasks ({completedTasks.length})
+                </h2>
+                {completedTasks.length > 0 && (
+                  <span className="text-[11px] font-mono text-black/55 dark:text-white/55">
+                    {completedTasks.length} verified
                   </span>
+                )}
+              </div>
+              {completedTasks.length === 0 ? (
+                <p className="text-xs text-black/50 dark:text-white/50">
+                  No verified completed tasks yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {completedTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-start justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-semibold break-words text-black dark:text-white">
+                          {task.title}
+                        </p>
+                        <p className="text-[11px] text-black/55 dark:text-white/55 font-mono break-words">
+                          {task.category ? `${task.category} · ` : ''}
+                          {task.due}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                        <Check size={10} />
+                        Completed
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
-        </div>
+          );
+        })()}
 
         <div className="card p-5 space-y-3">
           <h2 className="font-bold text-sm flex items-center gap-1.5">

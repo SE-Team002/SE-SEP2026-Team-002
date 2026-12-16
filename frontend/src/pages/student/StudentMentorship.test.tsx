@@ -66,6 +66,15 @@ describe('StudentMentorship', () => {
         task_completed: false,
         progress_percent: 0,
       },
+      {
+        id: 'task-2',
+        relationship_id: REL_ID,
+        goal_title: 'Profile gRPC connection pooling',
+        milestone: 'Distributed Systems',
+        notes: 'Verified by mentor',
+        task_completed: true,
+        progress_percent: 100,
+      },
     ]);
     vi.spyOn(mentorshipsApi, 'getProgressReports').mockResolvedValue([]);
     vi.spyOn(mentorshipsApi, 'getSessionPlan').mockResolvedValue({
@@ -99,7 +108,7 @@ describe('StudentMentorship', () => {
 
     await user.click(scheduledDayBtn);
     expect(screen.getAllByText('System Architecture Review').length).toBeGreaterThan(0);
-    expect(screen.getByText('Confirmed Scheduled')).toBeInTheDocument();
+    expect(screen.getAllByText('Confirmed Scheduled').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Confirm Attendance/i })).toBeInTheDocument();
     expect(screen.queryByText(/Wed 19:00/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Mon 18:00/)).not.toBeInTheDocument();
@@ -107,10 +116,11 @@ describe('StudentMentorship', () => {
     await user.click(screen.getByRole('button', { name: /^Concluded \(1\)$/i }));
     expect(screen.getAllByText('Introductory Kickoff').length).toBeGreaterThan(0);
 
-    // Suggested Session Plan must NOT appear; Past Allotted Tasks & Past Feedbacks do
+    // Suggested Session Plan must NOT appear; Past Allotted Tasks (verified only) & Past Feedbacks do
     expect(screen.queryByText(/Suggested Session Plan/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Past Allotted Tasks \(1\)/i)).toBeInTheDocument();
-    expect(screen.getByText('Implement consistent hashing prototype')).toBeInTheDocument();
+    expect(screen.getByText('Profile gRPC connection pooling')).toBeInTheDocument();
+    expect(screen.queryByText('Implement consistent hashing prototype')).not.toBeInTheDocument();
     expect(screen.getByText(/Past Feedbacks/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Past Mentorships Archive/i })).not.toBeInTheDocument();
   });

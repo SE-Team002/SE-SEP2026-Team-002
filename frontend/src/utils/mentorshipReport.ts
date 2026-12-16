@@ -16,6 +16,7 @@ import {
   isConcludedSession,
   isConfirmedScheduledSession,
 } from '@/utils/sessionStatus';
+import { isWorkspaceSyncEntry } from '@/utils/syncBriefArtifacts';
 
 export const FINAL_REPORT_MILESTONE = 'MENTORSHIP_FINAL_REPORT';
 const SNAPSHOT_START = '[SKILL_SNAPSHOT_V1]';
@@ -443,7 +444,12 @@ export function extractMentorshipFeedbacks(
   for (const sess of sessions) {
     if (sess.status === 'cancelled' || sess.status === 'no_show') continue;
     const primary = (sess.mentor_feedback || '').trim();
-    const notes = (sess.notes || sess.discussion_summary || '').trim();
+    const rawNotes = (sess.notes || sess.discussion_summary || '').trim();
+    const isReschedOnlyNote =
+      !primary &&
+      !(sess.discussion_summary || '').trim() &&
+      /^\s*rescheduled\b/i.test(rawNotes);
+    const notes = isReschedOnlyNote ? '' : rawNotes;
     if (!primary && !notes && (!sess.action_items || sess.action_items.length === 0)) {
       continue;
     }
@@ -467,7 +473,8 @@ export function extractMentorshipFeedbacks(
     if (
       !entry.overall_progress ||
       isFinalMentorshipReportEntry(entry) ||
-      isTranscriptProgressEntry(entry)
+      isTranscriptProgressEntry(entry) ||
+      isWorkspaceSyncEntry(entry)
     ) {
       continue;
     }
@@ -628,6 +635,25 @@ export function isSessionReschedule(session: MentorshipSessionItem): boolean {
   return /\brescheduled\b/i.test(notes);
 }
 
+/** True when a cancelled session was replaced via reschedule (by explicit tag or matching reschedule note). */
+export function isCancelledDueToReschedule(
+  session: MentorshipSessionItem,
+  allSessions: MentorshipSessionItem[],
+): boolean {
+  if (isSessionReschedule(session)) return true;
+  const cancelNotes = (session.notes || '').trim();
+  const cancelMatch = cancelNotes.match(/cancelled(?:\s+by\s+[^:]+)?:\s*(.+)$/i);
+  const cancelReason = cancelMatch?.[1]?.trim().toLowerCase();
+  if (!cancelReason) return false;
+  return allSessions.some((other) => {
+    if (other.id === session.id) return false;
+    const otherNotes = (other.notes || '').trim();
+    const reschedMatch = otherNotes.match(/^\s*rescheduled\s*(?:note:)?\s*(.+)$/i);
+    const reschedReason = reschedMatch?.[1]?.trim().toLowerCase();
+    return Boolean(reschedReason && reschedReason === cancelReason);
+  });
+}
+
 export function buildMenteeHistory(
   sessions: MentorshipSessionItem[],
   progressEntries: ProgressEntry[],
@@ -650,12 +676,12 @@ export function buildMenteeHistory(
 
     if (sess.status === 'cancelled' || sess.status === 'no_show') {
       rescheduleOrCancelledCount += 1;
-      const isResched = isSessionReschedule(sess);
+      const isResched = sess.status === 'cancelled' && isCancelledDueToReschedule(sess, sessions);
       items.push({
         id: `hist-sess-${sess.id}`,
         category: 'reschedule',
         badge: sess.status === 'no_show' ? 'No Show' : isResched ? 'Rescheduled' : 'Cancelled',
-        badgeVariant: isResched ? 'yellow' : 'red',
+        badgeVariant: sess.status === 'no_show' ? 'yellow' : isResched ? 'black' : 'red',
         title: sess.topic || 'Mentorship Session',
         dateIso: sess.scheduled_at || sess.created_at || null,
         subtitle: durSuffix ? `Original slot · ${durSuffix}` : 'Original scheduled slot',
@@ -675,14 +701,8 @@ export function buildMenteeHistory(
     items.push({
       id: `hist-sess-${sess.id}`,
       category: reschedCreated ? 'reschedule' : 'session',
-      badge: concluded
-        ? 'Concluded'
-        : reschedCreated
-          ? 'Rescheduled Slot'
-          : confirmedOnly
-            ? 'Confirmed'
-            : 'Scheduled',
-      badgeVariant: concluded ? 'emerald' : reschedCreated || confirmedOnly ? 'emerald' : 'yellow',
+      badge: concluded ? 'Concluded' : confirmedOnly ? 'Confirmed' : 'Scheduled',
+      badgeVariant: concluded || confirmedOnly ? 'emerald' : 'yellow',
       title: sess.topic || 'Mentorship Session',
       dateIso: effectiveIso,
       subtitle: [
@@ -730,7 +750,8 @@ export function buildMenteeHistory(
     if (
       entry.overall_progress ||
       isFinalMentorshipReportEntry(entry) ||
-      isTranscriptProgressEntry(entry)
+      isTranscriptProgressEntry(entry) ||
+      isWorkspaceSyncEntry(entry)
     ) {
       continue;
     }

@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Calendar,
   CalendarClock,
   Check,
   ClipboardCheck,
   Clock,
+  ExternalLink,
   FileText,
+  Github,
+  Linkedin,
   MessageSquare,
   Plus,
   Sparkles,
   Target,
+  UserRound,
   Video,
   XCircle,
 } from 'lucide-react';
@@ -23,13 +28,15 @@ import {
   type SkillBridgeResponse,
   type SuggestedSlot,
 } from '@/api/mentorships';
+import type { StudentDetails } from '@/api/students';
 import MentorAssistant from '@/components/ai/MentorAssistant';
 import MentorshipReportModal from '@/components/common/MentorshipReportModal';
+import StudentProfileModal from '@/components/common/StudentProfileModal';
 import MentorshipCalendarCard, {
   type CalendarMeetingItem,
 } from '@/components/dashboard/MentorshipCalendarCard';
-import ProgressArcCard from '@/components/dashboard/ProgressArcCard';
 import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
+import SyncWorkspaceCard from '@/components/dashboard/SyncWorkspaceCard';
 import AllotmentInbox from '@/components/mentor/AllotmentInbox';
 import IncomingRequestsPanel from '@/components/mentor/IncomingRequestsPanel';
 import {
@@ -51,11 +58,18 @@ import {
 } from '@/utils/mentorshipReport';
 import { mergeProgressTasks, type DashboardTaskItem } from '@/utils/progressTasks';
 import {
+  computeMenteeAttentionStatus,
+  parseSyncWorkspaceEntries,
+} from '@/utils/syncBriefArtifacts';
+import { toSafeExternalUrl } from '@/utils/url';
+import {
   getConcludedTiming,
   getSessionDisplayStatus,
   getSessionEffectiveDateIso,
   isConcludedSession,
   isConfirmedScheduledSession,
+  isUpcomingPlannedSession,
+  needsMentorPostSessionFeedback,
 } from '@/utils/sessionStatus';
 
 interface MenteeWorkspaceState {
@@ -63,6 +77,8 @@ interface MenteeWorkspaceState {
   studentName: string;
   subtitle: string;
   degree: string;
+  studentProgram?: string | null;
+  studentProfile: StudentDetails | null;
   term: string;
   initial: string;
   avatarColor: string;
@@ -130,6 +146,7 @@ export default function MentorDashboard() {
   const [reportBridge, setReportBridge] = useState<SkillBridgeResponse | null>(null);
   const [reportToast, setReportToast] = useState<string | null>(null);
   const [transcriptModalOpen, setTranscriptModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -238,6 +255,8 @@ export default function MentorDashboard() {
             degree: st?.program
               ? `${st.program}${st.academic_level ? ` (${st.academic_level})` : ''}`
               : 'BS Program',
+            studentProgram: st?.program ?? null,
+            studentProfile: st ? (st as StudentDetails) : null,
             term: st?.academic_level || 'Degree Level',
             initial: initials || 'SM',
             avatarColor: idx % 2 === 0 ? 'bg-emerald-600' : 'bg-yellow-500',
@@ -545,6 +564,9 @@ export default function MentorDashboard() {
                     total: mentee.totalSessions,
                     completed: mentee.meetingCount,
                   });
+                  const chipFeedbackDueCount = mentee.sessions.filter((s) =>
+                    needsMentorPostSessionFeedback(s),
+                  ).length;
                   return (
                     <button
                       key={mentee.id}
@@ -571,6 +593,18 @@ export default function MentorDashboard() {
                           New
                         </span>
                       )}
+                      {chipFeedbackDueCount > 0 && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                            isSelected
+                              ? 'bg-red-500 text-white'
+                              : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35'
+                          }`}
+                          title={`${chipFeedbackDueCount} past session feedback pending`}
+                        >
+                          {chipFeedbackDueCount} Due
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -579,33 +613,116 @@ export default function MentorDashboard() {
               <span className="badge-emerald text-[10px] font-mono shrink-0">
                 {mentees.length}/{effectiveMaxMentees} Active
               </span>
+
+              {activeMentee.studentProfile && (() => {
+                const liUrl = toSafeExternalUrl(activeMentee.studentProfile.linkedin_url);
+                const ghUrl = toSafeExternalUrl(activeMentee.studentProfile.github_url);
+                return (
+                  <div className="w-full pt-2 mt-0.5 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalOpen(true)}
+                        className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <UserRound size={12} />
+                        <span>View Full Profile &amp; Resume</span>
+                      </button>
+                      {liUrl && (
+                        <a
+                          href={liUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-black dark:text-white inline-flex items-center gap-1 transition"
+                        >
+                          <Linkedin size={11} />
+                          <span>LinkedIn</span>
+                          <ExternalLink size={9} className="opacity-70" />
+                        </a>
+                      )}
+                      {ghUrl && (
+                        <a
+                          href={ghUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-black dark:text-white inline-flex items-center gap-1 transition"
+                        >
+                          <Github size={11} />
+                          <span>GitHub</span>
+                          <ExternalLink size={9} className="opacity-70" />
+                        </a>
+                      )}
+                    </div>
+                    {!liUrl && !ghUrl && (
+                      <span className="text-[10px] text-black/45 dark:text-white/45">
+                        No LinkedIn or GitHub added yet
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-white/90">
-                  {activeMentee ? 'Selected Mentee' : 'Active Mentees'}
-                </span>
-                <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-                  <ArrowUpRight size={14} className="text-white" />
-                </div>
-              </div>
-              <div className="mt-4">
-                <p className="text-2xl font-bold truncate">
-                  {activeMentee ? activeMentee.studentName : `${mentees.length} / ${effectiveMaxMentees}`}
-                </p>
-                <div className="flex items-center gap-1.5 mt-2 min-w-0">
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white truncate max-w-[190px]">
-                    {activeMentee ? activeDegreeShort : 'Awaiting matches'}
+            {activeMentee ? (
+              <button
+                type="button"
+                onClick={() => setProfileModalOpen(true)}
+                aria-label={`View ${activeMentee.studentName} profile`}
+                className="rounded-2xl p-5 bg-emerald-600 hover:bg-emerald-700 text-white relative flex flex-col justify-between text-left hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)] cursor-pointer transition-colors"
+              >
+                <div className="flex items-center justify-between w-full gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+                    Selected Mentee
                   </span>
-                  {activeMentee && (
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                    <span>Profile</span>
+                    <ArrowUpRight size={12} className="text-white" />
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <p className="text-2xl font-bold break-words">{activeMentee.studentName}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2 min-w-0">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white break-words">
+                      {activeDegreeShort}
+                    </span>
                     <span className="text-xs text-white/85 shrink-0">{activeMentee.term}</span>
-                  )}
+                    {activeMentee.studentProfile?.linkedin_url && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/15 text-white">
+                        LinkedIn
+                      </span>
+                    )}
+                    {activeMentee.studentProfile?.github_url && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/15 text-white">
+                        GitHub
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ) : (
+              <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+                    Active Mentees
+                  </span>
+                  <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
+                    <ArrowUpRight size={14} className="text-white" />
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <p className="text-2xl font-bold break-words">
+                    {`${mentees.length} / ${effectiveMaxMentees}`}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2 min-w-0">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white break-words">
+                      Awaiting matches
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="card p-5 flex flex-col justify-between hover-lift">
               <div className="flex items-center justify-between">
@@ -637,7 +754,7 @@ export default function MentorDashboard() {
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 mt-2">
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-mono truncate">
+                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold break-words">
                     {activeMentee
                       ? `${activeSummary.concludedCount} of ${activeSummary.totalCount} with ${activeMentee.studentName.split(' ')[0]}`
                       : 'Across active pairs'}
@@ -656,11 +773,11 @@ export default function MentorDashboard() {
                 </div>
               </div>
               <div className="mt-4">
-                <p className="text-lg font-bold font-mono text-black dark:text-white leading-snug truncate">
+                <p className="text-lg font-bold font-mono text-black dark:text-white leading-snug break-words">
                   {nextSyncLabel}
                 </p>
                 <div className="flex items-center gap-1.5 mt-2">
-                  <span className="text-xs text-yellow-600 dark:text-yellow-400 font-semibold truncate">
+                  <span className="text-xs text-yellow-600 dark:text-yellow-400 font-semibold break-words">
                     {activeMentee?.nextSession?.topic
                       ? `${activeMentee.nextSession.topic}${
                           activeMentee.nextSession.duration_minutes
@@ -775,43 +892,62 @@ export default function MentorDashboard() {
           <div className="grid lg:grid-cols-12 gap-5 items-stretch">
             {/* ── Column 1: Allotted Tasks & Milestones ── */}
             <div className="lg:col-span-7 card p-5 space-y-4 flex flex-col justify-between">
-              <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3 gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+              <div className="border-b border-black/10 dark:border-white/10 pb-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
                     <h2 className="font-bold text-black dark:text-white text-base">
                       Allotted Tasks &amp; Milestones
                     </h2>
-                    <span className="badge-emerald text-[10px]">
-                      {activeMentee.studentName}
-                    </span>
+                    <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
+                      Allot, track, and verify tailored milestones for {activeMentee.studentName}.
+                    </p>
                   </div>
-                  <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                    Allot, track, and verify tailored milestones for this student.
-                  </p>
+
+                  <button
+                    type="button"
+                    aria-expanded={isAddingTask}
+                    onClick={() => {
+                      setIsAddingTask((prev) => !prev);
+                      setTaskError(null);
+                    }}
+                    className={`py-1.5 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0 transition-all duration-300 ease-in-out ${
+                      isAddingTask
+                        ? 'bg-black/10 dark:bg-white/10 text-black dark:text-white border border-black/15 dark:border-white/20 hover:bg-black/15 dark:hover:bg-white/15'
+                        : 'btn-primary'
+                    }`}
+                  >
+                    <Plus
+                      size={14}
+                      aria-hidden="true"
+                      className={`transition-transform duration-300 ease-in-out ${
+                        isAddingTask ? 'rotate-45' : 'rotate-0'
+                      }`}
+                    />
+                    <span>{isAddingTask ? 'Cancel' : 'Allot Task'}</span>
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  aria-expanded={isAddingTask}
-                  onClick={() => {
-                    setIsAddingTask((prev) => !prev);
-                    setTaskError(null);
-                  }}
-                  className={`py-1.5 px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm shrink-0 transition-all duration-300 ease-in-out ${
-                    isAddingTask
-                      ? 'bg-black/10 dark:bg-white/10 text-black dark:text-white border border-black/15 dark:border-white/20 hover:bg-black/15 dark:hover:bg-white/15'
-                      : 'btn-primary'
-                  }`}
-                >
-                  <Plus
-                    size={14}
-                    aria-hidden="true"
-                    className={`transition-transform duration-300 ease-in-out ${
-                      isAddingTask ? 'rotate-45' : 'rotate-0'
-                    }`}
-                  />
-                  <span>{isAddingTask ? 'Cancel' : 'Allot Task'}</span>
-                </button>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-black/60 dark:text-white/60">
+                    <span>Milestones Met</span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                      {completedTasks}/{totalTasks} met · {completionPercentage}%
+                    </span>
+                  </div>
+                  <div
+                    className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"
+                    role="progressbar"
+                    aria-valuenow={completionPercentage}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Milestones completion progress"
+                  >
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                      style={{ width: `${completionPercentage}%` }}
+                    />
+                  </div>
+                </div>
               </div>
 
               {isAddingTask && (
@@ -944,7 +1080,7 @@ export default function MentorDashboard() {
 
                       <div className="min-w-0">
                         <p
-                          className={`text-xs font-semibold leading-snug truncate ${
+                          className={`text-xs font-semibold leading-snug break-words ${
                             task.done
                               ? 'line-through text-black/40 dark:text-white/40'
                               : 'text-black dark:text-white'
@@ -952,9 +1088,9 @@ export default function MentorDashboard() {
                         >
                           {task.title}
                         </p>
-                        <div className="flex items-center gap-2 mt-0.5">
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
                           {task.due && task.due !== 'Ongoing' && task.due !== 'Current Cycle' && (
-                            <span className="text-[10px] text-black/55 dark:text-white/55 truncate">
+                            <span className="text-[10px] text-black/55 dark:text-white/55 break-words">
                               {task.due.length <= 28 ? `Due: ${task.due}` : task.due}
                             </span>
                           )}
@@ -990,14 +1126,61 @@ export default function MentorDashboard() {
               </div>
             </div>
 
-            {/* ── Column 2: Scheduled, Confirmed & Concluded Sessions ── */}
-            <div className="lg:col-span-5 flex">
-              <div className="card p-5 space-y-3 w-full flex flex-col justify-between">
+            {/* ── Column 2: Pending Post-Session Log + Scheduled Session ── */}
+            <div className="lg:col-span-5 flex flex-col gap-4">
+              {(() => {
+                const pendingFeedbackSessions = activeMentee.sessions
+                  .filter((s) => needsMentorPostSessionFeedback(s))
+                  .slice()
+                  .sort(
+                    (a, b) =>
+                      new Date(getSessionEffectiveDateIso(b) || 0).getTime() -
+                      new Date(getSessionEffectiveDateIso(a) || 0).getTime(),
+                  );
+                const priorityFeedbackSess = pendingFeedbackSessions[0] || null;
+                if (!priorityFeedbackSess) return null;
+                const effIso = getSessionEffectiveDateIso(priorityFeedbackSess);
+                return (
+                  <section
+                    aria-label="Pending Post-Session Log"
+                    className="card p-5 border border-red-500/45 bg-red-500/10 dark:bg-red-500/15 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-red-700 dark:text-red-300 inline-flex items-center gap-1.5">
+                        <AlertTriangle size={13} className="shrink-0" />
+                        <span>Pending Post-Session Log ({pendingFeedbackSessions.length})</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                        Feedback Pending
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-black dark:text-white break-words">
+                      {priorityFeedbackSess.topic || 'Mentorship Sync'}
+                      {effIso ? ` · ${formatDateTime(effIso)}` : ''}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPostSessionTarget({
+                          session: priorityFeedbackSess,
+                          studentName: activeMentee.studentName,
+                        })
+                      }
+                      className="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                    >
+                      <ClipboardCheck size={14} />
+                      <span>Fill Post-Session Feedback</span>
+                    </button>
+                  </section>
+                );
+              })()}
+
+              <div className="card p-5 space-y-3 w-full flex-1 flex flex-col justify-between">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-black/50 dark:text-white/50 uppercase tracking-wider">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-black dark:text-white">
                       Scheduled Session
-                    </span>
+                    </h2>
                     <span
                       className={
                         activeMentee.nextSession
@@ -1011,11 +1194,11 @@ export default function MentorDashboard() {
                     </span>
                   </div>
 
-                  <div>
-                    <h2 className="text-lg font-bold text-black dark:text-white leading-tight">
+                  <div className="space-y-1">
+                    <p className="text-base font-bold text-black dark:text-white leading-snug">
                       {activeMentee.studentName}
-                    </h2>
-                    <p className="text-xs text-black/60 dark:text-white/60 mt-1 font-mono">
+                    </p>
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 leading-relaxed">
                       {activeMentee.nextSession?.scheduled_at
                         ? `${formatDateTime(activeMentee.nextSession.scheduled_at)}${
                             activeMentee.nextSession.duration_minutes
@@ -1024,12 +1207,14 @@ export default function MentorDashboard() {
                           }`
                         : 'No upcoming session booked'}
                     </p>
-                    <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed bg-black/5 dark:bg-white/5 p-2.5 rounded-xl border border-black/10 dark:border-white/10">
-                      {activeMentee.nextSession?.topic ||
-                        (activeMentee.nextSuggestedTopic
-                          ? `AI Suggested Next Topic: ${activeMentee.nextSuggestedTopic.title} (Suggested time: ~${activeMentee.nextSuggestedTopic.duration}m)`
-                          : 'Review current milestones or pick a topic from the Mentee Skill Radar below.')}
-                    </p>
+                    <div className="pt-1.5">
+                      <p className="text-xs font-medium text-black/85 dark:text-white/90 leading-relaxed bg-black/[0.03] dark:bg-white/[0.04] p-3 rounded-xl border border-black/10 dark:border-white/10 break-words">
+                        {activeMentee.nextSession?.topic ||
+                          (activeMentee.nextSuggestedTopic
+                            ? `AI Suggested Next Topic: ${activeMentee.nextSuggestedTopic.title} (Suggested time: ~${activeMentee.nextSuggestedTopic.duration}m)`
+                            : 'Review current milestones or pick a topic from the Mentee Skill Radar below.')}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="pt-1 flex flex-wrap gap-2">
@@ -1071,50 +1256,27 @@ export default function MentorDashboard() {
                     </Link>
                   </div>
 
-                  {(activeMentee.nextSession || activeMentee.lastSession) && (
-                    <div className="pt-2 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetSess = activeMentee.lastSession || activeMentee.nextSession;
-                          if (targetSess) {
-                            setPostSessionTarget({
-                              session: targetSess,
-                              studentName: activeMentee.studentName,
-                            });
-                          }
-                        }}
-                        className="btn-secondary py-1.5 px-3 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ClipboardCheck size={13} className="text-emerald-600 dark:text-emerald-400" />
-                        <span>Log Post-Session Progress</span>
-                      </button>
-
-                      {activeMentee.nextSession &&
-                        activeMentee.nextSession.status === 'scheduled' &&
-                        !activeMentee.nextSession.mentor_confirmed &&
-                        !activeMentee.nextSession.student_confirmed && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setRescheduleTarget(activeMentee.nextSession)}
-                              className="btn-secondary py-1.5 px-3 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <CalendarClock size={13} />
-                              <span>Reschedule</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setCancelTarget(activeMentee.nextSession)}
-                              className="py-1.5 px-3 rounded-xl border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <XCircle size={13} />
-                              <span>Cancel</span>
-                            </button>
-                          </>
-                        )}
-                    </div>
-                  )}
+                  {activeMentee.nextSession &&
+                    isUpcomingPlannedSession(activeMentee.nextSession) && (
+                      <div className="pt-2 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRescheduleTarget(activeMentee.nextSession)}
+                          className="btn-secondary py-1.5 px-3 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <CalendarClock size={13} />
+                          <span>Reschedule</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(activeMentee.nextSession)}
+                          className="py-1.5 px-3 rounded-xl border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <XCircle size={13} />
+                          <span>Cancel</span>
+                        </button>
+                      </div>
+                    )}
                 </div>
 
                 {(() => {
@@ -1126,26 +1288,30 @@ export default function MentorDashboard() {
                         (isConcludedSession(s) || isConfirmedScheduledSession(s)),
                     )
                     .slice()
-                    .sort(
-                      (a, b) =>
+                    .sort((a, b) => {
+                      const aPending = needsMentorPostSessionFeedback(a) ? 1 : 0;
+                      const bPending = needsMentorPostSessionFeedback(b) ? 1 : 0;
+                      if (aPending !== bPending) return bPending - aPending;
+                      return (
                         new Date(getSessionEffectiveDateIso(b) || 0).getTime() -
-                        new Date(getSessionEffectiveDateIso(a) || 0).getTime(),
-                    );
+                        new Date(getSessionEffectiveDateIso(a) || 0).getTime()
+                      );
+                    });
                   if (historySessions.length === 0) return null;
                   return (
-                    <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-2">
+                    <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-black/55 dark:text-white/55">
+                        <h3 className="text-xs font-bold text-black dark:text-white">
                           Concluded &amp; Confirmed Sessions
-                        </span>
+                        </h3>
                         <Link
                           to="/dashboard/mentor/mentees#schedule-calendar"
-                          className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                          className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                         >
                           Manage &rarr;
                         </Link>
                       </div>
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                      <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
                         {historySessions.slice(0, 4).map((sess) => {
                           const st = getSessionDisplayStatus(sess);
                           const isConcluded = isConcludedSession(sess);
@@ -1157,41 +1323,27 @@ export default function MentorDashboard() {
                           return (
                             <div
                               key={sess.id}
-                              className="p-2 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]"
+                              className="p-2.5 rounded-xl border bg-black/[0.03] dark:bg-white/[0.04] border-black/10 dark:border-white/10 flex items-center justify-between gap-2.5 text-xs"
                             >
-                              <div className="min-w-0">
-                                <p className="font-semibold truncate text-black dark:text-white">
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="font-semibold break-words text-black dark:text-white">
                                   {sess.topic || 'Mentorship Sync'}
                                 </p>
-                                <p className="text-[10px] text-black/55 dark:text-white/55 font-mono truncate">
+                                <p className="text-[11px] font-medium text-black/70 dark:text-white/75 break-words">
                                   {isConcluded ? 'Concluded: ' : ''}
                                   {primaryIso ? formatDateTime(primaryIso) : ''}
                                   {sess.duration_minutes ? ` · ${sess.duration_minutes}m` : ''}
                                 </p>
                                 {isConcluded && differsFromScheduled && scheduledIso && (
-                                  <p className="text-[9px] text-black/45 dark:text-white/45 font-mono truncate">
+                                  <p className="text-[11px] text-black/60 dark:text-white/65 break-words">
                                     Scheduled: {formatDateTime(scheduledIso)}
                                   </p>
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className={`${st.badgeClass} text-[9px]`}>
+                                <span className={`${st.badgeClass} text-[10px]`}>
                                   {st.label}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPostSessionTarget({
-                                      session: sess,
-                                      studentName: activeMentee.studentName,
-                                    })
-                                  }
-                                  aria-label={`Log progress for ${sess.topic || 'session'}`}
-                                  title="Log post-session progress"
-                                  className="p-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 text-black/60 dark:text-white/60 cursor-pointer"
-                                >
-                                  <ClipboardCheck size={12} />
-                                </button>
                               </div>
                             </div>
                           );
@@ -1204,9 +1356,18 @@ export default function MentorDashboard() {
             </div>
           </div>
 
-          {/* ══ Bottom Row: Milestone Gauge + Mentee Skill Radar ══ */}
+          {/* ══ Bottom Row: Mentee Pulse & Artifact Brief + Mentee Skill Radar ══ */}
           {(() => {
             const hasSentReport = activeMentee.rawProgress.some(isFinalMentorshipReportEntry);
+            const menteePortfolio = mentees.map((m) =>
+              computeMenteeAttentionStatus({
+                id: m.id,
+                studentName: m.studentName,
+                tasks: m.tasks,
+                sessions: m.sessions,
+                rawProgress: m.rawProgress,
+              }),
+            );
             return (
               <div className="space-y-3">
                 {reportToast && (
@@ -1215,14 +1376,23 @@ export default function MentorDashboard() {
                   </div>
                 )}
                 <div className="grid lg:grid-cols-2 gap-5">
-                  <ProgressArcCard
-                    title="Curriculum & Milestone Progress"
-                    subtitle={`${activeMentee.studentName} • ${activeMentee.degree}`}
-                    badgeText="On Track"
-                    percent={completionPercentage}
-                    centerLabel="Milestones Met"
-                    completedCount={completedTasks}
-                    totalCount={totalTasks}
+                  <SyncWorkspaceCard
+                    perspective="mentor"
+                    relationshipId={activeMentee.id}
+                    studentProgram={activeMentee.studentProgram}
+                    studentName={activeMentee.studentName}
+                    studentProfile={activeMentee.studentProfile}
+                    tasks={activeMentee.tasks}
+                    sessions={activeMentee.sessions}
+                    progressEntries={activeMentee.rawProgress}
+                    nextSessionTopic={
+                      activeMentee.nextSession?.topic ||
+                      activeMentee.nextSuggestedTopic?.title ||
+                      null
+                    }
+                    menteePortfolio={menteePortfolio}
+                    onSelectMentee={setSelectedMenteeId}
+                    onUpdated={() => refreshActiveMenteeDetails(activeMentee.id)}
                   />
 
                   <SkillBridgeCard
@@ -1360,6 +1530,15 @@ export default function MentorDashboard() {
             });
             await refreshActiveMenteeDetails(activeMentee.id);
           }}
+        />
+      )}
+
+      {activeMentee?.studentProfile && (
+        <StudentProfileModal
+          open={profileModalOpen}
+          student={activeMentee.studentProfile}
+          pinnedArtifacts={parseSyncWorkspaceEntries(activeMentee.rawProgress).proofArtifacts}
+          onClose={() => setProfileModalOpen(false)}
         />
       )}
 

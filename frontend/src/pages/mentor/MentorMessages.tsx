@@ -290,10 +290,7 @@ export default function MentorMessages() {
                     {studentName.charAt(0)}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-bold text-black dark:text-white text-sm">{studentName}</h2>
-                      <span className="badge-black text-[10px]">Mentee</span>
-                    </div>
+                    <h2 className="font-bold text-black dark:text-white text-sm">{studentName}</h2>
                     <p className="text-xs text-black/50 dark:text-white/50">{studentMeta}</p>
                   </div>
                 </div>
@@ -306,10 +303,6 @@ export default function MentorMessages() {
               )}
 
               <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
-                <div className="flex justify-center">
-                  <span className="badge-black text-[10px]">Conversation</span>
-                </div>
-
                 {messages.length === 0 ? (
                   <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
                     No messages yet. Start the conversation.

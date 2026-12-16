@@ -1,16 +1,25 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StudentDashboard from './StudentDashboard';
 import { mentorshipsApi } from '@/api/mentorships';
+import { notificationsApi } from '@/api/notifications';
 import { studentsApi } from '@/api/students';
+import { ARTIFACT_PIN_MILESTONE, SYNC_PULSE_MILESTONE } from '@/utils/syncBriefArtifacts';
 
 const REL_ID = '11111111-1111-1111-1111-111111111111';
 
 describe('StudentDashboard', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
+    vi.spyOn(notificationsApi, 'list').mockResolvedValue({
+      notifications: [],
+      unread_count: 0,
+      email_notifications: true,
+    });
+    vi.spyOn(notificationsApi, 'markRead').mockResolvedValue(undefined);
     vi.spyOn(studentsApi, 'getMeProfile').mockResolvedValue({
       skills: ['Python'],
       career_interests: ['Backend Systems'],
@@ -282,5 +291,329 @@ describe('StudentDashboard', () => {
     expect(screen.getByText(/Practice timed architecture mock rounds/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Design Redis Cache Layer/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Mock System Design Round/i).length).toBeGreaterThan(0);
+  });
+
+  it('opens Notion-style subpage overview when clicking an allotted task or feedbacks without navigating away', async () => {
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-fb-1',
+        relationship_id: REL_ID,
+        topic: 'System Architecture Review',
+        scheduled_at: '2026-12-08T18:00:00Z',
+        duration_minutes: 45,
+        status: 'completed',
+        mentor_confirmed: true,
+        student_confirmed: true,
+        mentor_feedback: 'Strong latency breakdown and Redis eviction policy reasoning.',
+        action_items: ['Benchmark p99 under 5k RPS'],
+      },
+    ]);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    const taskBtn = (await screen.findByText('Design Redis Cache Layer')).closest('button');
+    expect(taskBtn).not.toBeNull();
+    await user.click(taskBtn!);
+
+    expect(
+      await screen.findByRole('heading', { name: /Allotted Tasks & Milestones/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Subpage breadcrumb' })).toHaveTextContent(
+      /Student Dashboard.*Allotted Tasks/i,
+    );
+    expect(screen.getByText('1 completed · 1 pending (2 total)')).toBeInTheDocument();
+
+    // Switch to Feedbacks subpage tab
+    const subpageDialog = screen.getByRole('dialog');
+    await user.click(within(subpageDialog).getByRole('button', { name: /Feedbacks \(1\)/i }));
+    expect(
+      await screen.findByRole('heading', { name: /Session Feedbacks & Notes/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Strong latency breakdown and Redis eviction policy reasoning.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Benchmark p99 under 5k RPS')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Close subpage/i }));
+    await user.click(screen.getByRole('button', { name: /Latest Feedback/i }));
+    expect(
+      await screen.findByRole('heading', { name: /Session Feedbacks & Notes/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('notifies student of cancelled and rescheduled sessions and lets them dismiss alerts', async () => {
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-cancelled',
+        relationship_id: REL_ID,
+        topic: 'API Load Testing',
+        scheduled_at: '2026-12-19T15:00:00Z',
+        duration_minutes: 45,
+        status: 'cancelled',
+        notes: 'Cancelled by mentor: Sick leave',
+      },
+      {
+        id: 'sess-resched-old',
+        relationship_id: REL_ID,
+        topic: 'Docker Optimization',
+        scheduled_at: '2026-12-21T16:00:00Z',
+        duration_minutes: 45,
+        status: 'cancelled',
+        notes: 'Rescheduled to Dec 18 (preponed)',
+      },
+      {
+        id: 'sess-resched-new',
+        relationship_id: REL_ID,
+        topic: 'Docker Optimization',
+        scheduled_at: '2026-12-18T11:00:00Z',
+        duration_minutes: 45,
+        status: 'scheduled',
+        notes: 'Rescheduled note: preponed',
+      },
+    ]);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    const updatesRegion = await screen.findByRole('region', {
+      name: 'Session Updates & Notifications',
+    });
+    expect(within(updatesRegion).getByText('Session Cancelled')).toBeInTheDocument();
+    expect(within(updatesRegion).getByText(/API Load Testing.*Sick leave/i)).toBeInTheDocument();
+    expect(within(updatesRegion).getByText('Session Rescheduled')).toBeInTheDocument();
+    expect(within(updatesRegion).getByText(/Docker Optimization/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Dismiss Session Cancelled/i }));
+    expect(within(updatesRegion).queryByText('Session Cancelled')).not.toBeInTheDocument();
+    expect(within(updatesRegion).getByText('Session Rescheduled')).toBeInTheDocument();
+  });
+
+  it('shows Join Session button only starting 2 days before the session (or when preponed within 2 days)', async () => {
+    const farFutureIso = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    const withinTwoDaysIso = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
+
+    vi.spyOn(mentorshipsApi, 'getSessionMetrics').mockResolvedValue({
+      metrics: {
+        relationship_count: 1,
+        total_sessions: 1,
+        conducted_sessions: 0,
+        scheduled_sessions: 1,
+        attendance_rate: 0,
+      },
+      next_session: {
+        id: 'sess-far',
+        relationship_id: REL_ID,
+        topic: 'Far Future Sync',
+        scheduled_at: farFutureIso,
+        status: 'scheduled',
+        meeting_link: 'https://meet.google.com/far-future',
+      },
+    });
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-far',
+        relationship_id: REL_ID,
+        topic: 'Far Future Sync',
+        scheduled_at: farFutureIso,
+        duration_minutes: 45,
+        status: 'scheduled',
+        meeting_link: 'https://meet.google.com/far-future',
+      },
+    ]);
+
+    const firstRender = render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Topic:\s*Far Future Sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join Session opens 2 days before the session/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Join Session/i })).not.toBeInTheDocument();
+    firstRender.unmount();
+
+    // Mentor prepones session to within 2 days -> Join Session becomes visible immediately
+    vi.spyOn(mentorshipsApi, 'getSessionMetrics').mockResolvedValue({
+      metrics: {
+        relationship_count: 1,
+        total_sessions: 1,
+        conducted_sessions: 0,
+        scheduled_sessions: 1,
+        attendance_rate: 0,
+      },
+      next_session: {
+        id: 'sess-soon',
+        relationship_id: REL_ID,
+        topic: 'Preponed Sync',
+        scheduled_at: withinTwoDaysIso,
+        status: 'scheduled',
+        meeting_link: 'https://meet.google.com/preponed-sync',
+      },
+    });
+    vi.spyOn(mentorshipsApi, 'getSessions').mockResolvedValue([
+      {
+        id: 'sess-soon',
+        relationship_id: REL_ID,
+        topic: 'Preponed Sync',
+        scheduled_at: withinTwoDaysIso,
+        duration_minutes: 45,
+        status: 'scheduled',
+        meeting_link: 'https://meet.google.com/preponed-sync',
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    const joinLink = await screen.findByRole('link', { name: /Join Session/i });
+    expect(joinLink).toHaveAttribute('href', 'https://meet.google.com/preponed-sync');
+  });
+
+  it('removes redundant View All and Next Check-in controls and opens full mentor profile modal on click', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(studentsApi, 'getMeMentorship').mockResolvedValue({
+      relationship: { id: REL_ID, status: 'active' },
+      mentor: {
+        id: 'mentor-vikram',
+        display_name: 'Dr. Vikram Rao',
+        email: 'vikram@alumni.iitm.ac.in',
+        category: 'alumni',
+        degree_track: 'B.S. Data Science',
+        graduation_year: 2021,
+        current_role: 'Staff ML Engineer',
+        company: 'ScaleCloud',
+        industry: 'FinTech',
+        years_experience: 6,
+        skills: ['Python', 'FastAPI'],
+        specializations: ['System Design', 'Distributed Caching'],
+        bio: 'Staff engineer mentoring IITM BS students on backend scale.',
+        linkedin_url: 'https://linkedin.com/in/vikram-rao',
+        github_url: 'https://github.com/vikram-rao',
+        preferred_communication: 'video_call',
+        is_verified: true,
+        available_slots: ['Tue 19:00', 'Thu 20:00'],
+      },
+      sessions: [
+        {
+          id: 'sess-next',
+          relationship_id: REL_ID,
+          topic: 'Caching Deep Dive',
+          scheduled_at: '2026-12-20T13:30:00Z',
+          status: 'scheduled',
+        },
+      ],
+      pendingAllotment: null,
+      pendingMentor: null,
+    });
+
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    const profileTrigger = await screen.findByRole('button', {
+      name: /View Dr\. Vikram Rao profile/i,
+    });
+
+    expect(screen.queryByRole('button', { name: /View All/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Next Check-in:/i)).not.toBeInTheDocument();
+
+    await user.click(profileTrigger);
+
+    const profileDialog = screen.getByRole('dialog', { name: /Dr\. Vikram Rao/i });
+    expect(profileDialog).toBeInTheDocument();
+    expect(within(profileDialog).getByText('Class of 2021')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('B.S. Data Science')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('FinTech')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('6 years')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('System Design')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('Distributed Caching')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('FastAPI')).toBeInTheDocument();
+    expect(within(profileDialog).getByText('Tue 19:00')).toBeInTheDocument();
+    expect(
+      within(profileDialog).getByText(
+        'Staff engineer mentoring IITM BS students on backend scale.',
+      ),
+    ).toBeInTheDocument();
+
+    const githubLink = within(profileDialog).getByRole('link', { name: /GitHub/i });
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/vikram-rao');
+    const linkedinLink = within(profileDialog).getByRole('link', { name: /LinkedIn/i });
+    expect(linkedinLink).toHaveAttribute('href', 'https://linkedin.com/in/vikram-rao');
+
+    await user.click(within(profileDialog).getByRole('button', { name: /Close mentor profile/i }));
+    expect(screen.queryByRole('dialog', { name: /Dr\. Vikram Rao/i })).not.toBeInTheDocument();
+  });
+
+  it('replaces Task Progress arc with inline completion bar and degree-tailored Pre-Call Brief & Artifact Vault', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(studentsApi, 'getMeProfile').mockResolvedValue({
+      program: 'BS in Electronic Systems',
+      academic_level: 'Degree',
+      skills: ['Verilog'],
+      career_interests: ['Embedded Systems'],
+      target_roles: ['Firmware Engineer'],
+      target_industries: ['Semiconductors'],
+      preferred_domains: ['VLSI & Chip Design'],
+      preferred_slots: [],
+      seeking_mentor: false,
+    });
+    const submitSpy = vi.spyOn(mentorshipsApi, 'submitProgressUpdate').mockResolvedValue({});
+
+    render(
+      <MemoryRouter>
+        <StudentDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Electronic Systems')).toBeInTheDocument();
+    expect(screen.queryByText('Task Progress')).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Task completion progress' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Stuck' }));
+    await user.click(screen.getByRole('button', { name: 'Check circuit design' }));
+    await user.click(screen.getByRole('button', { name: /Send Update/i }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(
+        REL_ID,
+        expect.objectContaining({ milestone: SYNC_PULSE_MILESTONE }),
+      );
+    });
+
+    await user.click(screen.getByRole('tab', { name: /Work & Guides/i }));
+    await user.click(screen.getByRole('button', { name: /Share Project \/ Link/i }));
+    expect(screen.getByRole('option', { name: 'Circuit / PCB Design' })).toBeInTheDocument();
+
+    await user.type(
+      screen.getByPlaceholderText(/Title \(e\.g\./i),
+      'STM32 Carrier Board v1',
+    );
+    await user.type(
+      screen.getByPlaceholderText(/Google Drive \/ KiCad/i),
+      'https://github.com/student/stm32-board',
+    );
+    await user.click(screen.getByRole('button', { name: /^Share Link$/i }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(
+        REL_ID,
+        expect.objectContaining({ milestone: ARTIFACT_PIN_MILESTONE }),
+      );
+    });
   });
 });

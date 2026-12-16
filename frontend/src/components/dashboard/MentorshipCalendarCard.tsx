@@ -20,6 +20,9 @@ import {
   getSessionDisplayStatus,
   getSessionEffectiveDateIso,
   isConcludedSession,
+  isPastOrConcludedSession,
+  isUpcomingPlannedSession,
+  needsMentorPostSessionFeedback,
 } from '@/utils/sessionStatus';
 
 export interface CalendarMeetingItem extends MentorshipSessionItem {
@@ -39,6 +42,7 @@ interface MentorshipCalendarCardProps {
   onRescheduleSession?: (session: CalendarMeetingItem) => void;
   onCancelSession?: (session: CalendarMeetingItem) => void;
   onLogSession?: (session: CalendarMeetingItem) => void;
+  editableFeedbackSessionIds?: string[];
   onConfirmAttendance?: (session: CalendarMeetingItem) => void;
 }
 
@@ -105,8 +109,8 @@ function getDayCellClasses({
     }`;
   }
   if (hasCompleted) {
-    return `bg-teal-500/12 dark:bg-teal-400/15 border-teal-500/45 text-teal-950 dark:text-teal-100 font-semibold hover:bg-teal-500/20 ${
-      isToday ? 'ring-1 ring-black/25 dark:ring-white/30' : ''
+    return `bg-pink-500/18 dark:bg-pink-500/22 border-pink-500/75 text-pink-950 dark:text-pink-100 font-semibold hover:bg-pink-500/28 ${
+      isToday ? 'ring-1 ring-pink-400' : ''
     }`;
   }
   if (isToday) {
@@ -154,9 +158,14 @@ export default function MentorshipCalendarCard({
   onRescheduleSession,
   onCancelSession,
   onLogSession,
+  editableFeedbackSessionIds,
   onConfirmAttendance,
 }: MentorshipCalendarCardProps) {
   const showAvailabilitySlots = role === 'mentor';
+  const editableLatestSet = useMemo(
+    () => new Set(editableFeedbackSessionIds || []),
+    [editableFeedbackSessionIds],
+  );
   const initialFocusDate = useMemo(() => {
     const now = Date.now();
     const upcoming = sessions
@@ -279,15 +288,18 @@ export default function MentorshipCalendarCard({
   function renderSessionCard(sess: CalendarMeetingItem, showFullDate = false) {
     const isScheduled = sess.status === 'scheduled';
     const canCancelOrReschedule =
-      role === 'mentor' &&
-      isScheduled &&
-      !sess.mentor_confirmed &&
-      !sess.student_confirmed;
+      role === 'mentor' && isUpcomingPlannedSession(sess);
     const canStudentConfirm =
       role === 'student' &&
       sess.mentor_confirmed &&
       !sess.student_confirmed &&
       sess.status !== 'cancelled';
+    const feedbackPending = role === 'mentor' && needsMentorPostSessionFeedback(sess);
+    const canOpenFeedback =
+      role === 'mentor' &&
+      Boolean(onLogSession) &&
+      isPastOrConcludedSession(sess) &&
+      (feedbackPending || editableLatestSet.has(sess.id));
     const statusDisplay = getSessionDisplayStatus(sess);
     const notesPreview = sess.notes || sess.discussion_summary;
     const isConcluded = isConcludedSession(sess);
@@ -298,11 +310,15 @@ export default function MentorshipCalendarCard({
     return (
       <div
         key={sess.id}
-        className="p-3 rounded-xl bg-white dark:bg-black/30 border border-black/10 dark:border-white/10 space-y-2 text-xs"
+        className={`p-3 rounded-xl space-y-2 text-xs ${
+          feedbackPending
+            ? 'bg-red-50/90 dark:bg-red-950/35 border border-red-500/45'
+            : 'bg-white dark:bg-black/30 border border-black/10 dark:border-white/10'
+        }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="font-bold text-black dark:text-white truncate">
+            <p className="font-bold text-black dark:text-white break-words">
               {sess.topic || 'Mentorship Session'}
             </p>
             <p className="text-[11px] text-black/60 dark:text-white/60 mt-0.5">
@@ -318,16 +334,27 @@ export default function MentorshipCalendarCard({
               </p>
             )}
             {isConcluded && notesPreview && (
-              <p className="text-[11px] text-black/55 dark:text-white/55 mt-1 line-clamp-2">
+              <p className="text-[11px] text-black/55 dark:text-white/55 mt-1 break-words whitespace-pre-wrap">
                 {notesPreview}
               </p>
             )}
           </div>
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${statusDisplay.badgeClass}`}
-          >
-            {statusDisplay.label}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {feedbackPending && (
+              <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold">
+                Feedback Pending
+              </span>
+            )}
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                isConcluded
+                  ? 'bg-pink-500/20 text-pink-900 dark:bg-pink-500/25 dark:text-pink-200 border border-pink-500/50'
+                  : statusDisplay.badgeClass
+              }`}
+            >
+              {statusDisplay.label}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -350,13 +377,17 @@ export default function MentorshipCalendarCard({
               <Video size={11} /> Join
             </a>
           )}
-          {role === 'mentor' && sess.status !== 'cancelled' && onLogSession && (
+          {canOpenFeedback && onLogSession && (
             <button
               type="button"
               onClick={() => onLogSession(sess)}
-              className="btn-secondary py-1 px-2.5 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+              className={
+                feedbackPending
+                  ? 'py-1 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition'
+                  : 'btn-secondary py-1 px-2.5 text-[11px] inline-flex items-center gap-1 cursor-pointer'
+              }
             >
-              <ClipboardCheck size={11} /> Log Progress
+              <ClipboardCheck size={11} /> {feedbackPending ? 'Fill Feedback' : 'Edit Feedback'}
             </button>
           )}
           {canCancelOrReschedule && onRescheduleSession && (
@@ -428,7 +459,7 @@ export default function MentorshipCalendarCard({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <CalendarDays size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="text-xs font-bold text-black dark:text-white truncate">
+            <span className="text-xs font-bold text-black dark:text-white break-words">
               {compactMonthHeading}
             </span>
           </div>
@@ -473,7 +504,7 @@ export default function MentorshipCalendarCard({
 
           {calendarCells.map((cell, idx) => {
             if (!cell) {
-              return <div key={`empty-${idx}`} className="h-7 rounded-lg" />;
+              return <div key={`empty-${idx}`} className="min-h-[1.75rem] rounded-lg" />;
             }
             const key = dateKeyLocal(cell);
             const dayMeetings = meetingsByDay.get(key) || [];
@@ -495,7 +526,7 @@ export default function MentorshipCalendarCard({
                 aria-label={getDayAriaLabel(cell, hasScheduled, hasCompleted)}
                 aria-pressed={isSelected}
                 data-has-scheduled={hasScheduled ? 'true' : undefined}
-                className={`h-7 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${getDayCellClasses({
+                className={`min-h-[1.75rem] py-0.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${getDayCellClasses({
                   isSelected,
                   hasScheduled,
                   hasCompleted,
@@ -504,20 +535,22 @@ export default function MentorshipCalendarCard({
                 })}`}
               >
                 <span className="text-[11px] leading-none">{cell.getDate()}</span>
-                <span className="flex items-center gap-0.5 min-h-[4px]">
+                <span className="flex items-center gap-1 min-h-[6px]">
                   {hasScheduled && (
                     <span
-                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-emerald-500'}`}
+                      className={`w-2 h-2 rounded-[2px] ${isSelected ? 'bg-white' : 'bg-emerald-500'}`}
                     />
                   )}
                   {hasCompleted && (
                     <span
-                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-emerald-200' : 'bg-teal-400'}`}
+                      className={`w-1.5 h-1.5 rotate-45 rounded-[1px] ${
+                        isSelected ? 'bg-pink-200' : 'bg-pink-500'
+                      }`}
                     />
                   )}
                   {hasSlot && (
                     <span
-                      className={`w-1 h-1 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-400'}`}
+                      className={`w-2 h-2 rounded-full ${isSelected ? 'bg-amber-200' : 'bg-amber-400'}`}
                     />
                   )}
                 </span>
@@ -527,7 +560,7 @@ export default function MentorshipCalendarCard({
         </div>
 
         <div className="pt-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
-          <p className="text-black/75 dark:text-white/75 truncate min-w-0">
+          <p className="text-black/75 dark:text-white/75 break-words min-w-0">
             <span className="font-bold text-black dark:text-white">{shortSelectedDate}:</span>{' '}
             {firstMeeting
               ? `${selectedDayMeetings.length} meeting (${firstMeeting.topic || 'Sync'})`
@@ -563,14 +596,14 @@ export default function MentorshipCalendarCard({
 
         <div className="flex flex-wrap items-center gap-3 text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-black/70 dark:text-white/75">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Scheduled
+            <span className="w-3 h-3 rounded-[2px] bg-emerald-500" /> Scheduled
           </span>
           <span className="inline-flex items-center gap-1.5 text-black/70 dark:text-white/75">
-            <span className="w-2.5 h-2.5 rounded-full bg-teal-400" /> Concluded
+            <span className="w-2.5 h-2.5 rotate-45 rounded-[2px] bg-pink-500" /> Concluded
           </span>
           {showAvailabilitySlots && (
             <span className="inline-flex items-center gap-1.5 text-black/70 dark:text-white/75">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> Open Slot
+              <span className="w-3 h-3 rounded-full bg-amber-400" /> Open Slot
             </span>
           )}
           {role === 'mentor' && onScheduleSlot && (
@@ -638,7 +671,7 @@ export default function MentorshipCalendarCard({
 
             {calendarCells.map((cell, idx) => {
               if (!cell) {
-                return <div key={`empty-${idx}`} className="h-12 rounded-xl" />;
+                return <div key={`empty-${idx}`} className="min-h-[3rem] rounded-xl" />;
               }
               const key = dateKeyLocal(cell);
               const dayMeetings = meetingsByDay.get(key) || [];
@@ -663,7 +696,7 @@ export default function MentorshipCalendarCard({
                   aria-label={getDayAriaLabel(cell, hasScheduled, hasCompleted)}
                   aria-pressed={isSelected}
                   data-has-scheduled={hasScheduled ? 'true' : undefined}
-                  className={`h-12 rounded-xl border flex flex-col items-center justify-between py-1.5 px-1 transition cursor-pointer ${getDayCellClasses({
+                  className={`min-h-[3rem] rounded-xl border flex flex-col items-center justify-between py-1.5 px-1 transition cursor-pointer ${getDayCellClasses({
                     isSelected,
                     hasScheduled,
                     hasCompleted,
@@ -672,24 +705,24 @@ export default function MentorshipCalendarCard({
                   })}`}
                 >
                   <span className="text-xs leading-none">{cell.getDate()}</span>
-                  <div className="flex items-center gap-1 min-h-[6px]">
+                  <div className="flex items-center gap-1.5 min-h-[8px]">
                     {hasScheduled && (
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
+                        className={`w-2.5 h-2.5 rounded-[2px] ${
                           isSelected ? 'bg-white' : 'bg-emerald-500'
                         }`}
                       />
                     )}
                     {hasCompleted && (
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-emerald-200' : 'bg-teal-400'
+                        className={`w-2 h-2 rotate-45 rounded-[1px] ${
+                          isSelected ? 'bg-pink-200' : 'bg-pink-500'
                         }`}
                       />
                     )}
                     {hasSlot && (
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
+                        className={`w-2.5 h-2.5 rounded-full ${
                           isSelected ? 'bg-amber-200' : 'bg-amber-400'
                         }`}
                       />
@@ -703,14 +736,24 @@ export default function MentorshipCalendarCard({
 
         {/* Right: Session & Day Management Panel */}
         <div className="lg:col-span-5 rounded-2xl p-4 bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-4">
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
+          <div className="relative grid grid-cols-3 p-1 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 select-none overflow-hidden">
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-lg shadow-xs transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
+                inspectorTab === 'concluded'
+                  ? 'translate-x-[200%] bg-pink-600'
+                  : inspectorTab === 'scheduled'
+                    ? 'translate-x-full bg-emerald-600'
+                    : 'translate-x-0 bg-emerald-600'
+              }`}
+            />
             <button
               type="button"
               onClick={() => setInspectorTab('day')}
-              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              className={`relative z-10 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors duration-200 cursor-pointer text-center ${
                 inspectorTab === 'day'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-black/65 dark:text-white/65 hover:text-black dark:hover:text-white'
+                  ? 'slider-tab-active text-white'
+                  : 'text-black/75 dark:text-white/75 hover:text-black dark:hover:text-white'
               }`}
             >
               Day ({selectedDayMeetings.length})
@@ -718,10 +761,10 @@ export default function MentorshipCalendarCard({
             <button
               type="button"
               onClick={() => setInspectorTab('scheduled')}
-              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              className={`relative z-10 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors duration-200 cursor-pointer text-center ${
                 inspectorTab === 'scheduled'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-black/65 dark:text-white/65 hover:text-black dark:hover:text-white'
+                  ? 'slider-tab-active text-white'
+                  : 'text-black/75 dark:text-white/75 hover:text-black dark:hover:text-white'
               }`}
             >
               Scheduled ({scheduledSessionsList.length})
@@ -729,10 +772,10 @@ export default function MentorshipCalendarCard({
             <button
               type="button"
               onClick={() => setInspectorTab('concluded')}
-              className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              className={`relative z-10 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors duration-200 cursor-pointer text-center ${
                 inspectorTab === 'concluded'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-black/65 dark:text-white/65 hover:text-black dark:hover:text-white'
+                  ? 'slider-tab-active text-white'
+                  : 'text-black/75 dark:text-white/75 hover:text-black dark:hover:text-white'
               }`}
             >
               Concluded ({concludedSessionsList.length})

@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
   Award,
+  CalendarDays,
   Check,
   CheckCircle2,
   Clock,
   MessageSquare,
-  Plus,
+  MessageSquareText,
   Sparkles,
   Target,
   TrendingUp,
@@ -19,17 +20,24 @@ import {
   type ProgressEntry,
   type SkillBridgeResponse,
 } from '@/api/mentorships';
-import { studentsApi } from '@/api/students';
+import { notificationsApi, type AppNotification } from '@/api/notifications';
+import { studentsApi, type StudentDetails } from '@/api/students';
+import { useOptionalAuth } from '@/context/AuthContext';
 import MentorAssistant from '@/components/ai/MentorAssistant';
+import MentorProfileModal, { type MentorProfileDetails } from '@/components/common/MentorProfileModal';
 import MentorshipReportModal from '@/components/common/MentorshipReportModal';
 import MentorshipCalendarCard, {
   type CalendarMeetingItem,
 } from '@/components/dashboard/MentorshipCalendarCard';
-import ProgressArcCard from '@/components/dashboard/ProgressArcCard';
 import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
+import SyncWorkspaceCard from '@/components/dashboard/SyncWorkspaceCard';
 import ConfirmAttendanceModal, {
   type PendingAttendanceSession,
 } from '@/components/student/ConfirmAttendanceModal';
+import SessionAlertsBanner from '@/components/student/SessionAlertsBanner';
+import StudentOverviewSubpageModal, {
+  type StudentSubpageTab,
+} from '@/components/student/StudentOverviewSubpageModal';
 import { formatDateTime } from '@/utils/format';
 import {
   extractMentorshipFeedbacks,
@@ -37,6 +45,13 @@ import {
   parseFinalReport,
 } from '@/utils/mentorshipReport';
 import { mergeProgressTasks, type DashboardTaskItem } from '@/utils/progressTasks';
+import { getJoinWindowUnlockDate, isJoinSessionWindowOpen } from '@/utils/sessionStatus';
+import {
+  buildStudentSessionAlerts,
+  loadDismissedSessionAlertIds,
+  saveDismissedSessionAlertIds,
+  type StudentSessionAlert,
+} from '@/utils/studentSessionAlerts';
 
 interface MentorGuidance {
   mentorName: string;
@@ -48,6 +63,8 @@ interface MentorGuidance {
 }
 
 export default function StudentDashboard() {
+  const auth = useOptionalAuth();
+  const alertScopeId = auth?.user?.id || 'student';
   const [metrics, setMetrics] = useState({
     totalSessions: 0,
     conductedSessions: 0,
@@ -56,10 +73,17 @@ export default function StudentDashboard() {
     nextSessionStr: 'No upcoming sessions',
   });
   const [nextSession, setNextSession] = useState<MentorshipSessionItem | null>(null);
+  const [appNotifications, setAppNotifications] = useState<AppNotification[]>([]);
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(() =>
+    loadDismissedSessionAlertIds(alertScopeId),
+  );
   const [suggestedNextTopic, setSuggestedNextTopic] = useState<{ title: string; duration: number } | null>(null);
   const [relationshipId, setRelationshipId] = useState<string | undefined>(undefined);
   const [pendingAllotmentMentor, setPendingAllotmentMentor] = useState<string | null>(null);
+  const [studentProfile, setStudentProfile] = useState<StudentDetails | null>(null);
   const [mentorGuidance, setMentorGuidance] = useState<MentorGuidance | null>(null);
+  const [rawMentorProfile, setRawMentorProfile] = useState<MentorProfileDetails | null>(null);
+  const [mentorProfileOpen, setMentorProfileOpen] = useState(false);
   const [tasks, setTasks] = useState<DashboardTaskItem[]>([]);
   const [calendarSessions, setCalendarSessions] = useState<CalendarMeetingItem[]>([]);
   const [rawProgress, setRawProgress] = useState<ProgressEntry[]>([]);
@@ -70,13 +94,56 @@ export default function StudentDashboard() {
   const [pendingSessions, setPendingSessions] = useState<PendingAttendanceSession[]>([]);
   const [modalSession, setModalSession] = useState<PendingAttendanceSession | null>(null);
   const [skillBridgeShared, setSkillBridgeShared] = useState(false);
+  const [subpageState, setSubpageState] = useState<{
+    open: boolean;
+    tab: StudentSubpageTab;
+    focusedTaskId?: string | null;
+    focusedFeedbackId?: string | null;
+  }>({ open: false, tab: 'tasks' });
+
+  function openSubpage(tab: StudentSubpageTab, focus?: { taskId?: string; feedbackId?: string }) {
+    setSubpageState({
+      open: true,
+      tab,
+      focusedTaskId: focus?.taskId ?? null,
+      focusedFeedbackId: focus?.feedbackId ?? null,
+    });
+  }
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [metricsData, mentorshipData] = await Promise.all([
+      const [metricsData, mentorshipData, notifData, meProfile] = await Promise.all([
         mentorshipsApi.getSessionMetrics().catch(() => null),
         studentsApi.getMeMentorship().catch(() => null),
+        notificationsApi
+          .list(20)
+          .catch(() => ({ notifications: [] as AppNotification[], unread_count: 0, email_notifications: true })),
+        studentsApi.getMeProfile().catch(() => null),
       ]);
+      if (meProfile) {
+        setStudentProfile({
+          id: String(meProfile.user_id || 'me'),
+          display_name: auth?.user?.name || 'Student',
+          email: auth?.user?.email || null,
+          program: meProfile.program ?? null,
+          academic_level: meProfile.academic_level ?? null,
+          cohort: meProfile.cohort ?? null,
+          current_position: meProfile.current_position ?? null,
+          cgpa: meProfile.cgpa ?? null,
+          bio: meProfile.bio ?? null,
+          linkedin_url: meProfile.linkedin_url ?? null,
+          github_url: meProfile.github_url ?? null,
+          skills: meProfile.skills,
+          career_interests: meProfile.career_interests,
+          target_roles: meProfile.target_roles,
+          target_industries: meProfile.target_industries,
+          preferred_domains: meProfile.preferred_domains,
+          preferred_slots: meProfile.preferred_slots,
+          mentoring_needs: meProfile.mentoring_needs ?? null,
+          resume_url: meProfile.resume_url ?? null,
+        });
+      }
+      setAppNotifications(Array.isArray(notifData?.notifications) ? notifData.notifications : []);
 
       const nextSess = metricsData?.next_session || null;
       const formattedNext = nextSess?.scheduled_at
@@ -121,6 +188,7 @@ export default function StudentDashboard() {
           .slice(0, 2);
 
         const skills = Array.isArray(mentor.skills) ? (mentor.skills as string[]) : [];
+        setRawMentorProfile(mentor as MentorProfileDetails);
         setMentorGuidance({
           mentorName: name,
           mentorRole: `${String(mentor.current_role || 'Mentor')}${
@@ -201,6 +269,7 @@ export default function StudentDashboard() {
         setSkillBridgeShared(false);
         setSuggestedNextTopic(null);
         setMentorGuidance(null);
+        setRawMentorProfile(null);
         setTasks([]);
         setRawProgress([]);
         setSessionsListState([]);
@@ -212,11 +281,87 @@ export default function StudentDashboard() {
     } catch {
       // Keep safe defaults on initial failure
     }
-  }, []);
+  }, [auth?.user?.email, auth?.user?.name]);
 
   useEffect(() => {
     loadDashboard();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadDashboard();
+    }, 30_000);
+    window.addEventListener('focus', loadDashboard);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadDashboard);
+    };
   }, [loadDashboard]);
+
+  function handleDismissAlert(alert: StudentSessionAlert) {
+    const nextDismissed = new Set(dismissedAlertIds);
+    nextDismissed.add(alert.id);
+    setDismissedAlertIds(nextDismissed);
+    saveDismissedSessionAlertIds(alertScopeId, nextDismissed);
+    if (alert.backendNotificationId) {
+      setAppNotifications((prev) =>
+        prev.map((n) => (n.id === alert.backendNotificationId ? { ...n, is_read: true } : n)),
+      );
+      notificationsApi
+        .markRead(alert.backendNotificationId)
+        .then(() => window.dispatchEvent(new Event('mentorlink:notifications-refresh')))
+        .catch(() => undefined);
+    }
+  }
+
+  function handleDismissAllAlerts() {
+    const nextDismissed = new Set(dismissedAlertIds);
+    for (const a of sessionAlerts) {
+      nextDismissed.add(a.id);
+    }
+    setDismissedAlertIds(nextDismissed);
+    saveDismissedSessionAlertIds(alertScopeId, nextDismissed);
+    const unreadIds = sessionAlerts
+      .map((a) => a.backendNotificationId)
+      .filter((id): id is string => Boolean(id));
+    if (unreadIds.length > 0) {
+      setAppNotifications((prev) =>
+        prev.map((n) => (unreadIds.includes(n.id) ? { ...n, is_read: true } : n)),
+      );
+      Promise.all(unreadIds.map((id) => notificationsApi.markRead(id).catch(() => undefined)))
+        .then(() => window.dispatchEvent(new Event('mentorlink:notifications-refresh')))
+        .catch(() => undefined);
+    }
+  }
+
+  const nowMs = Date.now();
+  const effectiveNextSession =
+    (nextSession && nextSession.status === 'scheduled' ? nextSession : null) ||
+    sessionsListState
+      .filter((s) => {
+        if (s.status !== 'scheduled' || !s.scheduled_at) return false;
+        const startMs = new Date(s.scheduled_at).getTime();
+        const durationMs = Math.max(s.duration_minutes || 60, 120) * 60 * 1000;
+        return !Number.isNaN(startMs) && nowMs <= startMs + durationMs;
+      })
+      .sort(
+        (a, b) =>
+          new Date(a.scheduled_at || 0).getTime() - new Date(b.scheduled_at || 0).getTime(),
+      )[0] ||
+    null;
+
+  const upcomingCount =
+    sessionsListState.length > 0
+      ? sessionsListState.filter(
+          (s) =>
+            s.status === 'scheduled' &&
+            s.scheduled_at &&
+            new Date(s.scheduled_at).getTime() >= nowMs - 60 * 60 * 1000,
+        ).length
+      : metrics.scheduledSessions;
+
+  const sessionAlerts = buildStudentSessionAlerts(sessionsListState, appNotifications).filter(
+    (a) => !dismissedAlertIds.has(a.id),
+  );
+  const joinWindowOpen = isJoinSessionWindowOpen(effectiveNextSession, nowMs);
+  const joinUnlockDate = getJoinWindowUnlockDate(effectiveNextSession);
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.done).length;
@@ -332,11 +477,13 @@ export default function StudentDashboard() {
               </div>
               <div className="mt-4">
                 <p className="text-3xl font-bold font-mono text-black dark:text-white">
-                  {String(metrics.scheduledSessions).padStart(2, '0')}
+                  {String(upcomingCount).padStart(2, '0')}
                 </p>
                 <div className="flex items-center gap-1.5 mt-2">
-                  <span className="text-xs text-yellow-600 dark:text-yellow-400 font-semibold truncate">
-                    {metrics.nextSessionStr}
+                  <span className="text-xs text-yellow-600 dark:text-yellow-400 font-semibold break-words">
+                    {effectiveNextSession?.scheduled_at
+                      ? formatDateTime(effectiveNextSession.scheduled_at)
+                      : metrics.nextSessionStr}
                   </span>
                 </div>
               </div>
@@ -353,6 +500,12 @@ export default function StudentDashboard() {
           />
         </div>
       </div>
+
+      <SessionAlertsBanner
+        alerts={sessionAlerts}
+        onDismiss={handleDismissAlert}
+        onDismissAll={handleDismissAllAlerts}
+      />
 
       {pendingAllotmentMentor && !relationshipId && (
         <div className="card p-4 border-l-4 border-l-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -416,7 +569,7 @@ export default function StudentDashboard() {
               <h2 className="text-base font-bold text-black dark:text-white">
                 Initial vs. Final Skill Growth Summary
               </h2>
-              <p className="text-xs text-black/70 dark:text-white/75 line-clamp-2">
+              <p className="text-xs text-black/70 dark:text-white/75 break-words">
                 {parsed.goalsAchieved || 'Review your mentorship skill growth, feedbacks, and allotted tasks.'}
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
@@ -455,27 +608,39 @@ export default function StudentDashboard() {
           <div>
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-bold text-black dark:text-white text-sm">Reminders</h2>
-              <span className={nextSession ? 'badge-yellow' : 'badge-black'}>
-                {nextSession ? 'Upcoming' : 'No Schedule'}
+              <span
+                className={
+                  effectiveNextSession
+                    ? joinWindowOpen
+                      ? 'badge-emerald'
+                      : 'badge-yellow'
+                    : 'badge-black'
+                }
+              >
+                {effectiveNextSession
+                  ? joinWindowOpen
+                    ? 'Ready to Join'
+                    : 'Upcoming'
+                  : 'No Schedule'}
               </span>
             </div>
 
             <div className="mt-2 space-y-1">
               <h3 className="text-lg font-bold text-black dark:text-white leading-tight">
-                {nextSession
+                {effectiveNextSession
                   ? `Meeting with ${mentorGuidance?.mentorName || 'Mentor'}`
                   : 'No Upcoming Meetings'}
               </h3>
               <p className="text-xs text-black/50 dark:text-white/50 mt-1">
-                {nextSession?.scheduled_at
-                  ? `Scheduled: ${formatDateTime(nextSession.scheduled_at)}${
-                      nextSession.duration_minutes ? ` · ${nextSession.duration_minutes}m` : ''
+                {effectiveNextSession?.scheduled_at
+                  ? `Scheduled: ${formatDateTime(effectiveNextSession.scheduled_at)}${
+                      effectiveNextSession.duration_minutes ? ` · ${effectiveNextSession.duration_minutes}m` : ''
                     }`
                   : 'Coordinate with your mentor in Messages to schedule your next sync.'}
               </p>
-              {nextSession?.topic ? (
+              {effectiveNextSession?.topic ? (
                 <p className="text-xs text-black/70 dark:text-white/70 mt-2 leading-relaxed">
-                  Topic: {nextSession.topic}
+                  Topic: {effectiveNextSession.topic}
                 </p>
               ) : suggestedNextTopic ? (
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-2 leading-relaxed">
@@ -485,26 +650,47 @@ export default function StudentDashboard() {
             </div>
           </div>
 
-          <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10">
-            {nextSession ? (
-              nextSession.meeting_link ? (
-                <a
-                  href={nextSession.meeting_link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer text-xs font-bold"
-                >
-                  <Video size={15} />
-                  <span>Join Session</span>
-                </a>
+          <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10 space-y-2">
+            {effectiveNextSession ? (
+              joinWindowOpen ? (
+                <>
+                  {effectiveNextSession.meeting_link ? (
+                    <a
+                      href={effectiveNextSession.meeting_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 cursor-pointer text-xs font-bold"
+                    >
+                      <Video size={15} />
+                      <span>Join Session</span>
+                    </a>
+                  ) : (
+                    <Link
+                      to="/dashboard/student/mentorship"
+                      className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
+                    >
+                      <Video size={15} />
+                      <span>Join Session</span>
+                    </Link>
+                  )}
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 text-center">
+                    Join link available up to 2 days early in case your mentor prepones.
+                  </p>
+                </>
               ) : (
-                <Link
-                  to="/dashboard/student/mentorship"
-                  className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
-                >
-                  <Video size={15} />
-                  <span>Join Session</span>
-                </Link>
+                <>
+                  <p className="text-[11px] text-black/60 dark:text-white/60 leading-relaxed">
+                    Join Session opens 2 days before the session
+                    {joinUnlockDate ? ` (${formatDateTime(joinUnlockDate.toISOString())})` : ''} — unlocks automatically if preponed.
+                  </p>
+                  <Link
+                    to="/dashboard/student/mentorship#schedule-calendar"
+                    className="btn-secondary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
+                  >
+                    <CalendarDays size={15} />
+                    <span>View Mentorship Calendar</span>
+                  </Link>
+                </>
               )
             ) : (
               <Link
@@ -520,22 +706,38 @@ export default function StudentDashboard() {
 
         <div className="card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
               <h2 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h2>
-              <Link
-                to="/dashboard/student/mentorship"
-                className="btn-secondary py-1 px-2.5 text-[11px] flex items-center gap-1"
-              >
-                <Plus size={12} /> View All
-              </Link>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                <span>
+                  {completedTasks} of {totalTasks} Tasks Done
+                </span>
+                <span>·</span>
+                <span className="font-bold">{taskCompletionRate}%</span>
+              </div>
+            </div>
+            <div
+              className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden mb-3"
+              role="progressbar"
+              aria-valuenow={taskCompletionRate}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Task completion progress"
+            >
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                style={{ width: `${taskCompletionRate}%` }}
+              />
             </div>
 
             {tasks.length > 0 ? (
               <div className="space-y-2 mt-2 max-h-64 overflow-y-auto pr-1">
                 {tasks.map((item) => (
-                  <div
+                  <button
                     key={item.id}
-                    className="p-2.5 rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-between bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                    type="button"
+                    onClick={() => openSubpage('tasks', { taskId: item.id })}
+                    className="w-full text-left p-2.5 rounded-xl border border-black/10 dark:border-white/10 flex items-center justify-between bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 flex items-center justify-center text-black dark:text-white shrink-0">
@@ -550,7 +752,7 @@ export default function StudentDashboard() {
                       </div>
                       <div className="min-w-0">
                         <p
-                          className={`text-xs font-semibold truncate ${
+                          className={`text-xs font-semibold break-words ${
                             item.done
                               ? 'line-through text-black/40 dark:text-white/40'
                               : 'text-black dark:text-white'
@@ -558,7 +760,7 @@ export default function StudentDashboard() {
                         >
                           {item.title}
                         </p>
-                        <p className="text-[10px] text-black/45 dark:text-white/45 font-mono truncate">
+                        <p className="text-[10px] text-black/45 dark:text-white/45 font-mono break-words">
                           {item.category ? `${item.category} • ` : ''}
                           {item.due}
                         </p>
@@ -576,7 +778,7 @@ export default function StudentDashboard() {
                         title="Pending"
                       />
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             ) : (
@@ -589,16 +791,17 @@ export default function StudentDashboard() {
             )}
           </div>
 
-          <Link
-            to="/dashboard/student/mentorship"
-            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block mt-3"
+          <button
+            type="button"
+            onClick={() => openSubpage('tasks')}
+            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-3 border-t border-black/10 dark:border-white/10 text-right block w-full mt-3 cursor-pointer"
           >
             All Tasks &amp; Sessions &rarr;
-          </Link>
+          </button>
         </div>
       </div>
 
-      {/* ══ Bottom Row: Mentor Guidance, Skill Radar, Task Progress ══ */}
+      {/* ══ Bottom Row: Mentor Guidance, Skill Radar, Session Prep & Shared Links ══ */}
       <div
         className={`grid gap-5 items-stretch ${
           skillBridgeShared && relationshipId ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
@@ -615,20 +818,30 @@ export default function StudentDashboard() {
                 <span className="badge-emerald text-[10px] font-mono">Assigned</span>
               </div>
 
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
-                    {mentorGuidance.mentorInitial}
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setMentorProfileOpen(true)}
+                  className="flex items-center justify-between gap-2.5 min-w-0 flex-1 text-left rounded-lg p-1 -m-1 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer group"
+                  aria-label={`View ${mentorGuidance.mentorName} profile`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-xs">
+                      {mentorGuidance.mentorInitial}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-black dark:text-white break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
+                        {mentorGuidance.mentorName}
+                      </p>
+                      <p className="text-[10px] text-black/60 dark:text-white/50 break-words">
+                        {mentorGuidance.mentorRole}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-black dark:text-white truncate">
-                      {mentorGuidance.mentorName}
-                    </p>
-                    <p className="text-[10px] text-black/60 dark:text-white/50 truncate">
-                      {mentorGuidance.mentorRole}
-                    </p>
-                  </div>
-                </div>
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                    Profile <ArrowUpRight size={11} />
+                  </span>
+                </button>
                 <Link
                   to="/dashboard/student/messages"
                   className="p-1.5 rounded-lg text-xs hover:bg-black/5 dark:hover:bg-white/10 text-emerald-600 dark:text-emerald-400 shrink-0 transition"
@@ -638,14 +851,36 @@ export default function StudentDashboard() {
                 </Link>
               </div>
 
-              <div className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-2">
-                <span className="text-[10px] font-bold text-black/70 dark:text-white/70 uppercase tracking-wider block">
-                  Goal Focus
-                </span>
-                <p className="text-xs text-black/80 dark:text-white/80 leading-relaxed italic line-clamp-3">
-                  &ldquo;{mentorGuidance.latestNote}&rdquo;
-                </p>
-              </div>
+              {(() => {
+                const dashboardFeedbacks = extractMentorshipFeedbacks(
+                  sessionsListState,
+                  rawProgress,
+                );
+                const latestFeedback =
+                  dashboardFeedbacks[dashboardFeedbacks.length - 1] || null;
+                if (!latestFeedback) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openSubpage('feedbacks', { feedbackId: latestFeedback.id })
+                    }
+                    className="mt-2.5 w-full text-left p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 space-y-1 transition cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                        <MessageSquareText size={11} /> Latest Feedback
+                      </span>
+                      <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        View ({dashboardFeedbacks.length}) &rarr;
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-semibold text-black/85 dark:text-white/85 break-words">
+                      {latestFeedback.title}
+                    </p>
+                  </button>
+                );
+              })()}
 
               <div className="mt-3 flex items-center gap-1.5 flex-wrap">
                 {mentorGuidance.focusAreas.map((tag) => (
@@ -679,10 +914,16 @@ export default function StudentDashboard() {
             </div>
           )}
 
-          <div className="pt-3 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-xs text-black/50 dark:text-white/50 mt-3">
-            <span className="truncate">
-              Next Check-in: {mentorGuidance?.nextSession || 'Not scheduled'}
-            </span>
+          <div className="pt-3 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-end gap-3 text-xs text-black/50 dark:text-white/50 mt-3">
+            {mentorGuidance && (
+              <button
+                type="button"
+                onClick={() => openSubpage('feedbacks')}
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
+              >
+                Feedbacks ({extractMentorshipFeedbacks(sessionsListState, rawProgress).length})
+              </button>
+            )}
             <Link
               to="/dashboard/student/messages"
               className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline shrink-0"
@@ -703,14 +944,35 @@ export default function StudentDashboard() {
           </div>
         )}
 
-        <ProgressArcCard
-          title="Task Progress"
-          badgeText={totalTasks > 0 ? 'Active Cycle' : 'No Tasks'}
-          percent={taskCompletionRate}
-          centerLabel={`${completedTasks} of ${totalTasks} Tasks Done`}
-          completedCount={completedTasks}
-          totalCount={totalTasks}
-        />
+        {relationshipId ? (
+          <SyncWorkspaceCard
+            perspective="student"
+            relationshipId={relationshipId}
+            studentProgram={studentProfile?.program}
+            studentName={studentProfile?.display_name}
+            studentProfile={studentProfile}
+            tasks={tasks}
+            sessions={sessionsListState}
+            progressEntries={rawProgress}
+            nextSessionTopic={effectiveNextSession?.topic || suggestedNextTopic?.title || null}
+            onUpdated={loadDashboard}
+          />
+        ) : (
+          <div className="card p-5 flex flex-col justify-between gap-3 text-black dark:text-white">
+            <div>
+              <h2 className="font-bold text-sm">Session Prep &amp; Shared Links</h2>
+              <p className="text-xs text-black/60 dark:text-white/60 mt-1 leading-relaxed">
+                Once paired with a mentor, share how things are going, questions for your next session, and project links right here.
+              </p>
+            </div>
+            <Link
+              to="/dashboard/student/discover"
+              className="btn-secondary text-xs py-2 px-3 w-fit font-bold"
+            >
+              Discover Mentors &rarr;
+            </Link>
+          </div>
+        )}
       </div>
 
       <ConfirmAttendanceModal
@@ -737,6 +999,25 @@ export default function StudentDashboard() {
           onClose={() => setReportModalOpen(false)}
         />
       )}
+
+      <StudentOverviewSubpageModal
+        open={subpageState.open}
+        initialTab={subpageState.tab}
+        focusedTaskId={subpageState.focusedTaskId}
+        focusedFeedbackId={subpageState.focusedFeedbackId}
+        mentorName={mentorGuidance?.mentorName}
+        mentorRole={mentorGuidance?.mentorRole}
+        tasks={tasks}
+        sessions={sessionsListState}
+        progressEntries={rawProgress}
+        onClose={() => setSubpageState((prev) => ({ ...prev, open: false }))}
+      />
+
+      <MentorProfileModal
+        mentor={rawMentorProfile}
+        open={mentorProfileOpen}
+        onClose={() => setMentorProfileOpen(false)}
+      />
 
       <MentorAssistant role="student" activeMenteeId={relationshipId} />
     </div>

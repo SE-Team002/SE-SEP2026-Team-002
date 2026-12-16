@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Calendar, CalendarClock, ClipboardCheck, FileText, MessageSquare, ShieldCheck, Plus, X, Sparkles, UserRound, XCircle } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarClock, ClipboardCheck, FileText, MessageSquare, ShieldCheck, Plus, X, Sparkles, UserRound, XCircle } from 'lucide-react';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
 import {
   mentorshipsApi,
@@ -36,11 +36,15 @@ import {
   isFinalMentorshipReportEntry,
 } from '@/utils/mentorshipReport';
 import {
+  canMentorOpenPostSessionFeedback,
   getConcludedTiming,
+  getLatestPastSessionId,
   getSessionDisplayStatus,
   getSessionEffectiveDateIso,
   isConcludedSession,
   isConfirmedScheduledSession,
+  isUpcomingPlannedSession,
+  needsMentorPostSessionFeedback,
 } from '@/utils/sessionStatus';
 import type { StudentDetails } from '@/api/students';
 
@@ -354,6 +358,9 @@ export default function MentorMentees() {
     mentees.find((m) => m.relationship.id === selectedMenteeRelId) || mentees[0] || null;
   const reportMenteeItem =
     reportTargetRelId ? mentees.find((m) => m.relationship.id === reportTargetRelId) || null : null;
+  const editableFeedbackSessionIds = mentees
+    .map((m) => getLatestPastSessionId(sessionsByRel[m.relationship.id] || []))
+    .filter((id): id is string => Boolean(id));
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
@@ -364,9 +371,9 @@ export default function MentorMentees() {
             Manage scheduled and concluded sessions from the calendar above, then select a mentee below.
           </p>
         </div>
-        <span className="badge-emerald text-xs px-3 py-1.5 font-semibold shrink-0">
-          <ShieldCheck size={13} className="inline mr-1" />
-          {mentees.length} / {mentorMaxMentees} Active (Max {MAX_MENTOR_CAPACITY})
+        <span className="text-xs font-mono text-black/60 dark:text-white/60 shrink-0 inline-flex items-center gap-1.5">
+          <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-400" />
+          <span>{mentees.length} / {mentorMaxMentees} Active (Max {MAX_MENTOR_CAPACITY})</span>
         </span>
       </div>
 
@@ -396,6 +403,7 @@ export default function MentorMentees() {
             }
             onRescheduleSession={(sess) => setRescheduleTarget(sess)}
             onCancelSession={(sess) => setCancelTarget(sess)}
+            editableFeedbackSessionIds={editableFeedbackSessionIds}
             onLogSession={(sess) =>
               setPostSessionTarget({
                 session: sess,
@@ -435,6 +443,9 @@ export default function MentorMentees() {
                     );
                     const scheduledCount = relSessions.filter((s) => s.status === 'scheduled').length;
                     const concludedCount = relSessions.filter((s) => isConcludedSession(s)).length;
+                    const pendingFbCount = relSessions.filter((s) =>
+                      needsMentorPostSessionFeedback(s),
+                    ).length;
 
                     return (
                       <button
@@ -448,11 +459,24 @@ export default function MentorMentees() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-bold truncate">
-                            {student?.display_name || 'Student'}
-                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold break-words">
+                              {student?.display_name || 'Student'}
+                            </p>
+                            {pendingFbCount > 0 && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                  isSelected
+                                    ? 'bg-red-500 text-white'
+                                    : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35'
+                                }`}
+                              >
+                                {pendingFbCount} Due
+                              </span>
+                            )}
+                          </div>
                           <p
-                            className={`text-[10px] truncate mt-0.5 ${
+                            className={`text-[10px] break-words mt-0.5 ${
                               isSelected
                                 ? 'text-white/80'
                                 : 'text-black/55 dark:text-white/55'
@@ -489,15 +513,23 @@ export default function MentorMentees() {
                 const completion = getSessionCompletionSummary(rawRelSessions, item.session_summary);
                 const existingFinalReport =
                   relProgress.find(isFinalMentorshipReportEntry) || null;
+                const latestPastSessionId = getLatestPastSessionId(rawRelSessions);
+                const pendingFeedbackSessions = relSessions
+                  .filter((s) => needsMentorPostSessionFeedback(s))
+                  .sort(
+                    (a, b) =>
+                      new Date(getSessionEffectiveDateIso(b) || 0).getTime() -
+                      new Date(getSessionEffectiveDateIso(a) || 0).getTime(),
+                  );
                 const scheduledSessions = relSessions
-                  .filter((s) => s.status === 'scheduled')
+                  .filter((s) => s.status === 'scheduled' && !needsMentorPostSessionFeedback(s))
                   .sort(
                     (a, b) =>
                       new Date(a.scheduled_at || 0).getTime() -
                       new Date(b.scheduled_at || 0).getTime(),
                   );
                 const concludedSessions = relSessions
-                  .filter((s) => isConcludedSession(s))
+                  .filter((s) => isConcludedSession(s) && !needsMentorPostSessionFeedback(s))
                   .sort(
                     (a, b) =>
                       new Date(getSessionEffectiveDateIso(b) || 0).getTime() -
@@ -509,10 +541,7 @@ export default function MentorMentees() {
                     <div className="card p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h2 className="font-bold text-lg">{student?.display_name || 'Student'}</h2>
-                          <span className="badge-emerald text-[10px] font-bold">{rel.status}</span>
-                        </div>
+                        <h2 className="font-bold text-lg">{student?.display_name || 'Student'}</h2>
                         <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
                           {student?.program || 'BS Program'}
                           {student?.academic_level ? ` · ${student.academic_level}` : ''}
@@ -549,11 +578,75 @@ export default function MentorMentees() {
                     {(student?.skills || []).length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {(student?.skills || []).slice(0, 6).map((skill) => (
-                          <span key={skill} className="badge-yellow px-2.5 py-0.5 text-[10px] font-semibold">
+                          <span key={skill} className="badge-black px-2.5 py-0.5 text-[10px] font-medium">
                             {skill}
                           </span>
                         ))}
                       </div>
+                    )}
+
+                    {/* Dedicated Pending Post-Session Log Card (kept separate from Scheduled & Confirmed) */}
+                    {pendingFeedbackSessions.length > 0 && (
+                      <section
+                        aria-label="Pending Post-Session Log"
+                        className="p-4 rounded-xl border border-red-500/45 bg-red-500/10 dark:bg-red-500/12 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] font-bold uppercase tracking-wider text-red-700 dark:text-red-300 flex items-center gap-1.5">
+                            <AlertTriangle size={12} className="shrink-0" />
+                            <span>Pending Post-Session Log ({pendingFeedbackSessions.length})</span>
+                          </h3>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          {pendingFeedbackSessions.map((sess) => {
+                            const badge = getSessionDisplayStatus(sess);
+                            const isConcluded = isConcludedSession(sess);
+                            const { concludedIso, scheduledIso, differsFromScheduled } =
+                              getConcludedTiming(sess);
+                            const effectiveIso = isConcluded
+                              ? concludedIso || sess.scheduled_at
+                              : sess.scheduled_at;
+                            return (
+                              <div
+                                key={sess.id}
+                                className="p-3 rounded-xl bg-white/60 dark:bg-black/25 border border-red-500/35 text-[11px] space-y-1.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold break-words text-black dark:text-white">
+                                    {sess.topic || 'Mentorship Sync'}
+                                  </span>
+                                  <span className={`${badge.badgeClass} text-[9px] shrink-0`}>
+                                    {isConfirmedScheduledSession(sess) ? 'Confirmed' : badge.label}
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-black/60 dark:text-white/60 font-mono">
+                                  {isConcluded ? 'Concluded: ' : ''}
+                                  {effectiveIso ? formatDateTime(effectiveIso) : 'Recorded'}
+                                  {sess.duration_minutes ? ` · ${sess.duration_minutes}m` : ''}
+                                </p>
+                                {isConcluded && differsFromScheduled && scheduledIso && (
+                                  <p className="text-[10px] text-black/45 dark:text-white/45 font-mono">
+                                    Scheduled: {formatDateTime(scheduledIso)}
+                                  </p>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPostSessionTarget({
+                                      session: sess,
+                                      studentName: student?.display_name,
+                                    })
+                                  }
+                                  className="py-1 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                                >
+                                  <ClipboardCheck size={11} />
+                                  Fill Feedback
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
                     )}
 
                     {/* Sessions Split Cleanly: Confirmed/Scheduled vs Concluded */}
@@ -573,59 +666,89 @@ export default function MentorMentees() {
                         ) : (
                           <div className="space-y-2">
                             {scheduledSessions.map((sess) => {
-                              const canModify =
-                                !sess.mentor_confirmed && !sess.student_confirmed;
+                              const canModify = isUpcomingPlannedSession(sess);
+                              const feedbackPending = needsMentorPostSessionFeedback(sess);
+                              const canOpenFeedback = canMentorOpenPostSessionFeedback(sess, {
+                                allowEditLatest: true,
+                                latestPastSessionId,
+                              });
                               const badge = getSessionDisplayStatus(sess);
                               return (
                                 <div
                                   key={sess.id}
-                                  className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] space-y-2"
+                                  className={`p-3 rounded-xl border text-[11px] space-y-2 ${
+                                    feedbackPending
+                                      ? 'bg-red-500/10 dark:bg-red-500/12 border-red-500/45'
+                                      : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10'
+                                  }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
-                                    <span className="font-semibold truncate">
+                                    <span className="font-semibold break-words">
                                       {sess.topic || 'Mentorship Sync'}
                                     </span>
-                                    <span className={`${badge.badgeClass} text-[9px] shrink-0`}>
-                                      {isConfirmedScheduledSession(sess) ? 'Confirmed' : badge.label}
-                                    </span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {feedbackPending && (
+                                        <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold">
+                                          Feedback Pending
+                                        </span>
+                                      )}
+                                      <span className={`${badge.badgeClass} text-[9px]`}>
+                                        {isConfirmedScheduledSession(sess) ? 'Confirmed' : badge.label}
+                                      </span>
+                                    </div>
                                   </div>
                                   <p className="text-[10px] text-black/55 dark:text-white/55 font-mono">
                                     {sess.scheduled_at ? formatDateTime(sess.scheduled_at) : 'Unscheduled'}
                                     {sess.duration_minutes ? ` · ${sess.duration_minutes}m` : ''}
                                   </p>
-                                  <div className="flex flex-wrap gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPostSessionTarget({
-                                          session: sess,
-                                          studentName: student?.display_name,
-                                        })
-                                      }
-                                      className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <ClipboardCheck size={11} className="text-emerald-600 dark:text-emerald-400" />
-                                      Log Progress
-                                    </button>
-                                    {canModify && (
-                                      <>
+                                  {(canOpenFeedback || canModify) && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {canOpenFeedback && (
                                         <button
                                           type="button"
-                                          onClick={() => setRescheduleTarget(sess)}
-                                          className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                          onClick={() =>
+                                            setPostSessionTarget({
+                                              session: sess,
+                                              studentName: student?.display_name,
+                                            })
+                                          }
+                                          className={
+                                            feedbackPending
+                                              ? 'py-1 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition'
+                                              : 'btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer'
+                                          }
                                         >
-                                          <CalendarClock size={11} /> Reschedule
+                                          <ClipboardCheck
+                                            size={11}
+                                            className={
+                                              feedbackPending
+                                                ? 'text-white'
+                                                : 'text-emerald-600 dark:text-emerald-400'
+                                            }
+                                          />
+                                          {feedbackPending ? 'Fill Feedback' : 'Edit Feedback'}
                                         </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setCancelTarget(sess)}
-                                          className="py-1 px-2 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                        >
-                                          <XCircle size={11} /> Cancel
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
+                                      )}
+                                      {canModify && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => setRescheduleTarget(sess)}
+                                            className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <CalendarClock size={11} /> Reschedule
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setCancelTarget(sess)}
+                                            className="py-1 px-2 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <XCircle size={11} /> Cancel
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
@@ -646,21 +769,37 @@ export default function MentorMentees() {
                           <div className="space-y-2">
                             {concludedSessions.map((sess) => {
                               const notesText = sess.notes || sess.discussion_summary;
+                              const feedbackPending = needsMentorPostSessionFeedback(sess);
+                              const canOpenFeedback = canMentorOpenPostSessionFeedback(sess, {
+                                allowEditLatest: true,
+                                latestPastSessionId,
+                              });
                               const { concludedIso, scheduledIso, differsFromScheduled } =
                                 getConcludedTiming(sess);
                               const effectiveIso = concludedIso || sess.scheduled_at;
                               return (
                                 <div
                                   key={sess.id}
-                                  className="p-3 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 text-[11px] space-y-1.5"
+                                  className={`p-3 rounded-xl border text-[11px] space-y-1.5 ${
+                                    feedbackPending
+                                      ? 'bg-red-500/10 dark:bg-red-500/12 border-red-500/45'
+                                      : 'bg-black/5 dark:bg-white/5 border-black/10 dark:border-white/10'
+                                  }`}
                                 >
                                   <div className="flex items-start justify-between gap-2">
-                                    <span className="font-semibold truncate">
+                                    <span className="font-semibold break-words">
                                       {sess.topic || 'Mentorship Sync'}
                                     </span>
-                                    <span className="badge-emerald text-[9px] shrink-0">
-                                      Concluded
-                                    </span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {feedbackPending && (
+                                        <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold">
+                                          Feedback Pending
+                                        </span>
+                                      )}
+                                      <span className="badge-emerald text-[9px]">
+                                        Concluded
+                                      </span>
+                                    </div>
                                   </div>
                                   <p className="text-[10px] text-black/55 dark:text-white/55 font-mono">
                                     Concluded: {effectiveIso ? formatDateTime(effectiveIso) : 'Recorded'}
@@ -672,23 +811,36 @@ export default function MentorMentees() {
                                     </p>
                                   )}
                                   {notesText && (
-                                    <p className="text-[10px] text-black/65 dark:text-white/65 line-clamp-2">
+                                    <p className="text-[10px] text-black/65 dark:text-white/65 break-words whitespace-pre-wrap">
                                       {notesText}
                                     </p>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPostSessionTarget({
-                                        session: sess,
-                                        studentName: student?.display_name,
-                                      })
-                                    }
-                                    className="btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <ClipboardCheck size={11} className="text-emerald-600 dark:text-emerald-400" />
-                                    Log Progress
-                                  </button>
+                                  {canOpenFeedback && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPostSessionTarget({
+                                          session: sess,
+                                          studentName: student?.display_name,
+                                        })
+                                      }
+                                      className={
+                                        feedbackPending
+                                          ? 'py-1 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition'
+                                          : 'btn-secondary py-1 px-2 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer'
+                                      }
+                                    >
+                                      <ClipboardCheck
+                                        size={11}
+                                        className={
+                                          feedbackPending
+                                            ? 'text-white'
+                                            : 'text-emerald-600 dark:text-emerald-400'
+                                        }
+                                      />
+                                      {feedbackPending ? 'Fill Feedback' : 'Edit Feedback'}
+                                    </button>
+                                  )}
                                 </div>
                               );
                             })}

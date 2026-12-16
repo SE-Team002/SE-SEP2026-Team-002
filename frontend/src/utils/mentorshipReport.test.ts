@@ -149,6 +149,42 @@ describe('mentorshipReport utilities', () => {
         notes: 'Cancelled by mentor: Rescheduled to Dec 10, 06:00 PM',
       },
       {
+        id: 's-resched-slot',
+        relationship_id: 'rel-1',
+        topic: 'System Design Sync',
+        scheduled_at: '2099-01-10T18:00:00Z',
+        duration_minutes: 45,
+        status: 'scheduled',
+        notes: 'Rescheduled from Dec 2',
+      },
+      {
+        id: 's-resched-custom-old',
+        relationship_id: 'rel-1',
+        topic: 'Follow-up: progress and next steps',
+        scheduled_at: '2026-12-17T12:40:00Z',
+        duration_minutes: 45,
+        status: 'cancelled',
+        notes: 'Review progress. Cancelled by mentor: busy on 17',
+      },
+      {
+        id: 's-resched-custom-new',
+        relationship_id: 'rel-1',
+        topic: 'Follow-up: progress and next steps',
+        scheduled_at: '2099-01-18T14:49:00Z',
+        duration_minutes: 45,
+        status: 'scheduled',
+        notes: 'Rescheduled note: busy on 17',
+      },
+      {
+        id: 's-true-cancel',
+        relationship_id: 'rel-1',
+        topic: 'Ad-hoc Office Hours',
+        scheduled_at: '2026-12-03T10:00:00Z',
+        duration_minutes: 30,
+        status: 'cancelled',
+        notes: 'Cancelled by mentor: Unexpected travel',
+      },
+      {
         id: 's-done',
         relationship_id: 'rel-1',
         topic: 'System Design Sync',
@@ -174,10 +210,22 @@ describe('mentorshipReport utilities', () => {
     ];
 
     const history = buildMenteeHistory(sessions, progressEntries);
-    expect(history.rescheduleOrCancelledCount).toBe(1);
+    expect(history.rescheduleOrCancelledCount).toBe(5);
     expect(history.tasks).toHaveLength(1);
     expect(history.feedbacks).toHaveLength(1);
-    expect(history.items.some((i) => i.badge === 'Rescheduled')).toBe(true);
+    const reschedOld = history.items.find((i) => i.id === 'hist-sess-s-resched');
+    const reschedNew = history.items.find(
+      (i) => i.id === 'hist-sess-s-resched-slot' && i.badge === 'Scheduled',
+    );
+    const reschedCustomOld = history.items.find((i) => i.id === 'hist-sess-s-resched-custom-old');
+    const trueCancelled = history.items.find((i) => i.id === 'hist-sess-s-true-cancel');
+    expect(reschedOld?.badge).toBe('Rescheduled');
+    expect(reschedOld?.badgeVariant).toBe('black');
+    expect(reschedCustomOld?.badge).toBe('Rescheduled');
+    expect(reschedCustomOld?.badgeVariant).toBe('black');
+    expect(trueCancelled?.badge).toBe('Cancelled');
+    expect(trueCancelled?.badgeVariant).toBe('red');
+    expect(reschedNew?.badgeVariant).toBe('yellow');
     expect(history.items.some((i) => i.badge === 'Session Feedback')).toBe(true);
     expect(history.items.some((i) => i.badge === 'Task Completed')).toBe(true);
   });

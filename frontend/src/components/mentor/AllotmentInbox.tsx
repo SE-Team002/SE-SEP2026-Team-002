@@ -115,7 +115,6 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
                     ({student.program})
                   </span>
                 )}
-                <span className="badge-yellow text-[10px]">Awaiting your response</span>
                 {student && (
                   <button
                     type="button"

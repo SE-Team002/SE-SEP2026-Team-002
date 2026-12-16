@@ -1,5 +1,6 @@
 import type { ProgressEntry } from '@/api/mentorships';
 import { isTranscriptProgressEntry } from '@/utils/menteeTranscript';
+import { isWorkspaceSyncEntry } from '@/utils/syncBriefArtifacts';
 
 export interface DashboardTaskItem {
   id: string;
@@ -19,7 +20,8 @@ export function mergeProgressTasks(
     if (
       entry.overall_progress ||
       entry.milestone === 'MENTORSHIP_FINAL_REPORT' ||
-      isTranscriptProgressEntry(entry)
+      isTranscriptProgressEntry(entry) ||
+      isWorkspaceSyncEntry(entry)
     ) {
       continue;
     }

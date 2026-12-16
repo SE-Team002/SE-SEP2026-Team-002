@@ -496,10 +496,14 @@ html.light .badge-white {
 }
 
 /* 3. Text Inversion in Light Mode: Turn White Text to Deep Black on Light Containers */
-/* Specifically target text-white on light surfaces while exempting green/black buttons/trackers */
-html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white,
-html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white {
+/* Specifically target text-white on light surfaces while exempting green/black buttons/trackers and active slider tabs */
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not([aria-selected="true"]),
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not([aria-selected="true"]) {
   color: #09090b !important;
+}
+
+.slider-tab-active {
+  color: #ffffff !important;
 }
 
 html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white\/90,
@@ -1257,4 +1261,80 @@ dialog::backdrop {
   backdrop-filter: blur(12px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ACCESSIBLE FONT SCALE (Large 115% / Extra Large 130%)
+   Scales typography smoothly while leaving root rem (grid, gaps,
+   sidebar width, card spacing) intact so cards never lose flow.
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+  --ml-font-scale: 1;
+}
+html[data-font-scale="large"] {
+  --ml-font-scale: 1.15;
+}
+html[data-font-scale="xlarge"] {
+  --ml-font-scale: 1.3;
+}
+
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.btn, .btn-primary, .btn-secondary, .btn-yellow, .btn-saffron, .btn-ghost, .input, .label) {
+  font-size: calc(0.75rem * var(--ml-font-scale));
+  line-height: 1.4;
+}
+
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) :is(.badge, .badge-emerald, .badge-green, .badge-blue, .badge-purple, .badge-chrome, .badge-yellow, .badge-orange, .badge-saffron, .badge-crimson, .badge-black, .badge-neutral, .badge-white) {
+  font-size: calc(11px * var(--ml-font-scale));
+  line-height: 1.3;
+}
+
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-\[9px\] {
+  font-size: calc(9px * var(--ml-font-scale));
+  line-height: 1.35;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-\[10px\] {
+  font-size: calc(10px * var(--ml-font-scale));
+  line-height: 1.35;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-\[11px\] {
+  font-size: calc(11px * var(--ml-font-scale));
+  line-height: 1.38;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-\[12px\],
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-xs {
+  font-size: calc(0.75rem * var(--ml-font-scale));
+  line-height: 1.4;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-\[13px\] {
+  font-size: calc(13px * var(--ml-font-scale));
+  line-height: 1.42;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-sm {
+  font-size: calc(0.875rem * var(--ml-font-scale));
+  line-height: 1.45;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-base {
+  font-size: calc(1rem * var(--ml-font-scale));
+  line-height: 1.5;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-lg {
+  font-size: calc(1.125rem * var(--ml-font-scale));
+  line-height: 1.4;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-xl {
+  font-size: calc(1.25rem * var(--ml-font-scale));
+  line-height: 1.35;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-2xl {
+  font-size: calc(1.5rem * (1 + (var(--ml-font-scale) - 1) * 0.55));
+  line-height: 1.25;
+}
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) .text-3xl {
+  font-size: calc(1.875rem * (1 + (var(--ml-font-scale) - 1) * 0.35));
+  line-height: 1.2;
+}
+
+/* Keep TopHeader controls compact and crisp regardless of document font zoom */
+html:is([data-font-scale="large"], [data-font-scale="xlarge"]) header :is(button, a, span) {
+  line-height: 1.25;
 }

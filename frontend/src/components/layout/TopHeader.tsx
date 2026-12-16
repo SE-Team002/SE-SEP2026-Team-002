@@ -7,7 +7,10 @@ import NotificationDropdown from './NotificationDropdown';
 
 export default function TopHeader() {
   const { user } = useAuth();
-  const { isDark, setTheme } = useTheme();
+  const { isDark, setTheme, fontScale, setFontScale, increaseFontScale, decreaseFontScale } =
+    useTheme();
+  const fontPercent =
+    fontScale === 'xlarge' ? '130%' : fontScale === 'large' ? '115%' : '100%';
   const messagesPath =
     user?.role === 'mentor'
       ? '/dashboard/mentor/messages'
@@ -16,7 +19,7 @@ export default function TopHeader() {
         : null;
 
   return (
-    <header className="glass-floating-header gloss-green mx-4 sm:mx-6 mt-3.5 mb-1.5 flex items-center justify-end px-6 sm:px-8 py-[15px] min-h-[71px] min-w-0 transition-colors rounded-full border border-[#143026]/15 dark:border-white/20 relative select-none shrink-0 z-30">
+    <header className="glass-floating-header gloss-green mx-4 sm:mx-6 mt-3.5 mb-1.5 flex items-center justify-end px-5 sm:px-8 py-[15px] min-h-[71px] min-w-0 transition-colors rounded-3xl sm:rounded-full border border-[#143026]/15 dark:border-white/20 relative select-none shrink-0 z-30">
       {/* Subtle Ambient Emerald Lighting matching the theme (clipped to pill) */}
       <div className="absolute inset-0 overflow-hidden rounded-full pointer-events-none">
         <div className="hidden dark:block absolute -top-10 left-1/4 w-72 h-20 bg-emerald-400/15 rounded-full blur-2xl" />
@@ -27,21 +30,65 @@ export default function TopHeader() {
       <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 relative z-10 min-w-0">
         <div
           role="group"
-          aria-label="Theme mode switcher"
-          className="flex items-center p-1 rounded-full bg-white/70 border border-[#143026]/10 dark:bg-black/25 dark:border-white/20 shadow-sm backdrop-blur-md select-none transition-all shrink-0"
+          aria-label="Font size controls"
+          className="flex items-center gap-0.5 p-1 rounded-full bg-white/70 border border-[#143026]/10 dark:bg-black/25 dark:border-white/20 shadow-sm backdrop-blur-md select-none shrink-0"
         >
+          <button
+            type="button"
+            onClick={decreaseFontScale}
+            disabled={fontScale === 'normal'}
+            aria-label="Decrease font size"
+            title="Smaller text"
+            className="px-2.5 py-1.5 rounded-full text-xs font-black text-[#143026] dark:text-white hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition leading-none"
+          >
+            A-
+          </button>
+          <button
+            type="button"
+            onClick={() => setFontScale('normal')}
+            aria-label={`Reset font size, current size ${fontPercent}`}
+            title="Click to reset font size to 100%"
+            className="px-1.5 py-1 text-[11px] font-mono font-bold text-[#143026]/85 dark:text-white/90 hover:text-black dark:hover:text-white cursor-pointer whitespace-nowrap leading-none"
+          >
+            {fontPercent}
+          </button>
+          <button
+            type="button"
+            onClick={increaseFontScale}
+            disabled={fontScale === 'xlarge'}
+            aria-label="Increase font size"
+            title="Increase font size for easier reading"
+            className="px-2.5 py-1.5 rounded-full text-xs font-black bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-950 dark:bg-emerald-500/25 dark:hover:bg-emerald-500/35 dark:text-emerald-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition leading-none"
+          >
+            A+
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Theme mode switcher"
+          className="relative grid grid-cols-2 p-1 rounded-full bg-white/70 border border-[#143026]/10 dark:bg-black/25 dark:border-white/20 shadow-sm backdrop-blur-md select-none shrink-0 overflow-hidden"
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full shadow-md transition-[transform,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
+              isDark
+                ? 'translate-x-full bg-emerald-600 ring-1 ring-white/30'
+                : 'translate-x-0 bg-black ring-1 ring-black/40'
+            }`}
+          />
           <button
             type="button"
             onClick={() => setTheme('light')}
             aria-label="Switch to light mode"
             title="Light mode"
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
               !isDark
-                ? 'bg-black text-white shadow-md font-black scale-102 ring-1 ring-black/40'
-                : 'text-white/75 hover:text-white hover:bg-white/10 font-bold'
+                ? 'slider-tab-active text-white font-black'
+                : 'text-white/80 hover:text-white'
             }`}
           >
-            <Sun size={14} className={!isDark ? 'fill-yellow-400 text-yellow-400 stroke-[2.2]' : 'stroke-[2] text-[#143026]/70 dark:text-white/75'} />
+            <Sun size={14} className={!isDark ? 'fill-yellow-400 text-yellow-400 stroke-[2.2]' : 'stroke-[2] text-white/75'} />
             <span className="text-[11px] font-black tracking-tight">Light</span>
           </button>
           <button
@@ -49,13 +96,13 @@ export default function TopHeader() {
             onClick={() => setTheme('dark')}
             aria-label="Switch to dark mode"
             title="Dark mode"
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative z-10 flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
               isDark
-                ? 'bg-emerald-600 text-white shadow-md ring-1 ring-white/30 font-black scale-102'
-                : 'text-[#143026]/70 dark:text-white/75 hover:bg-black/5 dark:hover:bg-white/10 font-bold'
+                ? 'slider-tab-active text-white font-black'
+                : 'text-[#143026]/80 hover:text-[#143026]'
             }`}
           >
-            <Moon size={14} className={isDark ? 'fill-white text-white stroke-[2.2]' : 'stroke-[2] text-[#143026]/70 dark:text-white/75'} />
+            <Moon size={14} className={isDark ? 'fill-white text-white stroke-[2.2]' : 'stroke-[2] text-[#143026]/75'} />
             <span className="text-[11px] font-black tracking-tight">Dark</span>
           </button>
         </div>

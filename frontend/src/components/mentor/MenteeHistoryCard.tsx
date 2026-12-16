@@ -26,6 +26,8 @@ function badgeStyle(variant: MenteeHistoryItem['badgeVariant']): string {
       return 'badge-yellow';
     case 'red':
       return 'px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 font-semibold';
+    case 'black':
+      return 'px-2 py-0.5 rounded-full bg-zinc-500/15 text-zinc-700 dark:bg-zinc-400/15 dark:text-zinc-300 border border-zinc-500/30 font-semibold';
     default:
       return 'badge-black';
   }
@@ -98,12 +100,6 @@ export default function MenteeHistoryCard({
             Full record of allotted tasks, session feedbacks, progress reports, reschedules, and cancellations.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono shrink-0">
-          <span className="badge-emerald">{taskItems.length} Tasks</span>
-          <span className="badge-black">{feedbackItems.length} Feedbacks</span>
-          <span className="badge-yellow">{history.rescheduleOrCancelledCount} Reschedules / Cancelled</span>
-        </div>
       </div>
 
       {/* Filter Tabs */}
@@ -156,7 +152,7 @@ export default function MenteeHistoryCard({
                     {item.category === 'task' && item.badge === 'Task Completed' && (
                       <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                     )}
-                    <p className="font-semibold text-black dark:text-white truncate">{item.title}</p>
+                    <p className="font-semibold text-black dark:text-white break-words">{item.title}</p>
                   </div>
                   {(item.dateIso || item.subtitle) && (
                     <p className="text-[10px] text-black/55 dark:text-white/55 font-mono mt-0.5">

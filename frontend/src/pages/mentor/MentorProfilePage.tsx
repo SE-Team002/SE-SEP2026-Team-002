@@ -301,19 +301,13 @@ export default function MentorProfilePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {saved && (
-              <div className="badge-emerald flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold">
-                <Check size={14} />
-                <span>Settings Saved</span>
-              </div>
-            )}
             <button
               type="submit"
               disabled={saving}
               className="btn-primary px-5 py-2 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <Save size={14} />
-              <span>{saving ? 'Saving...' : saved ? 'Saved' : 'Save Settings'}</span>
+              {saved ? <Check size={14} /> : <Save size={14} />}
+              <span>{saving ? 'Saving...' : saved ? 'Settings Saved' : 'Save Settings'}</span>
             </button>
           </div>
         </div>
@@ -326,14 +320,15 @@ export default function MentorProfilePage() {
 
         {/* Quick Status Strip */}
         <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className={form.isAvailable ? 'badge-emerald' : 'badge-yellow'}>
               {form.isAvailable ? 'Open for Matching' : 'Matching Paused'}
             </span>
-            <span className="badge-black font-mono">
-              Capacity: {activeMenteeCount}/{form.maxMentees} students (max {MAX_MENTOR_CAPACITY})
+            <span className="text-black/65 dark:text-white/65 font-mono">
+              Capacity: {activeMenteeCount}/{form.maxMentees} students
             </span>
-            <span className="badge-black font-mono">
+            <span aria-hidden="true" className="text-black/30 dark:text-white/30">·</span>
+            <span className="text-black/65 dark:text-white/65 font-mono">
               {form.availableSlots.length} weekly slot{form.availableSlots.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -355,7 +350,7 @@ export default function MentorProfilePage() {
               }`}
             >
               <span
-                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-in-out ${
+                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
                   form.isAvailable ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />

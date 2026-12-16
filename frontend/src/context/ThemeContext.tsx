@@ -1,12 +1,23 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type Theme = 'dark' | 'light';
+export type FontScale = 'normal' | 'large' | 'xlarge';
+
+const FONT_SCALE_VALUES: Record<FontScale, number> = {
+  normal: 1,
+  large: 1.15,
+  xlarge: 1.3,
+};
 
 interface ThemeContextType {
   theme: Theme;
   isDark: boolean;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  fontScale: FontScale;
+  setFontScale: (scale: FontScale) => void;
+  increaseFontScale: () => void;
+  decreaseFontScale: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -27,11 +38,26 @@ function applyRootTheme(theme: Theme) {
   }
 }
 
+function applyRootFontScale(scale: FontScale) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.setAttribute('data-font-scale', scale);
+  root.style.setProperty('--ml-font-scale', String(FONT_SCALE_VALUES[scale]));
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     const saved = localStorage.getItem('mentorlink_theme');
     const resolved: Theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
     applyRootTheme(resolved);
+    return resolved;
+  });
+
+  const [fontScale, setFontScaleState] = useState<FontScale>(() => {
+    const saved = localStorage.getItem('mentorlink_font_scale');
+    const resolved: FontScale =
+      saved === 'large' || saved === 'xlarge' || saved === 'normal' ? saved : 'normal';
+    applyRootFontScale(resolved);
     return resolved;
   });
 
@@ -42,6 +68,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('mentorlink_theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    applyRootFontScale(fontScale);
+    localStorage.setItem('mentorlink_font_scale', fontScale);
+  }, [fontScale]);
+
   const toggleTheme = () => {
     setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
@@ -50,8 +81,35 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(t);
   };
 
+  const setFontScale = (scale: FontScale) => {
+    setFontScaleState(scale);
+  };
+
+  const increaseFontScale = () => {
+    setFontScaleState((prev) =>
+      prev === 'normal' ? 'large' : prev === 'large' ? 'xlarge' : 'xlarge',
+    );
+  };
+
+  const decreaseFontScale = () => {
+    setFontScaleState((prev) =>
+      prev === 'xlarge' ? 'large' : prev === 'large' ? 'normal' : 'normal',
+    );
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, isDark, toggleTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        isDark,
+        toggleTheme,
+        setTheme,
+        fontScale,
+        setFontScale,
+        increaseFontScale,
+        decreaseFontScale,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
@@ -64,4 +122,3 @@ export function useTheme() {
   }
   return context;
 }
-

@@ -151,7 +151,7 @@ describe('MentorMentees', () => {
     expect(screen.getAllByText(/Concluded:\s*.*Dec 9/i).length).toBeGreaterThan(0);
 
     // Opening Post-Session Note on a concluded session also includes the Session Date & Time field
-    await user.click(screen.getAllByRole('button', { name: /Log Progress/i })[0]);
+    await user.click(screen.getAllByRole('button', { name: /Edit Feedback/i })[0]);
     expect(
       (screen.getByLabelText(/^Session Date & Time$/i) as HTMLInputElement).value,
     ).toMatch(/^2026-12-09T/);
@@ -397,5 +397,66 @@ describe('MentorMentees', () => {
     expect(screen.getByText(/Custom Lesson Plan calibrated from transcript/i)).toBeInTheDocument();
     expect(screen.getAllByText('From Transcript').length).toBeGreaterThan(0);
     expect(screen.getByText(/Docker: Guided Deep-Dive/i)).toBeInTheDocument();
+  });
+
+  it('hides feedback logging on future sessions and restricts editing filled feedback to only the latest past session', async () => {
+    vi.spyOn(mentorshipsApi, 'getSessions').mockImplementation(async (relId: string) => {
+      if (relId === 'rel-rohan') {
+        return [
+          {
+            id: 's-rohan-older',
+            relationship_id: 'rel-rohan',
+            topic: 'Older Concluded Session',
+            scheduled_at: '2026-12-01T14:00:00Z',
+            completed_at: '2026-12-01T15:00:00Z',
+            duration_minutes: 45,
+            status: 'completed',
+            mentor_confirmed: true,
+            student_confirmed: true,
+            mentor_feedback: 'Initial baseline feedback.',
+          },
+          {
+            id: 's-rohan-latest',
+            relationship_id: 'rel-rohan',
+            topic: 'Latest Concluded Session',
+            scheduled_at: '2026-12-09T14:00:00Z',
+            completed_at: '2026-12-09T15:00:00Z',
+            duration_minutes: 45,
+            status: 'completed',
+            mentor_confirmed: true,
+            student_confirmed: true,
+            mentor_feedback: 'Most recent session feedback.',
+          },
+          {
+            id: 's-rohan-future',
+            relationship_id: 'rel-rohan',
+            topic: 'Future Planned Session',
+            scheduled_at: '2099-02-15T18:00:00Z',
+            duration_minutes: 45,
+            status: 'scheduled',
+            mentor_confirmed: false,
+            student_confirmed: false,
+          },
+        ];
+      }
+      return [];
+    });
+
+    render(
+      <MemoryRouter>
+        <MentorMentees />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText('Latest Concluded Session')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Older Concluded Session').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Future Planned Session').length).toBeGreaterThan(0);
+
+    // Only the latest past session (s-rohan-latest) gets an Edit Feedback button; older & future get none
+    const editButtons = screen.getAllByRole('button', { name: /^Edit Feedback$/i });
+    expect(editButtons).toHaveLength(1);
+    expect(editButtons[0].closest('div')?.textContent).toContain('Latest Concluded Session');
+    expect(screen.queryByRole('button', { name: /Fill Feedback/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Log Progress/i })).not.toBeInTheDocument();
   });
 });

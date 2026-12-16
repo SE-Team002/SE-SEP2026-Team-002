@@ -2,14 +2,14 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell, CheckCheck, CheckCircle2, Calendar,
-  ClipboardList, MessageSquare, Sparkles, Trash2, X
+  Bell, CalendarClock, CheckCheck, CheckCircle2, Calendar,
+  ClipboardList, MessageSquare, Sparkles, Trash2, X, XCircle
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { notificationsApi, type AppNotification } from '@/api/notifications';
 
 /** How often the bell checks for new notifications. */
-const POLL_MS = 60_000;
+const POLL_MS = 15_000;
 
 export interface NotificationItem {
   id: string;
@@ -18,6 +18,7 @@ export interface NotificationItem {
   time: string;
   read: boolean;
   type: 'session' | 'task' | 'message' | 'allotment' | 'system';
+  sessionChangeKind?: 'cancelled' | 'rescheduled' | 'scheduled';
   link?: string;
 }
 
@@ -40,13 +41,26 @@ function timeAgo(iso: string | null): string {
 }
 
 function toItem(n: AppNotification): NotificationItem {
+  const type = typeForEvent(n.event);
+  let sessionChangeKind: NotificationItem['sessionChangeKind'];
+  if (type === 'session') {
+    const combined = `${n.event} ${n.title} ${n.body}`.toLowerCase();
+    if (combined.includes('resched') || combined.includes('prepon')) {
+      sessionChangeKind = 'rescheduled';
+    } else if (combined.includes('cancel')) {
+      sessionChangeKind = 'cancelled';
+    } else {
+      sessionChangeKind = 'scheduled';
+    }
+  }
   return {
     id: n.id,
     title: n.title,
     description: n.body,
     time: timeAgo(n.created_at),
     read: n.is_read,
-    type: typeForEvent(n.event),
+    type,
+    sessionChangeKind,
     link: n.link || undefined,
   };
 }
@@ -101,9 +115,11 @@ export default function NotificationDropdown() {
       if (document.visibilityState === 'visible') refresh();
     }, POLL_MS);
     window.addEventListener('focus', refresh);
+    window.addEventListener('mentorlink:notifications-refresh', refresh);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('mentorlink:notifications-refresh', refresh);
     };
   }, [refresh]);
 
@@ -176,10 +192,17 @@ export default function NotificationDropdown() {
     notificationsApi.setEmailEnabled(next).catch(() => setEmailEnabled(!next));
   }
 
-  function renderIcon(type: NotificationItem['type']) {
-    switch (type) {
-      case 'session':
-        return <Calendar size={14} className="text-emerald-600 dark:text-emerald-400" />;
+  function renderIcon(item: NotificationItem) {
+    if (item.type === 'session') {
+      if (item.sessionChangeKind === 'cancelled') {
+        return <XCircle size={14} className="text-red-600 dark:text-red-400" />;
+      }
+      if (item.sessionChangeKind === 'rescheduled') {
+        return <CalendarClock size={14} className="text-amber-600 dark:text-amber-400" />;
+      }
+      return <Calendar size={14} className="text-emerald-600 dark:text-emerald-400" />;
+    }
+    switch (item.type) {
       case 'task':
         return <ClipboardList size={14} className="text-amber-600 dark:text-yellow-400" />;
       case 'message':
@@ -191,10 +214,13 @@ export default function NotificationDropdown() {
     }
   }
 
-  function getIconBadgeBg(type: NotificationItem['type']) {
-    switch (type) {
-      case 'session':
-        return 'bg-emerald-500/15 border-emerald-500/25';
+  function getIconBadgeBg(item: NotificationItem) {
+    if (item.type === 'session') {
+      if (item.sessionChangeKind === 'cancelled') return 'bg-red-500/15 border-red-500/25';
+      if (item.sessionChangeKind === 'rescheduled') return 'bg-amber-500/15 border-amber-500/25';
+      return 'bg-emerald-500/15 border-emerald-500/25';
+    }
+    switch (item.type) {
       case 'task':
         return 'bg-amber-500/15 border-amber-500/25';
       case 'message':
@@ -323,23 +349,23 @@ export default function NotificationDropdown() {
                   {/* Type Icon Badge */}
                   <div
                     className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${getIconBadgeBg(
-                      item.type
+                      item
                     )}`}
                   >
-                    {renderIcon(item.type)}
+                    {renderIcon(item)}
                   </div>
 
                   {/* Text Details */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1 mb-0.5">
-                      <span className="text-xs font-bold text-black dark:text-white leading-tight truncate">
+                      <span className="text-xs font-bold text-black dark:text-white leading-tight break-words">
                         {item.title}
                       </span>
                       <span className="text-[10px] font-mono text-black/50 dark:text-white/50 shrink-0">
                         {item.time}
                       </span>
                     </div>
-                    <p className="text-[11px] text-black/70 dark:text-white/75 leading-snug line-clamp-2">
+                    <p className="text-[11px] text-black/70 dark:text-white/75 leading-snug break-words whitespace-pre-wrap">
                       {item.description}
                     </p>
                   </div>

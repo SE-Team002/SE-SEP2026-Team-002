@@ -135,7 +135,6 @@ export default function IncomingRequestsPanel({
                     ({request.student.program})
                   </span>
                 )}
-                <span className="badge-yellow text-[10px]">Pending</span>
                 {request.student && (
                   <button
                     type="button"

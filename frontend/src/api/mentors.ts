@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { BackendMentorshipRequest } from './students';
+import type { BackendMentorshipRequest, StudentDetails } from './students';
 
 export interface MeMentorProfile {
   user_id?: string;
@@ -31,22 +31,7 @@ export interface MentorMenteeItem {
     status: string;
     started_at?: string | null;
   };
-  student: {
-    id: string;
-    display_name: string;
-    email: string;
-    program?: string | null;
-    academic_level?: string | null;
-    skills?: string[];
-    career_interests?: string[];
-    target_roles?: string[];
-    target_industries?: string[];
-    preferred_domains?: string[];
-    preferred_slots?: string[];
-    mentoring_needs?: string | null;
-    current_position?: string | null;
-    resume_url?: string | null;
-  } | null;
+  student: (StudentDetails & { email?: string | null }) | null;
   session_summary?: {
     total: number;
     completed: number;

@@ -419,7 +419,7 @@ export default function MentorshipReportModal({
                     className="px-3 py-2 rounded-xl bg-white dark:bg-black/30 border border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold truncate">{item.skill}</p>
+                      <p className="font-semibold break-words">{item.skill}</p>
                       <p className="text-[10px] text-black/55 dark:text-white/55 font-mono">
                         Initial: {item.initialPct}% &rarr; Final: {item.finalPct}% (Desired: {item.targetPct}%)
                       </p>
@@ -494,7 +494,7 @@ export default function MentorshipReportModal({
                       className="p-3 rounded-xl bg-white dark:bg-black/30 border border-black/10 dark:border-white/10 space-y-1 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold truncate">{fb.title}</span>
+                        <span className="font-bold break-words">{fb.title}</span>
                         <span className="badge-emerald text-[9px] shrink-0">
                           {fb.source === 'progress_report'
                             ? OUTCOME_LABELS[
