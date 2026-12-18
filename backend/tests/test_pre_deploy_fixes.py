@@ -61,3 +61,33 @@ def test_match_percent_has_no_floor_and_follows_score(monkeypatch):
 
     assert nothing["match_percent"] == 0
     assert 0 < some["match_percent"] < 99
+
+
+def test_mentor_list_hides_mentor_emails_from_students(client):
+    _register(client, "browse.student@study.iitm.ac.in")
+    headers = _bearer(client, "browse.student@study.iitm.ac.in")
+
+    for path in ("/api/v1/mentors", "/api/v1/students/me/suggested-mentors"):
+        res = client.get(path, headers=headers)
+        assert res.status_code == 200, res.get_json()
+        assert all("email" not in m for m in res.get_json()["data"]["mentors"])
+
+
+def test_upload_rejects_file_whose_content_does_not_match_extension(app):
+    import io
+
+    from werkzeug.datastructures import FileStorage
+
+    from app.utils.uploads import save_uploaded_file
+
+    fake_pdf = FileStorage(stream=io.BytesIO(b"<html><script>x</script></html>"), filename="cv.pdf")
+    real_pdf = FileStorage(stream=io.BytesIO(b"%PDF-1.4 real"), filename="cv.pdf")
+    with app.test_request_context():
+        app.config["UPLOAD_FOLDER"] = str(app.instance_path) + "/test-uploads"
+        meta, error = save_uploaded_file(fake_pdf, scope="tests", owner_id="x")
+        assert meta is None and "does not look like" in error
+        meta, error = save_uploaded_file(real_pdf, scope="tests", owner_id="x")
+        assert error is None and meta["original_name"] == "cv.pdf"
+
+    import shutil
+    shutil.rmtree(app.config["UPLOAD_FOLDER"], ignore_errors=True)

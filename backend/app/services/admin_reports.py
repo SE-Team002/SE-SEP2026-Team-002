@@ -272,7 +272,11 @@ def reports_summary(date_from, date_to):
         },
         "participation": {
             "total_students": User.query.filter(User.role == "student").count(),
-            "total_mentors": User.query.filter(User.role == "mentor").count(),
+            # Same rule as the admin dashboard: pending, rejected and suspended
+            # mentor accounts are not counted as mentors.
+            "total_mentors": User.query.filter(
+                User.role == "mentor", User.account_status == "active"
+            ).count(),
             "students_with_active_mentor": student_profiles.filter(
                 StudentProfile.has_active_mentor.is_(True)
             ).count(),

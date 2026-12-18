@@ -11,6 +11,25 @@ CHAT_ALLOWED_EXTENSIONS = {"pdf", "docx", "png", "jpg", "jpeg"}
 RESUME_ALLOWED_EXTENSIONS = {"pdf", "docx", "png", "jpg", "jpeg"}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 
+# First bytes each allowed type must start with, so a renamed file (e.g. an
+# HTML page saved as ".pdf") is refused. DOCX files are ZIP archives.
+_FILE_SIGNATURES = {
+    "pdf": (b"%PDF-",),
+    "docx": (b"PK\x03\x04",),
+    "png": (b"\x89PNG\r\n\x1a\n",),
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+}
+
+
+def _content_matches_extension(stream, ext: str) -> bool:
+    signatures = _FILE_SIGNATURES.get(ext)
+    if not signatures:
+        return True
+    head = stream.read(16)
+    stream.seek(0)
+    return any(head.startswith(sig) for sig in signatures)
+
 
 def upload_root() -> Path:
     root = Path(current_app.config.get("UPLOAD_FOLDER") or Path(current_app.root_path).parent / "uploads")
@@ -43,6 +62,8 @@ def save_uploaded_file(file_storage, scope: str, owner_id: str, allowed_extensio
         return None, "Uploaded file cannot be empty."
     if size > MAX_UPLOAD_BYTES:
         return None, "Uploaded file cannot exceed 10 MB."
+    if not _content_matches_extension(file_storage.stream, ext):
+        return None, f"The file content does not look like a valid .{ext} file."
 
     stored_name = f"{uuid.uuid4().hex}_{original_name}"
     target_dir = upload_root() / scope / str(owner_id)

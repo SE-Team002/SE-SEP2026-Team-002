@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Save, Plus, X, Check } from 'lucide-react';
 import { studentsApi } from '@/api/students';
-import { normalizeStudentLevel } from '@/utils/studentPrograms';
+import { currentCohort } from '@/utils/cohort';
+import { STUDENT_DEGREE_PROGRAMS, normalizeStudentDegree, normalizeStudentLevel } from '@/utils/studentPrograms';
 
 interface StudentProfileForm {
   rollNumber: string;
@@ -37,15 +38,8 @@ const DEFAULT_FORM: StudentProfileForm = {
   githubUrl: '',
 };
 
-const degreeOptions = [
-  'BS in Data Science & Applications',
-  'BS in Electronic Systems',
-  'BS in Aeronautics & Space Technology',
-  'BS in Management & Data Science',
-  'BS Data Science',
-  'BS Electronic Systems',
-  'BS Programming and Data Science',
-];
+// Same list as onboarding; older saved names are mapped onto it on load.
+const degreeOptions: readonly string[] = STUDENT_DEGREE_PROGRAMS;
 const levelOptions = [
   { value: 'Diploma', label: 'Diploma Level' },
   { value: 'Degree', label: 'Degree Level' },
@@ -73,7 +67,7 @@ export default function StudentProfile() {
         setForm({
           rollNumber: typeof profile.cohort === 'string' ? profile.cohort : '',
           cgpa: profile.cgpa != null ? String(profile.cgpa) : '',
-          degree: typeof profile.program === 'string' && profile.program ? profile.program : DEFAULT_FORM.degree,
+          degree: normalizeStudentDegree(typeof profile.program === 'string' ? profile.program : null),
           level: typeof profile.academic_level === 'string' && profile.academic_level ? normalizeStudentLevel(profile.academic_level) : DEFAULT_FORM.level,
           careerGoal: Array.isArray(profile.career_interests) ? profile.career_interests.join(', ') : '',
           mentoringNeeds: typeof profile.mentoring_needs === 'string' ? profile.mentoring_needs : '',
@@ -120,7 +114,7 @@ export default function StudentProfile() {
     setSaveError('');
     try {
       await studentsApi.updateMeProfile({
-        cohort: form.rollNumber || 'Sept-2026',
+        cohort: form.rollNumber.trim() || currentCohort(),
         program: form.degree,
         academic_level: form.level,
         skills: form.skills,
@@ -171,8 +165,8 @@ export default function StudentProfile() {
           <h2 className="font-bold text-black dark:text-white text-base">Academic Details (IITM BS)</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="label">Roll Number</label>
-              <input name="rollNumber" value={form.rollNumber} onChange={handleChange} className="input" />
+              <label className="label">Cohort</label>
+              <input name="rollNumber" value={form.rollNumber} onChange={handleChange} placeholder="e.g. Sept-2026" className="input" />
             </div>
             <div>
               <label className="label">CGPA</label>
@@ -181,7 +175,7 @@ export default function StudentProfile() {
             <div>
               <label className="label">Degree Program</label>
               <select name="degree" value={form.degree} onChange={handleChange} className="input">
-                {(degreeOptions.includes(form.degree) ? degreeOptions : [form.degree, ...degreeOptions]).map((d) => <option key={d} value={d} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{d}</option>)}
+                {degreeOptions.map((d) => <option key={d} value={d} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">{d}</option>)}
               </select>
             </div>
             <div>

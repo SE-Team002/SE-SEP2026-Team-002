@@ -55,6 +55,27 @@ try {
   // storage unavailable
 }
 
+// Not a secret: only remembers that this browser signed in, so signed-out
+// visitors skip the refresh call (which would fail with a 401 every page load).
+const SESSION_HINT_KEY = 'mentorlink_signed_in';
+
+function setSessionHint(signedIn: boolean) {
+  try {
+    if (signedIn) localStorage.setItem(SESSION_HINT_KEY, '1');
+    else localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // storage unavailable
+  }
+}
+
+function hasSessionHint(): boolean {
+  try {
+    return localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return true; // cannot tell, so try the refresh cookie
+  }
+}
+
 // Start in a loading state: the session is restored from the refresh cookie.
 const initialState: AuthState = {
   user: null,
@@ -67,12 +88,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
   const clearSession = useCallback(() => {
+    setSessionHint(false);
     setAccessToken(null);
     dispatch({ type: 'CLEAR_AUTH' });
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    if (!hasSessionHint()) {
+      clearSession();
+      return;
+    }
     authApi
       .refresh()
       .then(({ token, user }) => {
@@ -93,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (token) dispatch({ type: 'SET_TOKEN', payload: token });
     });
     onSessionExpired(() => {
+      setSessionHint(false);
       dispatch({ type: 'CLEAR_AUTH' });
       const path = window.location.pathname;
       if (!['/login', '/register', '/onboarding'].includes(path)) {
@@ -106,6 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const storeSession = useCallback(({ token, user }: { token: string; user: User }) => {
+    setSessionHint(true);
     setAccessToken(token);
     dispatch({ type: 'SET_AUTH', payload: { user, token } });
   }, []);

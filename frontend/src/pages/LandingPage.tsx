@@ -110,7 +110,7 @@ const ROLES: RoleStage[] = [
       },
       {
         title: 'Privacy-First Analytics',
-        detail: 'Export cohort metrics and session counts while pair chats stay strictly encrypted to the pair.',
+        detail: 'Export cohort metrics and session counts while pair chats stay private to the pair.',
       },
     ],
     ctaLabel: 'Explore Admin Portal',
@@ -491,7 +491,7 @@ export default function LandingPage() {
 
             <AppleReveal delayMs={100}>
               <p className="text-sm sm:text-base text-[#143026]/85 dark:text-white/75 max-w-xl mx-auto leading-relaxed">
-                Conversations remain encrypted to the active pair, session attendance requires mutual
+                Conversations stay private to the active pair, session attendance requires mutual
                 sign-off, and atomic reallotments ensure no learner is ever left stranded.
               </p>
             </AppleReveal>

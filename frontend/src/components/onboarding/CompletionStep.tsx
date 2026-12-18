@@ -10,6 +10,8 @@ interface Props {
   mentorSlots: string[];
   mentorExpertise: string[];
   authError: string;
+  /** False while an admin still has to verify the mentor. */
+  mentorVerified?: boolean;
   onEditMentorProfile: () => void;
   handleCompleteAndGoDashboard: () => void;
 }
@@ -22,6 +24,7 @@ export default function CompletionStep({
   mentorSlots,
   mentorExpertise,
   authError,
+  mentorVerified = false,
   onEditMentorProfile,
   handleCompleteAndGoDashboard,
 }: Props) {
@@ -37,7 +40,9 @@ export default function CompletionStep({
         </h3>
         <p className="text-xs hazy-subtitle mt-1">
           {role === 'mentor'
-            ? 'Students can now discover your profile and send requests for these times.'
+            ? mentorVerified
+              ? 'Students can now discover your profile and send requests for these times.'
+              : 'An admin will verify your profile. Students can discover you and send requests once it is approved.'
             : 'Your academic profile and career preferences are active for mentor matching.'}
         </p>
       </div>

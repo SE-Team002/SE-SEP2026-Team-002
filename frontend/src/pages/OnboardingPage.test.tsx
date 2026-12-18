@@ -29,6 +29,12 @@ async function goToProfileStep(user: ReturnType<typeof userEvent.setup>, role: '
   await user.click(screen.getByRole('button', { name: 'Proceed' }));
 }
 
+/** Role and company start empty, so a mentor types them in. */
+async function fillMentorBackground(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/Current Role/i), 'Data Engineer');
+  await user.type(screen.getByLabelText(/Company/i), 'Acme Analytics');
+}
+
 describe('OnboardingPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -132,6 +138,7 @@ describe('OnboardingPage', () => {
 
     await goToProfileStep(user, 'BS Alumni');
     expect(screen.getByText('Mentor Background & Expertise')).toBeInTheDocument();
+    await fillMentorBackground(user);
 
     for (const domain of ['System Design', 'Production ML', 'Interview Prep']) {
       const chips = screen.getAllByRole('button', { name: new RegExp(domain) });
@@ -155,6 +162,7 @@ describe('OnboardingPage', () => {
 
     await goToProfileStep(user, 'BS Alumni');
     expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
+    await fillMentorBackground(user);
 
     // Add a custom domain and verify it renders once as an active chip
     await user.type(screen.getByPlaceholderText(/Custom/i), 'FastAPI');

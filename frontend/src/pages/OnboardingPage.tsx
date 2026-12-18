@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { currentCohort } from '@/utils/cohort';
 import { useAuth } from '@/context/AuthContext';
 import { portalHome } from '@/utils/routes';
 import BrandMark from '@/components/common/BrandMark';
@@ -91,8 +92,11 @@ export default function OnboardingPage() {
 
   // Mentor Profile fields
   const [mentorGradYear, setMentorGradYear] = useState(2021);
-  const [mentorRole, setMentorRole] = useState('ML Engineer');
-  const [mentorCompany, setMentorCompany] = useState('Google');
+  // Keep a cohort saved earlier; new students get the current intake term.
+  const [studentCohort, setStudentCohort] = useState('');
+  const [mentorVerified, setMentorVerified] = useState(false);
+  const [mentorRole, setMentorRole] = useState('');
+  const [mentorCompany, setMentorCompany] = useState('');
   const [mentorIndustry, setMentorIndustry] = useState('Technology');
   const [mentorCapacity, setMentorCapacity] = useState(2);
   const [activeMenteeCount, setActiveMenteeCount] = useState(0);
@@ -118,6 +122,7 @@ export default function OnboardingPage() {
         .getMeProfile()
         .then((profile) => {
           if (!profile) return;
+          setMentorVerified(profile.is_verified === true);
           if (profile.graduation_year) setMentorGradYear(profile.graduation_year);
           if (profile.current_role) setMentorRole(profile.current_role);
           if (profile.company) setMentorCompany(profile.company);
@@ -143,6 +148,7 @@ export default function OnboardingPage() {
         .getMeProfile()
         .then((profile) => {
           if (!profile) return;
+          if (profile.cohort) setStudentCohort(profile.cohort);
           if (profile.program) setStudentDegree(normalizeStudentDegree(profile.program));
           if (profile.academic_level) setStudentLevel(normalizeStudentLevel(profile.academic_level));
           if (Array.isArray(profile.career_interests) && profile.career_interests.length > 0) {
@@ -203,7 +209,7 @@ export default function OnboardingPage() {
   async function saveProfile() {
     if (role === 'student') {
       await studentsApi.updateMeProfile({
-        cohort: 'Sept-2026',
+        cohort: studentCohort || currentCohort(),
         program: studentDegree,
         academic_level: studentLevel,
         career_interests: studentInterests,
@@ -224,6 +230,7 @@ export default function OnboardingPage() {
         availability: availabilityPayload,
       });
       if (updated) {
+        setMentorVerified(updated.is_verified === true);
         const parsed = parseMentorAvailability(updated.availability, updated.available_slots);
         setMentorDays(parsed.days);
         setMentorTimeSlots(parsed.timeSlots);
@@ -572,6 +579,7 @@ export default function OnboardingPage() {
               mentorSlots={mentorSlots}
               mentorExpertise={mentorExpertise}
               authError={authError}
+              mentorVerified={mentorVerified}
               onEditMentorProfile={() => navigate('/dashboard/mentor/profile')}
               handleCompleteAndGoDashboard={handleCompleteAndGoDashboard}
             />

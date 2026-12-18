@@ -235,7 +235,8 @@ def test_phase2_suggested_mentors_ranking_with_skills_slots_and_goals(client, ap
     mentors = suggested.get_json()["data"]["mentors"]
     assert len(mentors) >= 2
     top = mentors[0]
-    assert top["email"] == "mentor_exact@test.local"
+    assert top["id"] == _uid(app, "mentor_exact@test.local")
+    assert "email" not in top
     # Python and SQL, plus the "AI Research" interest the mentor specialises in.
     assert top["match_breakdown"]["skills_overlap"] == 3
     assert top["match_breakdown"]["slot_overlap"] == 2
@@ -966,7 +967,7 @@ def test_mentor_availability_days_times_and_capacity_sync(client, app):
     # 2) Public mentors catalog & student suggestions reflect slots and capacity
     catalog = client.get("/api/v1/mentors", headers=student_headers)
     assert catalog.status_code == 200
-    mentor_rows = [m for m in catalog.get_json()["data"]["mentors"] if m["email"] == "mentor_sync@test.local"]
+    mentor_rows = [m for m in catalog.get_json()["data"]["mentors"] if m["id"] == mentor_uid]
     assert len(mentor_rows) == 1
     assert mentor_rows[0]["max_mentees"] == 4
     assert mentor_rows[0]["remaining_request_slots"] == 4
@@ -974,7 +975,7 @@ def test_mentor_availability_days_times_and_capacity_sync(client, app):
 
     suggested = client.get("/api/v1/students/me/suggested-mentors", headers=student_headers)
     assert suggested.status_code == 200
-    s_rows = [m for m in suggested.get_json()["data"]["mentors"] if m["email"] == "mentor_sync@test.local"]
+    s_rows = [m for m in suggested.get_json()["data"]["mentors"] if m["id"] == mentor_uid]
     assert len(s_rows) == 1
     assert s_rows[0]["match_breakdown"]["slot_overlap"] >= 1
     assert s_rows[0]["max_mentees"] == 4

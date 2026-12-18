@@ -342,7 +342,7 @@ export default function AdminReports() {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <MetricCard icon={Users} label="Participants" value={totalUsers} sub={`${totalStudents} students, ${totalMentors} mentors`} />
-            <MetricCard icon={Link2} label="Active pairs" value={activePairs} sub={`${toNumber(connectionHealth.pending)} pending review`} />
+            <MetricCard icon={Link2} label="Active pairs" value={activePairs} sub={`${toNumber(connectionHealth.pending)} awaiting mentor acceptance`} />
             <MetricCard
               icon={UserCheck}
               label="Students matched"
@@ -351,9 +351,9 @@ export default function AdminReports() {
             />
             <MetricCard
               icon={Gauge}
-              label="Mentor capacity"
+              label="Mentors at capacity"
               value={`${mentorsAtCapacity}/${totalMentors}`}
-              sub="Mentors at capacity"
+              sub="Full mentors / active mentors"
             />
             <MetricCard
               icon={CalendarCheck}

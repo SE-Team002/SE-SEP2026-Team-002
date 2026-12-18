@@ -136,6 +136,8 @@ def _score_mentor_candidate(user, student_profile, open_requests, pending_inbox_
         return None
 
     data = mentor_brief(user)
+    # Students browse every mentor; contact details are only shared once paired.
+    data.pop("email", None)
     empty_slots = max((profile.max_mentees or 0) - (profile.active_mentee_count or 0), 0)
     remaining_request_slots = max(empty_slots - pending_inbox_count, 0)
     is_inbox_frozen = empty_slots > 0 and remaining_request_slots == 0
