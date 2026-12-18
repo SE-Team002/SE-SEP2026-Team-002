@@ -812,6 +812,39 @@ paths:
         "409":
           description: Not scheduled, attendance already recorded, or mentorship not active.
 
+  /sessions/{id}/reschedule:
+    post:
+      tags: [Sessions & Progress]
+      summary: Mentor moves a scheduled session to a new time
+      description: "Only the pair's mentor, only for a scheduled session with no attendance recorded, in an active mentorship. The same session is updated (new time, and optionally topic and length) and a `Rescheduled from ... to ...` line, with the optional reason, is appended to the notes. The other member gets one `Session rescheduled` notification and email; the student's email carries an updated calendar invite, so the event moves in Google Calendar. A fresh 1-hour reminder is sent for the new time."
+      operationId: rescheduleMentorshipSession
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheduled_at]
+              properties:
+                scheduled_at: {type: string, format: date-time, description: Must be in the future.}
+                topic: {type: string, maxLength: 255, description: Defaults to the current topic.}
+                duration_minutes: {type: integer, minimum: 15, maximum: 480, description: Defaults to the current length.}
+                reason: {type: string, maxLength: 500}
+      responses:
+        "200":
+          description: Session rescheduled; `data.session` is the updated session.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: Not scheduled, attendance already recorded, or mentorship not active.
+
   /sessions/{id}/attendance:
     post:
       tags: [Sessions]

@@ -52,10 +52,21 @@ def _settings():
     }
 
 
-def queue_email(session, to, subject, text, html=None):
-    """Queue one email; it is sent only if ``session`` commits."""
+def queue_email(session, to, subject, text, html=None, calendar=None):
+    """Queue one email; it is sent only if ``session`` commits.
+
+    ``calendar`` is an optional ``{"method", "content"}`` invite from
+    ``calendar_invite.build_session_invite``.
+    """
     session.info.setdefault(_PENDING_KEY, []).append(
-        {"to": to, "subject": subject, "text": text, "html": html, "settings": _settings()}
+        {
+            "to": to,
+            "subject": subject,
+            "text": text,
+            "html": html,
+            "calendar": calendar,
+            "settings": _settings(),
+        }
     )
 
 
@@ -68,6 +79,19 @@ def _build(item):
     message.set_content(item["text"])
     if item.get("html"):
         message.add_alternative(item["html"], subtype="html")
+    calendar = item.get("calendar")
+    if calendar:
+        # The text/calendar part is what Gmail and Outlook show as an invite;
+        # the .ics attachment is for mail apps that only read attachments.
+        message.add_alternative(
+            calendar["content"], subtype="calendar", params={"method": calendar["method"]}
+        )
+        message.add_attachment(
+            calendar["content"].encode("utf-8"),
+            maintype="application",
+            subtype="ics",
+            filename="invite.ics",
+        )
     return message
 
 
@@ -102,7 +126,7 @@ def send_now(items):
     enabled = [i for i in items if i["settings"]["enabled"]]
     for item in items:
         if not item["settings"]["enabled"]:
-            OUTBOX.append({k: item[k] for k in ("to", "subject", "text")})
+            OUTBOX.append({k: item.get(k) for k in ("to", "subject", "text", "calendar")})
             logger.info("[mail disabled] To: %s | %s\n%s", item["to"], item["subject"], item["text"])
     if enabled:
         threading.Thread(target=_smtp_send, args=(enabled,), daemon=True).start()

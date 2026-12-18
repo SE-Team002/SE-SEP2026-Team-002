@@ -293,8 +293,8 @@ describe('MentorDashboard', () => {
       relationship_id: REL_ID,
       status: 'cancelled',
     });
-    const createSpy = vi.spyOn(mentorshipsApi, 'createSession').mockResolvedValue({
-      id: 'sess-new-2',
+    const rescheduleSpy = vi.spyOn(mentorshipsApi, 'rescheduleSession').mockResolvedValue({
+      id: 'sess-up-1',
       relationship_id: REL_ID,
       topic: 'Kubernetes Deployment Workshop',
       scheduled_at: '2099-01-22T18:00:00Z',
@@ -361,18 +361,15 @@ describe('MentorDashboard', () => {
     await user.click(screen.getByRole('button', { name: /Confirm Reschedule/i }));
 
     await waitFor(() => {
-      expect(cancelSpy).toHaveBeenCalledWith(
+      expect(rescheduleSpy).toHaveBeenCalledWith(
         'sess-up-1',
-        expect.stringContaining('Rescheduled to'),
-      );
-      expect(createSpy).toHaveBeenCalledWith(
-        REL_ID,
         expect.objectContaining({
           topic: 'Kubernetes Deployment Workshop',
           duration_minutes: 45,
         }),
       );
     });
+    expect(cancelSpy).not.toHaveBeenCalledWith('sess-up-1', expect.stringContaining('Rescheduled'));
 
     await user.click(screen.getAllByRole('button', { name: /^Cancel$/i })[0]);
     await user.type(

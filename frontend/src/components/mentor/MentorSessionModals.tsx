@@ -73,16 +73,13 @@ export function MentorRescheduleModal({
     setSaving(true);
     setError(null);
     try {
-      const rescheduleLabel = `Rescheduled to ${formatDateTime(chosen.toISOString())}`;
-      await mentorshipsApi.cancelSession(
-        session.id,
-        reason.trim() ? `${rescheduleLabel}: ${reason.trim()}` : rescheduleLabel,
-      );
-      await mentorshipsApi.createSession(session.relationship_id, {
-        topic: topic.trim() || session.topic || 'Mentorship Sync',
+      // One call moves the same session; the backend emails the student
+      // once and updates their calendar invite.
+      await mentorshipsApi.rescheduleSession(session.id, {
         scheduled_at: chosen.toISOString(),
+        topic: topic.trim() || session.topic || 'Mentorship Sync',
         duration_minutes: Math.min(480, Math.max(15, Number(durationMinutes) || 45)),
-        notes: reason.trim() ? `Rescheduled note: ${reason.trim()}` : undefined,
+        reason: reason.trim() || undefined,
       });
       await onRescheduled();
       onClose();

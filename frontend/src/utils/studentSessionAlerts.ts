@@ -86,7 +86,9 @@ export function buildStudentSessionAlerts(
     (n) => !n.is_read && n.event === 'mentorship.session.cancel',
   );
   const hasUnreadSchedule = notifications.some(
-    (n) => !n.is_read && n.event === 'mentorship.session.schedule',
+    (n) =>
+      !n.is_read &&
+      (n.event === 'mentorship.session.schedule' || n.event === 'mentorship.session.reschedule'),
   );
 
   for (const n of notifications) {

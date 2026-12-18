@@ -252,6 +252,15 @@ export const mentorshipsApi = {
       .then((r) => r.data.data.plan),
 
   /** Mentor only: cancel a scheduled session that has not been attended. */
+  /** Mentor only: move a scheduled session to a new time (one email, calendar event moves). */
+  rescheduleSession: (
+    sessionId: string,
+    data: { scheduled_at: string; topic?: string; duration_minutes?: number; reason?: string },
+  ) =>
+    apiClient
+      .post<{ data: { session: MentorshipSessionItem } }>(`/v1/sessions/${sessionId}/reschedule`, data)
+      .then((r) => r.data.data.session),
+
   cancelSession: (sessionId: string, reason?: string) =>
     apiClient
       .post<{ data: { session: MentorshipSessionItem } }>(`/v1/sessions/${sessionId}/cancel`, {

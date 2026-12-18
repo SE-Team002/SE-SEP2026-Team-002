@@ -725,6 +725,107 @@ def cancel_session(session_id):
 
 
 # ----------------------------------------------------------
+# POST /api/v1/sessions/{id}/reschedule
+# ----------------------------------------------------------
+
+@api_bp.route("/sessions/<uuid:session_id>/reschedule", methods=["POST"])
+@roles_required("mentor")
+def reschedule_session(session_id):
+    """Mentor moves a scheduled session to a new time.
+
+    The same session is updated, so there is one "Session rescheduled" email
+    and the student's calendar event moves instead of being replaced. A
+    "Rescheduled from ... to ..." line is added to the notes, which the
+    dashboards use to show the session as rescheduled.
+    """
+    user = current_user()
+    session = db.session.get(MentorshipSession, session_id)
+    if session is None:
+        return error("Session not found.", 404)
+
+    relationship = _relationship(session.relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can reschedule its sessions.", 403)
+    if str(relationship.status) != "active":
+        return error("Sessions can only be rescheduled for an active mentorship.", 409)
+    if str(session.status) != "scheduled":
+        return error("Only scheduled sessions can be rescheduled.", 409)
+    if session.mentor_confirmed or session.student_confirmed:
+        return error("Attendance has already been recorded for this session.", 409)
+
+    data = json_body()
+    if data is None:
+        return error("A valid JSON request body is required.", 400)
+
+    for forbidden in FORBIDDEN_RATING_KEYS:
+        if forbidden in data:
+            return error(
+                "Numerical ratings are prohibited under MentorLink non-judgmental mentorship policy.",
+                400,
+            )
+
+    try:
+        scheduled_at = parse_datetime(data.get("scheduled_at"))
+    except (TypeError, ValueError):
+        return error("scheduled_at must be a valid ISO-8601 datetime.", 400)
+    if scheduled_at is None:
+        return error("scheduled_at is required.", 400)
+    if scheduled_at <= datetime.now(timezone.utc):
+        return error("scheduled_at must be in the future.", 400)
+
+    topic = session.topic
+    if data.get("topic") is not None:
+        topic = str(data.get("topic")).strip()
+        if not topic:
+            return error("Session topic cannot be empty.", 400)
+        if len(topic) > 255:
+            return error("Session topic cannot exceed 255 characters.", 400)
+
+    duration = session.duration_minutes or 30
+    if data.get("duration_minutes") is not None:
+        duration = data.get("duration_minutes")
+        if isinstance(duration, bool) or not isinstance(duration, int):
+            return error("duration_minutes must be an integer.", 400)
+        if duration < 15 or duration > 480:
+            return error("duration_minutes must be between 15 and 480.", 400)
+
+    reason = str(data.get("reason") or "").strip()
+    if len(reason) > 500:
+        return error("Reason cannot exceed 500 characters.", 400)
+
+    old_time = session.scheduled_at
+    note = (
+        f"Rescheduled from {notifications.when_text(old_time)} "
+        f"to {notifications.when_text(scheduled_at)}"
+    )
+    if reason:
+        note = f"{note}: {reason}"
+
+    session.scheduled_at = scheduled_at
+    session.topic = topic
+    session.duration_minutes = duration
+    session.notes = f"{session.notes}\n{note}" if session.notes else note
+
+    record_audit(
+        "mentorship.session.reschedule",
+        actor=user,
+        entity_type="mentorship_session",
+        entity_id=session.id,
+        details={
+            "relationship_id": str(relationship.id),
+            "old_scheduled_at": iso(old_time),
+            "new_scheduled_at": iso(scheduled_at),
+            "reason": reason or None,
+        },
+    )
+    notifications.on_session_rescheduled(session, relationship, user, old_time, reason or None)
+    db.session.commit()
+    return success(data={"session": session_brief(session)}, message="Session rescheduled.")
+
+
+# ----------------------------------------------------------
 # GET /api/v1/mentorships/{id}/session-plan
 # ----------------------------------------------------------
 

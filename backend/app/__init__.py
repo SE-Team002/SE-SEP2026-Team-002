@@ -190,6 +190,11 @@ def create_app(config_object=None):
     # --------------------------------------------------
     app.register_blueprint(api_bp)
 
+    # Reminder emails one hour before sessions (and the matching CLI command).
+    from app.services import session_reminders
+
+    session_reminders.init_app(app)
+
     # --------------------------------------------------
     # 8. Register Global Error Handlers
     # --------------------------------------------------

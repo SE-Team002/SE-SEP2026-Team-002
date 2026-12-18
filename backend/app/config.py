@@ -82,6 +82,10 @@ class Config:
     SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
     MAIL_FROM_EMAIL = os.getenv("MAIL_FROM_EMAIL", "") or os.getenv("SMTP_USERNAME", "")
     MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "MentorLink")
+
+    # Email both members one hour before a session (background check inside the app).
+    SESSION_REMINDERS_ENABLED = os.getenv("SESSION_REMINDERS_ENABLED", "true").lower() == "true"
+    SESSION_REMINDER_INTERVAL_SECONDS = int(os.getenv("SESSION_REMINDER_INTERVAL_SECONDS", 300))
     # Public address of the web app, used for links inside emails.
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 

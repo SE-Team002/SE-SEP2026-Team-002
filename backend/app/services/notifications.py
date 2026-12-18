@@ -39,48 +39,64 @@ def _name(user_or_id, fallback="Someone"):
     return (user.display_name if user is not None else None) or fallback
 
 
-def _email_body(user, title, body, url):
+def _email_body(user, title, body, url, calendar_url=None):
     greeting = f"Hi {user.display_name or 'there'},"
     footer = (
         "You are getting this email because you have a MentorLink account. "
         "You can turn these emails off from the notifications menu in the app."
     )
-    text = f"{greeting}\n\n{body}\n\nOpen MentorLink: {url}\n\n--\n{footer}\n"
+    calendar_line = f"\n\nAdd to Google Calendar: {calendar_url}" if calendar_url else ""
+    text = f"{greeting}\n\n{body}{calendar_line}\n\nOpen MentorLink: {url}\n\n--\n{footer}\n"
+    button = (
+        'style="padding:10px 18px;border-radius:8px;text-decoration:none;'
+        'display:inline-block;margin:0 8px 8px 0;'
+    )
+    calendar_button = (
+        f'<a href="{escape(calendar_url, quote=True)}" '
+        f'{button}background:#1a73e8;color:#fff">Add to Google Calendar</a>'
+        if calendar_url else ""
+    )
     html = (
         '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:560px">'
         f"<p>{escape(greeting)}</p>"
         f'<p style="font-size:16px;font-weight:bold;margin:16px 0 8px">{escape(title)}</p>'
         f"<p>{escape(body).replace(chr(10), '<br>')}</p>"
-        f'<p style="margin:24px 0"><a href="{escape(url, quote=True)}" '
-        'style="background:#059669;color:#fff;padding:10px 18px;border-radius:8px;'
-        'text-decoration:none;display:inline-block">Open MentorLink</a></p>'
+        f'<p style="margin:24px 0">{calendar_button}<a href="{escape(url, quote=True)}" '
+        f'{button}background:#059669;color:#fff">Open MentorLink</a></p>'
         f'<p style="color:#666;font-size:12px">{escape(footer)}</p>'
         "</div>"
     )
     return text, html
 
 
-def notify(user_or_id, event, title, body="", link=None, email=True):
+def notify(user_or_id, event, title, body="", link=None, email=True, bell=True, calendar=None,
+           calendar_url=None):
     """Create one in-app notification and (optionally) queue an email.
 
-    Never raises: a notification problem must not break the action itself.
+    ``bell=False`` sends only the email. ``calendar`` attaches a calendar
+    invite to that email and ``calendar_url`` adds an "Add to Google
+    Calendar" button. Never raises: a notification problem must not
+    break the action itself.
     """
     try:
         user = _user(user_or_id)
         if user is None or enum_value(user.account_status) == "deactivated":
             return None
-        item = Notification(
-            user_id=user.id,
-            event=str(event)[:80],
-            title=str(title)[:200],
-            body=str(body or ""),
-            link=(str(link)[:300] if link else None),
-        )
-        db.session.add(item)
+        item = None
+        if bell:
+            item = Notification(
+                user_id=user.id,
+                event=str(event)[:80],
+                title=str(title)[:200],
+                body=str(body or ""),
+                link=(str(link)[:300] if link else None),
+            )
+            db.session.add(item)
         if email and getattr(user, "email_notifications", True) and is_deliverable(user.email):
-            url = current_app.config.get("FRONTEND_URL", "http://localhost:5173") + (link or "")
-            text, html = _email_body(user, title, body, url)
-            queue_email(db.session, user.email, f"MentorLink: {title}", text, html)
+            path = (link or "").split("?", 1)[0]
+            url = current_app.config.get("FRONTEND_URL", "http://localhost:5173") + path
+            text, html = _email_body(user, title, body, url, calendar_url=calendar_url)
+            queue_email(db.session, user.email, f"MentorLink: {title}", text, html, calendar=calendar)
         return item
     except Exception:
         current_app.logger.exception("Could not create notification %s", event)
@@ -197,18 +213,53 @@ def on_mentorship_closed(relationship, closed_by_role, reason):
 # Sessions and progress
 # ---------------------------------------------------------------------------
 
-def _when(session):
+def when_text(moment):
+    """A date and time in the app timezone, e.g. "Mon 21 Dec 2026, 06:00 PM (IST)"."""
     from app.services.scheduling import app_timezone
 
-    if session.scheduled_at is None:
+    if moment is None:
         return "a time to be confirmed"
-    moment = session.scheduled_at
     if moment.tzinfo is None:
         from datetime import timezone
 
         moment = moment.replace(tzinfo=timezone.utc)
     local = moment.astimezone(app_timezone())
     return local.strftime("%a %d %b %Y, %I:%M %p") + f" ({local.tzname()})"
+
+
+def _when(session):
+    return when_text(session.scheduled_at)
+
+
+def _student_invite(session, relationship, method):
+    """Calendar invite for the student of this pair (None if it cannot be built)."""
+    from app.services.calendar_invite import build_session_invite
+
+    try:
+        db.session.flush()  # a new session gets its id here; the invite UID needs it
+        return build_session_invite(
+            session,
+            student=_user(relationship.student_id),
+            mentor=_user(relationship.mentor_id),
+            method=method,
+        )
+    except Exception:
+        current_app.logger.exception("Could not build a calendar invite for session %s", session.id)
+        return None
+
+
+def _student_calendar_link(session, relationship):
+    from app.services.calendar_invite import google_calendar_link
+
+    try:
+        return google_calendar_link(session, _user(relationship.mentor_id))
+    except Exception:
+        current_app.logger.exception("Could not build a Google Calendar link for session %s", session.id)
+        return None
+
+
+def _is_student(relationship, user_id):
+    return str(relationship.student_id) == str(user_id)
 
 
 def _other_member(relationship, user_id):
@@ -220,19 +271,91 @@ def _home_for(relationship, user_id):
 
 
 def on_session_scheduled(session, relationship, actor):
+    from app.services.calendar_invite import REQUEST
+
+    invite = _student_invite(session, relationship, REQUEST)
+    calendar_url = _student_calendar_link(session, relationship)
     other = _other_member(relationship, actor.id)
+    to_student = _is_student(relationship, other)
     notify(other, "mentorship.session.schedule", "New session scheduled",
            f"{_name(actor)} scheduled \"{session.topic}\" for {_when(session)}, "
            f"{session.duration_minutes or 60} minutes.",
-           _home_for(relationship, other))
+           _home_for(relationship, other),
+           calendar=invite if to_student else None,
+           calendar_url=calendar_url if to_student else None)
+    if _is_student(relationship, actor.id):
+        # The student booked it themselves: no bell, just the calendar invite.
+        notify(actor, "mentorship.session.calendar", "Session added to your calendar",
+               f"\"{session.topic}\" with {_name(relationship.mentor_id)} is on "
+               f"{_when(session)}, {session.duration_minutes or 60} minutes.",
+               STUDENT_HOME, bell=False, calendar=invite, calendar_url=calendar_url)
 
 
 def on_session_cancelled(session, relationship, actor, reason=None):
+    from app.services.calendar_invite import CANCEL
+
     note = f"\n\nReason: {reason}" if reason else ""
     other = _other_member(relationship, actor.id)
+    invite = _student_invite(session, relationship, CANCEL)
     notify(other, "mentorship.session.cancel", "Session cancelled",
            f"{_name(actor)} cancelled \"{session.topic}\" planned for {_when(session)}.{note}",
-           _home_for(relationship, other))
+           _home_for(relationship, other),
+           calendar=invite if _is_student(relationship, other) else None)
+    if _is_student(relationship, actor.id) and invite is not None:
+        notify(actor, "mentorship.session.calendar", "Session removed from your calendar",
+               f"\"{session.topic}\" planned for {_when(session)} was cancelled.",
+               STUDENT_HOME, bell=False, calendar=invite)
+
+
+def on_session_rescheduled(session, relationship, actor, old_time, reason=None):
+    """One email for a moved session; the student's calendar event moves with it."""
+    from app.services.calendar_invite import REQUEST
+
+    note = f"\n\nNote: {reason}" if reason else ""
+    change = (f"\"{session.topic}\" moved from {when_text(old_time)} to {_when(session)}, "
+              f"{session.duration_minutes or 60} minutes.")
+    invite = _student_invite(session, relationship, REQUEST)
+    calendar_url = _student_calendar_link(session, relationship)
+    button_note = (" If you added the old time to your calendar yourself, "
+                   "delete that event after adding the new one.")
+    other = _other_member(relationship, actor.id)
+    to_student = _is_student(relationship, other)
+    notify(other, "mentorship.session.reschedule", "Session rescheduled",
+           f"{_name(actor)} rescheduled a session. {change}{note}"
+           + (button_note if to_student else ""),
+           _home_for(relationship, other),
+           calendar=invite if to_student else None,
+           calendar_url=calendar_url if to_student else None)
+    # The person who moved it gets an email copy only.
+    notify(actor, "mentorship.session.reschedule", "Session rescheduled",
+           f"You rescheduled a session with {_name(other)}. {change}{note}",
+           _home_for(relationship, actor.id), bell=False,
+           calendar=invite if _is_student(relationship, actor.id) else None)
+
+
+SESSION_REMINDER_EVENT = "mentorship.session.reminder"
+
+
+def reminder_link(session, relationship, user_id):
+    """The reminder's link also identifies it, so nobody is reminded twice.
+
+    It includes the start time, so a rescheduled session gets a fresh reminder.
+    """
+    from datetime import timezone
+
+    start = session.scheduled_at
+    if start is not None and start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    stamp = int(start.timestamp()) if start is not None else 0
+    return f"{_home_for(relationship, user_id)}?reminder={session.id}-{stamp}"
+
+
+def on_session_reminder(session, relationship, user_id):
+    other = _other_member(relationship, user_id)
+    return notify(user_id, SESSION_REMINDER_EVENT, "Session starts within the hour",
+                  f"Reminder: \"{session.topic}\" with {_name(other)} starts at {_when(session)}, "
+                  f"{session.duration_minutes or 60} minutes.",
+                  reminder_link(session, relationship, user_id))
 
 
 def on_attendance_confirmed(session, relationship, actor):
