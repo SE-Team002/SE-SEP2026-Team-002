@@ -54,6 +54,10 @@ describe('OnboardingPage', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(update.mock.calls[0][0].career_interests).toContain('Data Engineering');
     expect(update.mock.calls[0][0].seeking_mentor).toBe(true);
+    // The typed goal is kept together with the ticked preferences.
+    const needs = String(update.mock.calls[0][0].mentoring_needs);
+    expect(needs.split('\n')[0].trim().length).toBeGreaterThan(0);
+    expect(needs).toContain('Wants help with: ');
   });
 
   it('supports Diploma/Degree tags without subtext and degree-specific mentorship domains for students', async () => {

@@ -1,11 +1,17 @@
-import { Mail, Sun, Moon } from 'lucide-react';
+import { Mail, Menu, Sun, Moon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { profilePath } from '@/utils/routes';
 import NotificationDropdown from './NotificationDropdown';
 
-export default function TopHeader() {
+interface TopHeaderProps {
+  /** Opens the sidebar on phones (the button only shows below the md breakpoint). */
+  onOpenMenu?: () => void;
+  menuOpen?: boolean;
+}
+
+export default function TopHeader({ onOpenMenu, menuOpen = false }: TopHeaderProps = {}) {
   const { user } = useAuth();
   const { isDark, setTheme, fontScale, setFontScale, increaseFontScale, decreaseFontScale } =
     useTheme();
@@ -26,6 +32,19 @@ export default function TopHeader() {
         <div className="hidden dark:block absolute -bottom-8 right-1/3 w-64 h-16 bg-emerald-300/10 rounded-full blur-2xl" />
         <div className="dark:hidden absolute -top-10 left-1/4 w-60 h-20 bg-emerald-500/8 rounded-full blur-2xl" />
       </div>
+
+      {onOpenMenu && (
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Open menu"
+          aria-controls="app-sidebar"
+          aria-expanded={menuOpen}
+          className="md:hidden mr-auto p-2.5 rounded-full bg-white/70 hover:bg-white text-[#143026] border border-[#143026]/10 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/20 backdrop-blur-md transition shadow-xs shrink-0 relative z-10 cursor-pointer"
+        >
+          <Menu size={16} />
+        </button>
+      )}
 
       <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 relative z-10 min-w-0">
         <div

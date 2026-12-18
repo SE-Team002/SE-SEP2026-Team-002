@@ -196,7 +196,14 @@ export default function MentorMentees() {
    * Open the schedule form pre-filled with the plan's next suggestion and the
    * next free time from the mentor's availability. The mentor can change both.
    */
-  function openSchedule(relId: string, suggestion?: SessionPlanItem | null, presetDateTime?: string) {
+  function openSchedule(relId: string, suggestion?: SessionPlanItem | null, requestedDateTime?: string) {
+    // A time picked from the calendar can already be over (e.g. today at 18:00
+    // in the evening); then use the next free slot from the plan instead.
+    const requested = requestedDateTime ? new Date(requestedDateTime) : null;
+    const presetDateTime =
+      requested && !Number.isNaN(requested.getTime()) && requested.getTime() > Date.now()
+        ? requestedDateTime
+        : undefined;
     setSessionRelId(relId);
     setTopic(suggestion?.title || '');
     setScheduledAt(presetDateTime || '');
@@ -220,8 +227,9 @@ export default function MentorMentees() {
         }
         const slots = p.suggested_slots || [];
         setSlotSuggestions(slots);
-        if (!presetDateTime && slots[0]) {
-          setScheduledAt((current) => current || toLocalInputValue(slots[0].start));
+        const nextFree = slots.find((slot) => new Date(slot.start).getTime() > Date.now());
+        if (!presetDateTime && nextFree) {
+          setScheduledAt((current) => current || toLocalInputValue(nextFree.start));
         }
       })
       .catch(() => {

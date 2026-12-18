@@ -123,6 +123,7 @@ export default function MentorDashboard() {
   const [conductedTotal, setConductedTotal] = useState(0);
   const [mentorWeeklySlots, setMentorWeeklySlots] = useState<string[]>([]);
   const [mentorMaxMentees, setMentorMaxMentees] = useState(MAX_MENTOR_CAPACITY);
+  const [hasMentorProfile, setHasMentorProfile] = useState(true);
   const [mentorIsAvailable, setMentorIsAvailable] = useState(true);
   const [hasPendingRequests, setHasPendingRequests] = useState(false);
 
@@ -162,6 +163,7 @@ export default function MentorDashboard() {
           incomingRequests.some((r) => r.status === 'submitted'),
       );
 
+      setHasMentorProfile(Boolean(mentorProfile));
       if (mentorProfile) {
         const parsed = parseMentorAvailability(
           mentorProfile.availability,
@@ -713,12 +715,21 @@ export default function MentorDashboard() {
                 </div>
                 <div className="mt-4">
                   <p className="text-2xl font-bold break-words">
-                    {`${mentees.length} / ${effectiveMaxMentees}`}
+                    {hasMentorProfile ? `${mentees.length} / ${effectiveMaxMentees}` : 'Profile needed'}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 mt-2 min-w-0">
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white break-words">
-                      Awaiting matches
-                    </span>
+                    {hasMentorProfile ? (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white break-words">
+                        Awaiting matches
+                      </span>
+                    ) : (
+                      <Link
+                        to="/onboarding"
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/20 text-white break-words underline"
+                      >
+                        Set up your mentor profile
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

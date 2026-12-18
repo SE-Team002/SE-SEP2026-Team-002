@@ -1,5 +1,6 @@
 """Hybrid student-mentor matching and batch allotment service (API-019)."""
 
+import math
 import re
 from datetime import datetime, timezone
 
@@ -57,10 +58,20 @@ def slot_matches(mentor_slot: str, preferred_slots: list) -> bool:
 
 def score_student_mentor_pair(student_profile, mentor_profile, available_slots=None) -> dict:
     """Compute hybrid rule + cosine similarity score for a (student_profile, mentor_profile) pair."""
+    # Onboarding asks students for interest areas from the same list mentors
+    # pick their expertise from, so those count as skills to match on too.
     student_skills = {
-        value.lower()
-        for value in ((student_profile.skills or []) if student_profile else [])
-        if isinstance(value, str)
+        value.strip().lower()
+        for value in (
+            (
+                list(student_profile.skills or [])
+                + list(student_profile.career_interests or [])
+                + list(student_profile.preferred_domains or [])
+            )
+            if student_profile
+            else []
+        )
+        if isinstance(value, str) and value.strip()
     }
     student_slots = [
         value for value in ((student_profile.preferred_slots or []) if student_profile else [])
@@ -77,10 +88,14 @@ def score_student_mentor_pair(student_profile, mentor_profile, available_slots=N
         else []
     )
 
-    shared = [
-        skill for skill in (mentor_profile.skills or [])
-        if isinstance(skill, str) and skill.lower() in student_skills
-    ]
+    shared = []
+    for skill in list(mentor_profile.skills or []) + list(mentor_profile.specializations or []):
+        if (
+            isinstance(skill, str)
+            and skill.strip().lower() in student_skills
+            and skill not in shared
+        ):
+            shared.append(skill)
     if available_slots is None:
         available_slots = extract_available_slots(mentor_profile.availability or {})
     matched_slots = [
@@ -120,7 +135,9 @@ def score_student_mentor_pair(student_profile, mentor_profile, available_slots=N
         (skill_overlap * 3) + (slot_overlap * 2) + (goal_overlap * 2) + cosine_bonus,
         2,
     )
-    match_percent = min(99, int(round(50 + match_score * 4))) if match_score > 0 else 50
+    # Map the open-ended score to 0-99 %. Same order as match_score, and no
+    # floor, so a mentor with nothing in common no longer shows "50% match".
+    match_percent = min(99, int(round(100 * (1 - math.exp(-match_score / 8)))))
 
     return {
         "shared_skills": shared,

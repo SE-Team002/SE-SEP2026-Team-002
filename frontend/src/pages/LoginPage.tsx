@@ -8,6 +8,19 @@ import {
 } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import GoogleAuthButton from '@/components/common/GoogleAuthButton';
+import { studentsApi } from '@/api/students';
+import { mentorsApi } from '@/api/mentors';
+
+/** Students and mentors who have not set up a profile yet go to onboarding first. */
+async function homeAfterSignIn(role: string): Promise<string> {
+  try {
+    if (role === 'student' && !(await studentsApi.getMeProfile())) return '/onboarding';
+    if (role === 'mentor' && !(await mentorsApi.getMeProfile())) return '/onboarding';
+  } catch {
+    // If the check fails, fall back to the normal home page.
+  }
+  return portalHome(role);
+}
 
 const DEMO_CREDENTIALS: Record<'student' | 'mentor' | 'admin', { email: string; password: string }> = {
   student: { email: 'karan.malhotra@mentorlink.local', password: 'DemoPass123' },
@@ -30,7 +43,7 @@ export default function LoginPage() {
     setLoginError('');
     try {
       const signedIn = await login(email.trim(), password);
-      navigate(portalHome(signedIn.role));
+      navigate(await homeAfterSignIn(signedIn.role));
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { message?: string } }; message?: string };
       setLoginError(e2?.response?.data?.message || e2?.message || 'Unable to sign in with these credentials.');

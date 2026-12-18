@@ -575,9 +575,10 @@ def _build_gap_preview_for_unpaired(user):
 
     sp = getattr(user, "student_profile", None)
     student_skills = _dedupe_skills(sp.skills if sp else [])
+    # A brand-new student may not have a profile yet.
     target_role = (
-        (sp.target_roles or [None])[0]
-        or (sp.career_interests or [None])[0]
+        ((sp.target_roles if sp else None) or [None])[0]
+        or ((sp.career_interests if sp else None) or [None])[0]
         or "Target Alumni Role"
     )
 

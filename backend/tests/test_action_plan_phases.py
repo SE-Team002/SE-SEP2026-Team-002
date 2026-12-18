@@ -236,7 +236,8 @@ def test_phase2_suggested_mentors_ranking_with_skills_slots_and_goals(client, ap
     assert len(mentors) >= 2
     top = mentors[0]
     assert top["email"] == "mentor_exact@test.local"
-    assert top["match_breakdown"]["skills_overlap"] == 2
+    # Python and SQL, plus the "AI Research" interest the mentor specialises in.
+    assert top["match_breakdown"]["skills_overlap"] == 3
     assert top["match_breakdown"]["slot_overlap"] == 2
     assert top["match_score"] > mentors[1]["match_score"]
 

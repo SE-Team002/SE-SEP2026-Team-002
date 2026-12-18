@@ -229,7 +229,7 @@ export default function MentorDiscovery() {
                         </span>
                       </div>
                       <p className="text-[11px] text-black/60 dark:text-white/60 font-mono">
-                        Match fit: {(mentor.cosine_similarity ?? 0).toFixed(2)} · Shared skills: {mentor.shared_skill_count} · Available slots: {mentor.remaining_request_slots}
+                        Profile similarity: {Math.round((mentor.cosine_similarity ?? 0) * 100)}% · Shared skills: {mentor.shared_skill_count} · Available slots: {mentor.remaining_request_slots}
                       </p>
                       <button
                         type="button"
@@ -340,7 +340,7 @@ export default function MentorDiscovery() {
                     </div>
                   )}
                   <p className="text-[11px] text-black/40 dark:text-white/40 font-mono">
-                    {mentor.shared_skill_count} shared skills · Match fit: {(mentor.cosine_similarity ?? 0).toFixed(2)} · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
+                    {mentor.shared_skill_count} shared skills · Profile similarity: {Math.round((mentor.cosine_similarity ?? 0) * 100)}% · {mentor.active_mentee_count}/{mentor.max_mentees} mentees
                     {typeof mentor.remaining_request_slots === 'number'
                       ? ` · ${mentor.remaining_request_slots} open`
                       : ''}

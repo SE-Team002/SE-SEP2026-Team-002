@@ -34,6 +34,27 @@ import {
   normalizeStudentLevel,
 } from '@/utils/studentPrograms';
 
+// The typed goal and the ticked preferences are both stored in
+// ``mentoring_needs``; this marker lets the page split them again on load.
+const NEEDS_MARKER = '\nWants help with: ';
+
+function joinGoalAndNeeds(goal: string, needs: string[]): string {
+  const cleanGoal = goal.trim();
+  if (needs.length === 0) return cleanGoal;
+  return `${cleanGoal}${NEEDS_MARKER}${needs.join(', ')}`;
+}
+
+function splitGoalAndNeeds(text: string): { goal: string; needs: string[] | null } {
+  const at = text.indexOf(NEEDS_MARKER);
+  if (at < 0) return { goal: text, needs: null };
+  const needs = text
+    .slice(at + NEEDS_MARKER.length)
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return { goal: text.slice(0, at), needs };
+}
+
 export default function OnboardingPage() {
   const { user, token, loginDemo } = useAuth();
   const { isDark, toggleTheme } = useTheme();
@@ -128,7 +149,9 @@ export default function OnboardingPage() {
             setStudentInterests(profile.career_interests);
           }
           if (profile.mentoring_needs) {
-            setStudentGoal(profile.mentoring_needs);
+            const { goal, needs } = splitGoalAndNeeds(profile.mentoring_needs);
+            setStudentGoal(goal);
+            if (needs) setStudentNeeds(needs);
           }
         })
         .catch(() => {});
@@ -185,7 +208,7 @@ export default function OnboardingPage() {
         academic_level: studentLevel,
         career_interests: studentInterests,
         preferred_domains: studentInterests,
-        mentoring_needs: studentNeeds.join(', ') || studentGoal.trim(),
+        mentoring_needs: joinGoalAndNeeds(studentGoal, studentNeeds),
         seeking_mentor: true,
       });
     } else {

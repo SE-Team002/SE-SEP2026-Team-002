@@ -4,6 +4,7 @@ import BrandMark from '@/components/common/BrandMark';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
 import TopHeader from './TopHeader';
+import { useMobileNav } from './useMobileNav';
 
 const menuItems = [
   { to: '/dashboard/admin/dashboard', icon: LayoutDashboard, label: 'Ecosystem' },
@@ -15,12 +16,26 @@ const menuItems = [
 ];
 
 export default function AdminLayout() {
+  const mobileNav = useMobileNav();
   const { logout } = useAuth();
 
   return (
     <div className="dashboard-palette flex h-screen overflow-hidden text-black dark:text-white">
       {/* Glass Sidebar with Unified Emerald Gradient & Botanical Artwork */}
-      <aside className="glass-sidebar relative w-64 flex flex-col shrink-0 overflow-hidden border-r border-black/10 dark:border-white/10 select-none">
+      {mobileNav.open && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          onClick={mobileNav.close}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        id="app-sidebar"
+        className={cn(
+          'glass-sidebar w-64 flex flex-col shrink-0 overflow-hidden border-r border-black/10 dark:border-white/10 select-none',
+          mobileNav.asideClassName,
+        )}
+      >
         {/* Background Layer: Continuous Emerald Gradient Canvas */}
         <div className="sidebar-emerald-canvas absolute inset-0 z-0 pointer-events-none select-none overflow-hidden">
           {/* Botanical Illustration Layer with Ultra-Smooth Mask Fade (spans full height, zero harsh cutoff) */}
@@ -96,7 +111,7 @@ export default function AdminLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader />
+        <TopHeader onOpenMenu={mobileNav.openMenu} menuOpen={mobileNav.open} />
         <main className="flex-1 overflow-y-auto">
           <Outlet />
         </main>
