@@ -3,10 +3,10 @@
 from datetime import datetime, timezone
 import uuid as _uuid
 
-from flask import request
+from flask import current_app, request
 
 from app.api import api_bp
-from app.extensions import db
+from app.extensions import db, limiter
 from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
@@ -18,6 +18,12 @@ from app.services.mentorship import (
     session_brief,
 )
 from app.services.session_planner import build_session_plan
+from app.services.ai_client import AIUnavailable, is_configured
+from app.services.ai_suggestions import (
+    draft_session_prep,
+    suggest_session_plan,
+    suggest_study_guides,
+)
 from app.services import notifications
 from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
@@ -743,6 +749,116 @@ def get_session_plan(relationship_id):
         return error("A session plan is only available for an active mentorship.", 409)
 
     return success(data={"plan": build_session_plan(relationship)})
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/session-prep/ai-draft
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/session-prep/ai-draft", methods=["POST"])
+@limiter.limit("12 per minute")
+@roles_required("student", "mentor")
+def ai_session_prep(relationship_id):
+    """Draft a session-prep message and questions for this mentorship."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    denied = _membership_error(relationship, user)
+    if denied:
+        return denied
+    if str(relationship.status) != "active":
+        return error("Session prep is only available for an active mentorship.", 409)
+    if not is_configured():
+        return error("AI drafting is not available right now.", 503)
+
+    data = json_body() or {}
+    note = data.get("note")
+    intent = data.get("intent")
+    if note is not None and not isinstance(note, str):
+        return error("note must be a string.", 400)
+    if intent is not None and not isinstance(intent, str):
+        return error("intent must be a string.", 400)
+    if isinstance(note, str) and len(note) > 2000:
+        return error("note cannot exceed 2000 characters.", 400)
+
+    try:
+        draft = draft_session_prep(user, relationship, note=note, intent=intent)
+    except AIUnavailable:
+        current_app.logger.exception("Session-prep AI draft failed")
+        return error("Could not draft that just now. Try again in a moment.", 502)
+    return success(data=draft)
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/session-plan/ai-suggest
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/session-plan/ai-suggest", methods=["POST"])
+@limiter.limit("12 per minute")
+@roles_required("mentor")
+def ai_session_plan_suggest(relationship_id):
+    """Suggest a title, objective and agenda for the mentor's next session."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can generate a session plan.", 403)
+    if str(relationship.status) != "active":
+        return error("A session plan is only available for an active mentorship.", 409)
+    if not is_configured():
+        return error("AI planning is not available right now.", 503)
+
+    data = json_body() or {}
+    focus_skill = data.get("focus_skill")
+    note = data.get("note")
+    if focus_skill is not None and not isinstance(focus_skill, str):
+        return error("focus_skill must be a string.", 400)
+    if note is not None and not isinstance(note, str):
+        return error("note must be a string.", 400)
+    if isinstance(note, str) and len(note) > 2000:
+        return error("note cannot exceed 2000 characters.", 400)
+
+    try:
+        suggestion = suggest_session_plan(user, relationship, focus_skill=focus_skill, note=note)
+    except AIUnavailable:
+        current_app.logger.exception("Session-plan AI suggestion failed")
+        return error("Could not generate a plan just now. Try again in a moment.", 502)
+    return success(data=suggestion)
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/study-guides/ai-suggest
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/study-guides/ai-suggest", methods=["POST"])
+@limiter.limit("12 per minute")
+@roles_required("mentor")
+def ai_study_guides_suggest(relationship_id):
+    """Suggest study guides the mentor can share with this mentee."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can suggest study guides.", 403)
+    if str(relationship.status) != "active":
+        return error("Study guides are only available for an active mentorship.", 409)
+    if not is_configured():
+        return error("AI suggestions are not available right now.", 503)
+
+    data = json_body() or {}
+    categories = data.get("categories")
+    if categories is not None and not isinstance(categories, list):
+        return error("categories must be a list of strings.", 400)
+
+    try:
+        suggestion = suggest_study_guides(user, relationship, categories=categories)
+    except AIUnavailable:
+        current_app.logger.exception("Study-guide AI suggestion failed")
+        return error("Could not suggest guides just now. Try again in a moment.", 502)
+    return success(data=suggestion)
 
 
 def _plan_edit_target(relationship_id, item_key):

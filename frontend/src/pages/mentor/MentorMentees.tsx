@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Calendar, CalendarClock, ClipboardCheck, FileText, MessageSquare, ShieldCheck, Plus, X, Sparkles, UserRound, XCircle } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarClock, ClipboardCheck, FileText, Loader2, MessageSquare, ShieldCheck, Plus, X, Sparkles, UserRound, XCircle } from 'lucide-react';
+import { aiApi, type SessionPlanSuggestion } from '@/api/ai';
 import { mentorsApi, type MentorMenteeItem } from '@/api/mentors';
 import {
   mentorshipsApi,
@@ -111,6 +112,9 @@ export default function MentorMentees() {
   const [plan, setPlan] = useState<SessionPlan | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState('');
+  const [aiPlan, setAiPlan] = useState<SessionPlanSuggestion | null>(null);
+  const [aiPlanLoading, setAiPlanLoading] = useState(false);
+  const [aiPlanError, setAiPlanError] = useState('');
   const [profileStudent, setProfileStudent] = useState<StudentDetails | null>(null);
 
   async function loadMentees() {
@@ -298,6 +302,8 @@ export default function MentorMentees() {
     setPlanName(name);
     setPlan(null);
     setPlanError('');
+    setAiPlan(null);
+    setAiPlanError('');
     setPlanLoading(true);
     try {
       const p = await mentorshipsApi.getSessionPlan(relId);
@@ -307,6 +313,37 @@ export default function MentorMentees() {
     } finally {
       setPlanLoading(false);
     }
+  }
+
+  async function handleGeneratePlanAi() {
+    if (!planRelId) return;
+    setAiPlanLoading(true);
+    setAiPlanError('');
+    try {
+      const suggestion = await aiApi.suggestSessionPlan(planRelId, {
+        focus_skill: plan?.next_suggested?.focus_skill || undefined,
+      });
+      setAiPlan(suggestion);
+    } catch (err) {
+      setAiPlanError(errorMessage(err, 'AI planning is unavailable right now.'));
+    } finally {
+      setAiPlanLoading(false);
+    }
+  }
+
+  function useAiPlan() {
+    if (!aiPlan || !planRelId) return;
+    const relId = planRelId;
+    const item: SessionPlanItem = {
+      order: 0,
+      title: aiPlan.title,
+      objective: aiPlan.agenda.length ? aiPlan.agenda.join('\n') : aiPlan.objective,
+      focus_skill: aiPlan.focus_skill || null,
+      status: 'suggested',
+      suggested_duration_minutes: 45,
+    };
+    setPlanRelId(null);
+    openSchedule(relId, item);
   }
 
   useEffect(() => {
@@ -1046,6 +1083,72 @@ export default function MentorMentees() {
               </p>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              <div className="p-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.07] space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                    <Sparkles size={13} /> AI session planner
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGeneratePlanAi}
+                    disabled={aiPlanLoading}
+                    className="btn-primary text-[11px] py-1.5 px-3 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {aiPlanLoading ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={12} />
+                    )}
+                    <span>{aiPlan ? 'Regenerate' : 'Generate with AI'}</span>
+                  </button>
+                </div>
+                {aiPlanError ? (
+                  <p className="text-[11px] text-red-600 dark:text-red-400">{aiPlanError}</p>
+                ) : aiPlan ? (
+                  <div className="space-y-2">
+                    <p className="text-sm font-bold text-black dark:text-white">{aiPlan.title}</p>
+                    {aiPlan.objective && (
+                      <p className="text-[11px] text-black/70 dark:text-white/75 leading-relaxed">
+                        {aiPlan.objective}
+                      </p>
+                    )}
+                    {aiPlan.agenda.length > 0 && (
+                      <ul className="space-y-1">
+                        {aiPlan.agenda.map((step, i) => (
+                          <li
+                            key={i}
+                            className="text-[11px] text-black/75 dark:text-white/80 flex gap-1.5"
+                          >
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                              {i + 1}.
+                            </span>
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={useAiPlan}
+                        className="btn-secondary text-[11px] py-1.5 px-3 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus size={12} /> Schedule this session
+                      </button>
+                      {aiPlan.focus_skill && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/25">
+                          Focus: {aiPlan.focus_skill}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-black/55 dark:text-white/55 leading-relaxed">
+                    Draft a tailored title, objective and agenda for {planName}&rsquo;s next session
+                    from their skill radar, tasks and progress.
+                  </p>
+                )}
+              </div>
               {(() => {
                 const activePlanTranscript = transcriptForRel(planRelId);
                 if (!activePlanTranscript) return null;

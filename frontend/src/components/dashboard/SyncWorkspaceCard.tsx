@@ -14,6 +14,7 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
+import { aiApi, type StudyGuideSuggestion } from '@/api/ai';
 import {
   mentorshipsApi,
   type MentorshipSessionItem,
@@ -130,6 +131,10 @@ export default function SyncWorkspaceCard({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aiDrafting, setAiDrafting] = useState(false);
+  const [aiQuestions, setAiQuestions] = useState<string[]>([]);
+  const [aiGuidesLoading, setAiGuidesLoading] = useState(false);
+  const [aiGuides, setAiGuides] = useState<StudyGuideSuggestion[]>([]);
 
   const showStudentPulseForm =
     !isMentor && (!workspace.latestPulse || pulseFormOpen);
@@ -168,6 +173,57 @@ export default function SyncWorkspaceCard({
       setError('Could not save your update. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDraftWithAi() {
+    if (!relationshipId) return;
+    setAiDrafting(true);
+    setError(null);
+    try {
+      const draft = await aiApi.draftSessionPrep(relationshipId, {
+        note: pulseQuestion.trim() || undefined,
+        intent: PULSE_META[pulseStatus].label,
+      });
+      if (draft.message) setPulseQuestion(draft.message);
+      setAiQuestions(draft.questions || []);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'AI drafting is unavailable right now.';
+      setError(message);
+    } finally {
+      setAiDrafting(false);
+    }
+  }
+
+  async function handleSuggestGuides() {
+    if (!relationshipId) return;
+    setAiGuidesLoading(true);
+    setError(null);
+    try {
+      const res = await aiApi.suggestStudyGuides(relationshipId, {
+        categories: [...degreeConfig.toolkitCategories],
+      });
+      setAiGuides(res.guides || []);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'AI suggestions are unavailable right now.';
+      setError(message);
+    } finally {
+      setAiGuidesLoading(false);
+    }
+  }
+
+  function applyGuideSuggestion(guide: StudyGuideSuggestion) {
+    setPinTitle(guide.title);
+    if (guide.category && degreeConfig.toolkitCategories.includes(guide.category)) {
+      setPinCategory(guide.category);
+    }
+    setPinNote(guide.note || '');
+    if (guide.search_query) {
+      setPinUrl(`https://www.google.com/search?q=${encodeURIComponent(guide.search_query)}`);
     }
   }
 
@@ -579,6 +635,43 @@ export default function SyncWorkspaceCard({
                 className="input text-xs resize-none"
               />
 
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleDraftWithAi}
+                  disabled={aiDrafting || !relationshipId}
+                  className="text-[11px] font-semibold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 border border-emerald-500/25 hover:bg-emerald-500/20 cursor-pointer disabled:opacity-50 transition"
+                >
+                  {aiDrafting ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  <span>{aiDrafting ? 'Drafting…' : 'Draft with AI'}</span>
+                </button>
+                <span className="text-[10px] text-black/45 dark:text-white/45">
+                  Uses your tasks, skills and next topic — mentor-ready in your words.
+                </span>
+              </div>
+
+              {aiQuestions.length > 0 && (
+                <div className="space-y-1.5 p-2.5 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                    <Sparkles size={10} /> Suggested questions — tap to add
+                  </p>
+                  <div className="flex flex-col gap-1">
+                    {aiQuestions.map((q, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() =>
+                          setPulseQuestion((prev) => (prev.trim() ? `${prev.trim()}\n${q}` : q))
+                        }
+                        className="text-left text-[11px] text-black/75 dark:text-white/80 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer"
+                      >
+                        + {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 <input
                   value={pulseUrl}
@@ -635,6 +728,63 @@ export default function SyncWorkspaceCard({
                       <span>Use: {tpl.title}</span>
                     </button>
                   ))}
+                </div>
+              )}
+
+              {isMentor && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleSuggestGuides}
+                      disabled={aiGuidesLoading || !relationshipId}
+                      className="text-[11px] font-semibold inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 border border-emerald-500/25 hover:bg-emerald-500/20 cursor-pointer disabled:opacity-50 transition"
+                    >
+                      {aiGuidesLoading ? (
+                        <Loader2 size={11} className="animate-spin" />
+                      ) : (
+                        <Sparkles size={11} />
+                      )}
+                      <span>
+                        {aiGuidesLoading ? 'Finding guides…' : `Suggest guides for ${firstName}`}
+                      </span>
+                    </button>
+                    <span className="text-[10px] text-black/45 dark:text-white/45">
+                      From {firstName}&rsquo;s skill gaps and progress.
+                    </span>
+                  </div>
+
+                  {aiGuides.length > 0 && (
+                    <div className="space-y-1.5 p-2.5 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                        <Sparkles size={10} /> Suggested guides — tap to use
+                      </p>
+                      {aiGuides.map((guide, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => applyGuideSuggestion(guide)}
+                          className="w-full text-left p-2 rounded-lg bg-white/60 dark:bg-white/[0.04] border border-black/10 dark:border-white/10 hover:border-emerald-500/40 cursor-pointer transition"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-black dark:text-white">
+                              {guide.title}
+                            </span>
+                            {guide.focus_skill && (
+                              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/20 shrink-0">
+                                {guide.focus_skill}
+                              </span>
+                            )}
+                          </div>
+                          {guide.note && (
+                            <p className="text-[10px] text-black/60 dark:text-white/60 mt-0.5 leading-snug">
+                              {guide.note}
+                            </p>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
