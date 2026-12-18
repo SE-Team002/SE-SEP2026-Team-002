@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Search, Download } from 'lucide-react';
 import { adminApi, type AdminConnectionRow } from '@/api/admin';
+import { downloadCsv } from '@/utils/csv';
 
 export default function AdminConnections() {
   const [connections, setConnections] = useState<AdminConnectionRow[]>([]);
@@ -20,15 +21,34 @@ export default function AdminConnections() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function handleExportCsv() {
+  function handleExportCsv() {
+    const rows: unknown[][] = [
+      [
+        'relationship_id',
+        'student',
+        'student_email',
+        'mentor',
+        'mentor_email',
+        'status',
+        'sessions_total',
+        'sessions_completed',
+        'last_session_at',
+      ],
+      ...connections.map((row) => [
+        row.relationship.id,
+        row.student?.display_name || '',
+        row.student?.email || '',
+        row.mentor?.display_name || '',
+        row.mentor?.email || '',
+        row.relationship.status,
+        row.session_summary?.total || 0,
+        row.session_summary?.completed || 0,
+        row.last_session_at || '',
+      ]),
+    ];
+
     try {
-      const blob = await adminApi.exportCsv();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'mentorlink_participants.csv';
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadCsv('allotments.csv', rows);
     } catch {
       setError('Failed to export CSV.');
     }

@@ -54,6 +54,26 @@ export interface AdminMentorRow {
   bio?: string | null;
 }
 
+export interface AdminBrief {
+  id?: string;
+  display_name?: string | null;
+  email?: string | null;
+}
+
+export interface AdminProgressReport {
+  id: string;
+  relationship_id?: string;
+  goal_title?: string | null;
+  milestone?: string | null;
+  notes?: string | null;
+  progress_percent?: number | null;
+  task_completed?: boolean;
+  overall_progress?: string | null;
+  created_at?: string | null;
+  student?: AdminBrief | null;
+  mentor?: AdminBrief | null;
+}
+
 export interface AdminConnectionRow {
   relationship: {
     id: string;
@@ -130,8 +150,21 @@ export const adminApi = {
       }>('/v1/admin/connections', { params: { per_page: 100, ...params } })
       .then((r) => r.data.data),
 
-  getReportsSummary: () =>
-    apiClient.get<{ data: Record<string, unknown> }>('/v1/admin/reports/summary').then((r) => r.data.data),
+  getReportsSummary: (params?: { from?: string; to?: string }) =>
+    apiClient
+      .get<{ data: Record<string, unknown> }>('/v1/admin/reports/summary', { params })
+      .then((r) => r.data.data),
+
+  getProgressReports: (params?: { overall_progress?: string; page?: number; per_page?: number }) =>
+    apiClient
+      .get<{
+        data: {
+          reports: AdminProgressReport[];
+          session_feedback: Record<string, unknown>[];
+          pagination: Record<string, unknown>;
+        };
+      }>('/v1/admin/progress-reports', { params })
+      .then((r) => r.data.data),
 
   getDashboardActivity: (params: {
     year: number;
@@ -143,9 +176,9 @@ export const adminApi = {
       .get<{ data: DashboardActivityResponse }>('/v1/admin/dashboard/activity', { params })
       .then((r) => r.data.data),
 
-  exportCsv: () =>
+  exportCsv: (params?: { from?: string; to?: string }) =>
     apiClient
-      .get<Blob>('/v1/admin/reports/export.csv', { responseType: 'blob' })
+      .get<Blob>('/v1/admin/reports/export.csv', { params, responseType: 'blob' })
       .then((r) => r.data),
 
   getReallotmentRequests: () =>

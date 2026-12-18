@@ -17,6 +17,7 @@ import {
   type AdminParticipant,
   type HeatmapCell,
 } from '@/api/admin';
+import { downloadBlob } from '@/utils/csv';
 
 type TermId = 'jan' | 'may' | 'sep';
 type YearId = 2024 | 2025 | 2026;
@@ -124,13 +125,13 @@ export default function AdminDashboard() {
   });
 
   async function handleExport() {
-    const blob = await adminApi.exportCsv();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'mentorlink_participants.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const blob = await adminApi.exportCsv();
+      const term = selectedTerm === 'sep' ? 'sept' : selectedTerm;
+      downloadBlob(`participants_${term}_term_${selectedYear}.csv`, blob);
+    } catch {
+      // Keep the dashboard usable if the export is unavailable.
+    }
   }
 
   return (
