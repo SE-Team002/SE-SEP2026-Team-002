@@ -4,6 +4,8 @@ The web app for MentorLink. React, TypeScript, Vite, and Tailwind.
 
 ## Run
 
+The backend must be on port 8000. This app has no mock data.
+
 ```bash
 npm install
 npm run dev
@@ -11,14 +13,16 @@ npm run dev
 
 http://localhost:5173
 
-The login page has three buttons, Student, Mentor, and Admin, so you can open each portal without the API. When a backend is on port 8000, requests to `/api` are proxied there. Until then the pages read mock data.
+Vite proxies `/api` and the chat WebSocket to the backend. After `seed_demo.py`, the Student, Mentor, and Admin buttons on the login page sign in with the demo accounts.
 
-`npm run build` typechecks and builds. `npm run preview` serves that build.
+`npm run build` typechecks and builds. `npm run preview` serves that build. `npm run lint` and `npm run test` run ESLint and Vitest.
 
 ## Routes
 
 Students use `/dashboard/student`. Mentors use `/dashboard/mentor`. Admins use `/dashboard/admin`. The shorter `/student`, `/mentor`, and `/admin` paths still work.
 
-A match is not active until an admin approves it. Messages are meant to stay between the student and the mentor.
+- Students: Dashboard, Discover, Mentorship, Messages, plus profile from the header.
+- Mentors: Dashboard, Mentees, Allotments, Messages.
+- Admins: Ecosystem, Allotments, Reallotments, Mentors Pool, Users Directory, Executive Reports.
 
-The student Guide ranks alumni on the device from the goal text and the profile skills. It only suggests names.
+When a mentor accepts a request, the mentorship starts immediately. Messages stay between the student and the mentor. The student skill radar is hidden until the mentor turns on **Show on dashboard**. Spark sits on the student and mentor dashboards and talks to the backend helper.

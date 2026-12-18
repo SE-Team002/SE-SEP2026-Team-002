@@ -2,7 +2,7 @@
 
 Course project for Software Engineering, September 2026. IIT Madras Online BS.
 
-Team name is Tech Titans. Team code is SE-SEP2026-Team-002. This repository holds both the frontend (`frontend/`) and the backend API (`backend/`).
+Team name is Tech Titans. Team code is SE-SEP2026-Team-002. This repository holds both the frontend (`frontend/`) and the backend API (`backend/`). Source: [SE-Team002/SE-SEP2026-Team-002](https://github.com/SE-Team002/SE-SEP2026-Team-002).
 
 MentorLink is for BS Data Science students who want a mentor, and for alumni who take them on. A student writes what they need help with and sends a request to a mentor. When the mentor accepts, the mentorship becomes active straight away. A student can have only one active mentor at a time. Chat between a student and a mentor stays private, and admins cannot read it.
 
@@ -44,6 +44,8 @@ Open http://localhost:5173. Vite forwards `/api` and the chat WebSocket to the b
 
 `npm run build` makes the production build (`npm run lint` and `npm run test` run ESLint and Vitest). Backend tests: `cd backend && python -m pytest`. API docs are served at http://localhost:8000/api/docs.
 
+Spark (the dashboard helper) and the AI session-prep / plan / study-guide drafts need `ANTHROPIC_API_KEY` in `backend/.env`. The key stays on the server.
+
 ## Branching
 
 - **`main`** is the integrated branch for backend and frontend.
@@ -51,11 +53,13 @@ Open http://localhost:5173. Vite forwards `/api` and the chat WebSocket to the b
 
 ## What is on the screens
 
-- **Students:** dashboard, profile and CV upload, mentor discovery with suggested mentors, requests, the active mentorship (sessions, progress, reallotment request), and real-time messages with attachments.
-- **Mentors:** dashboard, profile and availability, incoming requests, mentees, sessions and progress reports, and messages.
-- **Admins:** dashboard and activity heatmap, connections, reallotments, mentors (add, verify, edit, suspend), users, reports and CSV export.
+- **Students:** dashboard, profile and CV upload, mentor discovery with suggested mentors, requests, the active mentorship (sessions, progress, reallotment request), session prep, and real-time messages with attachments. The skill radar appears on the dashboard only after the mentor turns on **Show on dashboard**.
+- **Mentors:** dashboard, profile and availability, incoming requests, mentees, sessions and progress reports, skill radar, AI session-plan and study-guide drafts, and messages.
+- **Admins:** dashboard and activity heatmap, connections, reallotments, mentors (add, verify, edit, suspend), users, reports and CSV/PDF export.
 
 Mentor suggestions combine rule-based overlap (skills, goals, time slots) with text similarity from the `all-MiniLM-L6-v2` embedding model, computed on the backend.
+
+Spark is grounded in the selected mentorship dossier. It does not read another student's notes.
 
 The UI has a light theme and a dark theme.
 

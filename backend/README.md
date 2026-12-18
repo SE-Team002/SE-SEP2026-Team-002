@@ -48,6 +48,13 @@ GOOGLE_ALLOWED_DOMAIN=iitm.ac.in
 
 The frontend reads the public client ID from `GET /api/auth/google/config`. No Google client secret is required for the ID-token flow.
 
+For Spark and the AI drafts (session prep, session plan, study guides), set an Anthropic key. The key is never sent to the browser:
+
+```env
+ANTHROPIC_API_KEY=your-key
+ANTHROPIC_MODEL=claude-haiku-4-5
+```
+
 ### 4. Apply Migrations and Run the Development Server
 
 ```bash
@@ -130,6 +137,21 @@ All documentation endpoints are also available under `/api/v1`. For example, ope
 | `/api/v1/mentorship-requests/{id}/mentor-decision` | POST | Mentor accepts or declines a request |
 
 The workflow is `pending_mentor` → `approved` or `rejected`. When the mentor accepts, the mentorship becomes active straight away and the mentor's active mentee count increases.
+
+---
+
+## ✨ Spark and mentoring drafts
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/v1/assistant/chat` | POST | Spark answers from the selected mentorship dossier |
+| `/api/v1/dashboard/me/skill-bridge` | GET | Skill radar for the signed-in pair |
+| `/api/v1/mentorships/{id}/skill-bridge-visibility` | POST | Mentor shows or hides the radar on the student dashboard |
+| `/api/v1/mentorships/{id}/session-prep/ai-draft` | POST | Draft a session-prep message and questions |
+| `/api/v1/mentorships/{id}/session-plan/ai-suggest` | POST | Mentor-only next-session title, objective, and agenda |
+| `/api/v1/mentorships/{id}/study-guides/ai-suggest` | POST | Mentor-only study-guide suggestions |
+
+These AI routes need `ANTHROPIC_API_KEY`. Spark only uses the selected pair; it does not send another student's notes to the model.
 
 ---
 
