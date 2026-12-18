@@ -17,7 +17,8 @@ import {
   type AdminParticipant,
   type HeatmapCell,
 } from '@/api/admin';
-import { downloadBlob } from '@/utils/csv';
+import { openProfessionalReport } from '@/utils/professionalReport';
+import { participantsReportDoc } from '@/utils/reportDocuments';
 
 type TermId = 'jan' | 'may' | 'sep';
 type YearId = 2024 | 2025 | 2026;
@@ -126,9 +127,8 @@ export default function AdminDashboard() {
 
   async function handleExport() {
     try {
-      const blob = await adminApi.exportCsv();
-      const term = selectedTerm === 'sep' ? 'sept' : selectedTerm;
-      downloadBlob(`participants_${term}_term_${selectedYear}.csv`, blob);
+      const pack = await adminApi.getParticipantsPack();
+      await openProfessionalReport(participantsReportDoc(pack));
     } catch {
       // Keep the dashboard usable if the export is unavailable.
     }
@@ -147,7 +147,7 @@ export default function AdminDashboard() {
           </span>
           <button type="button" onClick={handleExport} className="btn-primary py-2 px-3.5 cursor-pointer flex items-center gap-1.5 text-xs">
             <Download size={14} />
-            <span>Download CSV</span>
+            <span>Download report</span>
           </button>
         </div>
       </div>

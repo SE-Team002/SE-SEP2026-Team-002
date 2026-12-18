@@ -62,6 +62,7 @@ def test_student_cannot_access_mentor_or_admin_endpoints(client, app):
         "/api/v1/admin/reallotment-requests",
         "/api/v1/admin/participants",
         "/api/v1/admin/reports/summary",
+        "/api/v1/admin/reports/executive-pack",
     ]
 
     for path in admin_only_endpoints:

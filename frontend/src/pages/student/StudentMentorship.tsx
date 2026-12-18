@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  Download,
   MessageSquare,
   RefreshCw,
   TrendingUp,
@@ -38,6 +39,8 @@ import {
   parseFinalReport,
 } from '@/utils/mentorshipReport';
 import { mergeProgressTasks } from '@/utils/progressTasks';
+import { openProfessionalReport } from '@/utils/professionalReport';
+import { studentSummaryDoc } from '@/utils/reportDocuments';
 import {
   getConcludedTiming,
   getSessionDisplayStatus,
@@ -376,6 +379,7 @@ export default function StudentMentorship() {
   >('scheduling_conflict');
   const [reallotReason, setReallotReason] = useState('');
   const [submittingReallot, setSubmittingReallot] = useState(false);
+  const [exportingSummary, setExportingSummary] = useState(false);
 
   async function loadAll() {
     setLoading(true);
@@ -580,6 +584,30 @@ export default function StudentMentorship() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              setExportingSummary(true);
+              setActionError('');
+              try {
+                const pack = await studentsApi.getMeMentorshipSummary();
+                await openProfessionalReport(studentSummaryDoc(pack));
+              } catch (err: unknown) {
+                const message =
+                  (err as { response?: { data?: { message?: string } }; message?: string })?.response
+                    ?.data?.message ||
+                  (err as { message?: string })?.message ||
+                  'Unable to prepare your mentoring summary.';
+                setActionError(message);
+              } finally {
+                setExportingSummary(false);
+              }
+            }}
+            disabled={exportingSummary}
+            className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            <Download size={13} /> {exportingSummary ? 'Preparing…' : 'Download summary'}
+          </button>
           <button
             type="button"
             onClick={() => setShowReallotModal(true)}

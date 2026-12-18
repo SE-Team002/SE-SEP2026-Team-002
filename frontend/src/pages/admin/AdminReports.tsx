@@ -12,7 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { adminApi } from '@/api/admin';
-import { downloadCsv } from '@/utils/csv';
+import { openProfessionalReport } from '@/utils/professionalReport';
+import { executiveReportDoc } from '@/utils/reportDocuments';
 
 type RangeKey = 'all' | 'term' | 'month';
 type NumberMap = Record<string, number>;
@@ -89,18 +90,6 @@ function rangeParams(range: RangeKey): { from?: string; to?: string } {
     from = new Date(now.getFullYear(), termStart, 1);
   }
   return { from: from.toISOString(), to: now.toISOString() };
-}
-
-function executiveSummaryFilename(range: RangeKey): string {
-  const now = new Date();
-  if (range === 'all') return 'executive_summary_all_time.csv';
-  if (range === 'month') {
-    const month = now.toLocaleString('en-US', { month: 'short' }).toLowerCase();
-    return `executive_summary_month_${month}.csv`;
-  }
-  const month = now.getMonth();
-  const term = month < 4 ? 'jan' : month < 8 ? 'may' : 'sept';
-  return `executive_summary_${term}_term.csv`;
 }
 
 function topEntries(map: NumberMap, limit = 5): Array<[string, number]> {
@@ -204,6 +193,7 @@ export default function AdminReports() {
   const [recentReports, setRecentReports] = useState<ProgressRow[]>([]);
   const [range, setRange] = useState<RangeKey>('term');
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -235,50 +225,21 @@ export default function AdminReports() {
     };
   }, [range]);
 
-  function handleExport() {
-    if (!summary) return;
-    const rangeMeta = (summary.range || {}) as Record<string, unknown>;
-    const rows: unknown[][] = [
-      ['Metric', 'Value'],
-      ['Report', 'Executive summary'],
-      ['Window', rangeLabel],
-      ['From', rangeMeta.from || 'All time'],
-      ['To', rangeMeta.to || 'All time'],
-      ['Generated at', summary.generated_at || ''],
-      ['Participants', totalUsers],
-      ['Students', totalStudents],
-      ['Mentors', totalMentors],
-      ['Students with active mentor', matchedStudents],
-      ['Mentors available', mentorsAvailable],
-      ['Mentors at capacity', mentorsAtCapacity],
-      ['New users', toNumber(newUsers.total)],
-      ['New students', toNumber(newUsers.students)],
-      ['New mentors', toNumber(newUsers.mentors)],
-      ['Active pairs', activePairs],
-      ...connectionRows.map((row) => [`Connections: ${row.label}`, row.value]),
-      ['Sessions total', totalSessions],
-      ['Sessions completed', completedSessions],
-      ['Attendance confirmed', confirmedSessions],
-      ['Feedback logged', feedbackLogged],
-      ['Attendance rate', `${sessionAttendance}%`],
-      ['Progress reports', totalProgressReports],
-      ['Progress on track', toNumber(progress.on_track)],
-      ['Progress needs attention', toNumber(progress.needs_attention)],
-      ['Progress excellent', toNumber(progress.excellent)],
-      ...topEntries(studentDomains).map(([domain, count]) => [
-        `Student domain: ${titleCase(domain)}`,
-        count,
-      ]),
-      ...topEntries(mentorIndustries).map(([industry, count]) => [
-        `Mentor industry: ${titleCase(industry)}`,
-        count,
-      ]),
-    ];
-
+  async function handleExport() {
+    setExporting(true);
+    setError('');
     try {
-      downloadCsv(executiveSummaryFilename(range), rows);
-    } catch {
-      setError('Failed to download CSV export.');
+      const pack = await adminApi.getExecutivePack(rangeParams(range));
+      await openProfessionalReport(executiveReportDoc(pack, rangeLabel));
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data
+          ?.message ||
+        (err as { message?: string })?.message ||
+        'Failed to prepare the executive report.';
+      setError(message);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -346,9 +307,10 @@ export default function AdminReports() {
           <button
             type="button"
             onClick={handleExport}
+            disabled={exporting || loading}
             className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 shrink-0"
           >
-            <Download size={14} /> Export summary
+            <Download size={14} /> {exporting ? 'Preparing report…' : 'Export summary'}
           </button>
         </div>
       </div>

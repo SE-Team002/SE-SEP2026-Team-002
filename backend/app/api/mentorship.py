@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from flask import request
 
 from app.api import api_bp
-from app.extensions import db
+from app.extensions import db, limiter
+from app.services.report_packs import student_summary_pack
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
 from app.models.user import User
@@ -89,6 +90,14 @@ def student_active_mentorship():
             "sessions": [session_brief(session) for session in sessions],
         }
     )
+
+
+@api_bp.route("/students/me/mentorship-summary", methods=["GET"])
+@limiter.limit("8 per minute")
+@roles_required("student")
+def student_mentorship_summary():
+    """Return this student's mentoring summary for a branded download."""
+    return success(data=student_summary_pack(current_user()))
 
 
 # ----------------------------------------------------------

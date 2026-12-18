@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   MessageSquare,
   MessageSquareText,
   Sparkles,
@@ -45,6 +46,8 @@ import {
   parseFinalReport,
 } from '@/utils/mentorshipReport';
 import { mergeProgressTasks, type DashboardTaskItem } from '@/utils/progressTasks';
+import { openProfessionalReport } from '@/utils/professionalReport';
+import { studentSummaryDoc } from '@/utils/reportDocuments';
 import { getJoinWindowUnlockDate, isJoinSessionWindowOpen } from '@/utils/sessionStatus';
 import {
   buildStudentSessionAlerts,
@@ -94,6 +97,8 @@ export default function StudentDashboard() {
   const [pendingSessions, setPendingSessions] = useState<PendingAttendanceSession[]>([]);
   const [modalSession, setModalSession] = useState<PendingAttendanceSession | null>(null);
   const [skillBridgeShared, setSkillBridgeShared] = useState(false);
+  const [exportingSummary, setExportingSummary] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [subpageState, setSubpageState] = useState<{
     open: boolean;
     tab: StudentSubpageTab;
@@ -384,6 +389,31 @@ export default function StudentDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  setExportingSummary(true);
+                  setExportError('');
+                  try {
+                    const pack = await studentsApi.getMeMentorshipSummary();
+                    await openProfessionalReport(studentSummaryDoc(pack));
+                  } catch (err: unknown) {
+                    const message =
+                      (err as { response?: { data?: { message?: string } }; message?: string })?.response
+                        ?.data?.message ||
+                      (err as { message?: string })?.message ||
+                      'Unable to prepare your mentoring summary.';
+                    setExportError(message);
+                  } finally {
+                    setExportingSummary(false);
+                  }
+                }}
+                disabled={exportingSummary}
+                className="btn-primary py-2 px-3 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download size={13} />
+                {exportingSummary ? 'Preparing…' : 'Download summary'}
+              </button>
               <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3 text-xs font-bold">
                 Message Mentor
               </Link>
@@ -506,6 +536,8 @@ export default function StudentDashboard() {
         onDismiss={handleDismissAlert}
         onDismissAll={handleDismissAllAlerts}
       />
+
+      {exportError && <div className="card p-4 text-xs text-red-600 dark:text-red-400">{exportError}</div>}
 
       {pendingAllotmentMentor && !relationshipId && (
         <div className="card p-4 border-l-4 border-l-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

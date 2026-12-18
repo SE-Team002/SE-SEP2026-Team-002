@@ -182,6 +182,11 @@ export const studentsApi = {
       .get<{ data: { requests: BackendMentorshipRequest[] } }>('/v1/students/me/mentorship-requests')
       .then((r) => r.data.data.requests || []),
 
+  getMeMentorshipSummary: () =>
+    apiClient
+      .get<{ data: Record<string, unknown> }>('/v1/students/me/mentorship-summary')
+      .then((r) => r.data.data),
+
   getMeMentorship: () =>
     apiClient
       .get<{

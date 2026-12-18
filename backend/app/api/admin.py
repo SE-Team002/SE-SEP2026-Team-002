@@ -10,7 +10,8 @@ from functools import wraps
 from flask import Response, request
 
 from app.api import api_bp
-from app.services import admin_connections, admin_reports, admin_users
+from app.extensions import limiter
+from app.services import admin_connections, admin_reports, admin_users, report_packs
 from app.services.admin_common import AdminError
 from app.services.matching import run_batch_allotment
 from app.utils.auth import current_user, roles_required
@@ -174,6 +175,28 @@ def list_connections():
 def reports_summary():
     date_from, date_to = _date_range()
     return success(data=admin_reports.reports_summary(date_from, date_to))
+
+
+@api_bp.route("/admin/reports/executive-pack", methods=["GET"])
+@limiter.limit("8 per minute")
+@admin_route
+def executive_report_pack():
+    date_from, date_to = _date_range()
+    return success(data=report_packs.executive_pack(date_from, date_to))
+
+
+@api_bp.route("/admin/reports/participants-pack", methods=["GET"])
+@limiter.limit("8 per minute")
+@admin_route
+def participants_report_pack():
+    return success(data=report_packs.participants_pack(current_user()))
+
+
+@api_bp.route("/admin/reports/allotments-pack", methods=["GET"])
+@limiter.limit("8 per minute")
+@admin_route
+def allotments_report_pack():
+    return success(data=report_packs.allotments_pack())
 
 
 @api_bp.route("/admin/progress-reports", methods=["GET"])

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Search, Download } from 'lucide-react';
 import { adminApi, type AdminConnectionRow } from '@/api/admin';
-import { downloadCsv } from '@/utils/csv';
+import { openProfessionalReport } from '@/utils/professionalReport';
+import { allotmentsReportDoc } from '@/utils/reportDocuments';
 
 export default function AdminConnections() {
   const [connections, setConnections] = useState<AdminConnectionRow[]>([]);
@@ -21,36 +22,12 @@ export default function AdminConnections() {
       .finally(() => setLoading(false));
   }, []);
 
-  function handleExportCsv() {
-    const rows: unknown[][] = [
-      [
-        'relationship_id',
-        'student',
-        'student_email',
-        'mentor',
-        'mentor_email',
-        'status',
-        'sessions_total',
-        'sessions_completed',
-        'last_session_at',
-      ],
-      ...connections.map((row) => [
-        row.relationship.id,
-        row.student?.display_name || '',
-        row.student?.email || '',
-        row.mentor?.display_name || '',
-        row.mentor?.email || '',
-        row.relationship.status,
-        row.session_summary?.total || 0,
-        row.session_summary?.completed || 0,
-        row.last_session_at || '',
-      ]),
-    ];
-
+  async function handleExportCsv() {
     try {
-      downloadCsv('allotments.csv', rows);
+      const pack = await adminApi.getAllotmentsPack();
+      await openProfessionalReport(allotmentsReportDoc(pack));
     } catch {
-      setError('Failed to export CSV.');
+      setError('Failed to prepare the allotment report.');
     }
   }
 
@@ -78,7 +55,7 @@ export default function AdminConnections() {
           </p>
         </div>
         <button type="button" onClick={handleExportCsv} className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 shrink-0">
-          <Download size={14} /> Export CSV
+          <Download size={14} /> Export report
         </button>
       </div>
 

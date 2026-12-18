@@ -181,6 +181,21 @@ export const adminApi = {
       .get<Blob>('/v1/admin/reports/export.csv', { params, responseType: 'blob' })
       .then((r) => r.data),
 
+  getExecutivePack: (params?: { from?: string; to?: string }) =>
+    apiClient
+      .get<{ data: Record<string, unknown> }>('/v1/admin/reports/executive-pack', { params })
+      .then((r) => r.data.data),
+
+  getParticipantsPack: () =>
+    apiClient
+      .get<{ data: Record<string, unknown> }>('/v1/admin/reports/participants-pack')
+      .then((r) => r.data.data),
+
+  getAllotmentsPack: () =>
+    apiClient
+      .get<{ data: Record<string, unknown> }>('/v1/admin/reports/allotments-pack')
+      .then((r) => r.data.data),
+
   getReallotmentRequests: () =>
     apiClient
       .get<{ data: { reallotment_requests: Record<string, unknown>[] } }>('/v1/admin/reallotment-requests')
