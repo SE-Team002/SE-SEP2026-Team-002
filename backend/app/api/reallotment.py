@@ -1,5 +1,6 @@
 """Student reallotment requests and admin decisions."""
 
+import uuid
 from datetime import datetime, timezone
 
 from flask import request
@@ -39,11 +40,53 @@ REASON_CATEGORIES = [
 ]
 
 
+def _reserved_counts():
+    """Mentor id -> slots already spoken for but not yet in active_mentee_count.
+
+    That is open requests in the mentor's inbox plus pending allotments created
+    by earlier reallotments. "accepted" requests are not counted because they
+    are already in active_mentee_count.
+    """
+    request_rows = (
+        db.session.query(MentorshipRequest.mentor_id, db.func.count(MentorshipRequest.id))
+        .filter(MentorshipRequest.status == "submitted")
+        .group_by(MentorshipRequest.mentor_id)
+        .all()
+    )
+    reserved = {str(mid): cnt for mid, cnt in request_rows}
+    for mid, cnt in pending_allotment_counts().items():
+        reserved[mid] = reserved.get(mid, 0) + cnt
+    return reserved
+
+
+def _preferred_mentor_problem(mentor, current_mentor_id, reserved=None):
+    """Why ``mentor`` cannot be allotted right now, or None if they can."""
+    profile = getattr(mentor, "mentor_profile", None) if mentor is not None else None
+    if (
+        profile is None
+        or enum_value(mentor.role) != "mentor"
+        or enum_value(mentor.account_status) != "active"
+        or not profile.is_verified
+    ):
+        return "The preferred mentor is not an active, verified mentor."
+    if str(mentor.id) == str(current_mentor_id):
+        return "The preferred mentor must be different from the current mentor."
+    if not profile.is_available:
+        return "The preferred mentor is not taking new mentees right now."
+    if reserved is None:
+        reserved = _reserved_counts()
+    taken = (profile.active_mentee_count or 0) + reserved.get(str(mentor.id), 0)
+    if taken >= (profile.max_mentees or 0):
+        return "The preferred mentor has no free mentee slot right now."
+    return None
+
+
 def _request_brief(item):
     return {
         "id": str(item.id),
         "student_id": str(item.student_id),
         "current_mentor_id": str(item.current_mentor_id),
+        "preferred_mentor_id": str(item.preferred_mentor_id) if item.preferred_mentor_id else None,
         "reason_category": item.reason_category,
         "detailed_justification": item.detailed_justification,
         "status": enum_value(item.status),
@@ -57,6 +100,26 @@ def _admin_brief(item):
     data = _request_brief(item)
     data["student"] = student_brief(db.session.get(User, item.student_id))
     data["current_mentor"] = mentor_brief(db.session.get(User, item.current_mentor_id))
+    data["preferred_mentor"] = None
+    if item.preferred_mentor_id:
+        preferred = db.session.get(User, item.preferred_mentor_id)
+        brief = mentor_brief(preferred)
+        if brief is not None:
+            profile = preferred.mentor_profile
+            problem = (
+                _preferred_mentor_problem(preferred, item.current_mentor_id)
+                if enum_value(item.status) == "pending_review"
+                else None
+            )
+            brief.update(
+                {
+                    "active_mentee_count": (profile.active_mentee_count or 0) if profile else 0,
+                    "max_mentees": (profile.max_mentees or 0) if profile else 0,
+                    "can_allot": problem is None,
+                    "unavailable_reason": problem,
+                }
+            )
+        data["preferred_mentor"] = brief
     return data
 
 
@@ -100,6 +163,17 @@ def create_reallotment_request(relationship_id):
     if len(justification) > 2000:
         return error("detailed_justification cannot exceed 2000 characters.", 400)
 
+    preferred_mentor = None
+    raw_preferred = str(data.get("preferred_mentor_id") or "").strip()
+    if raw_preferred:
+        try:
+            preferred_mentor = db.session.get(User, uuid.UUID(raw_preferred))
+        except ValueError:
+            return error("preferred_mentor_id must be a valid mentor id.", 400)
+        problem = _preferred_mentor_problem(preferred_mentor, relationship.mentor_id)
+        if problem:
+            return error(problem, 400)
+
     open_request = (
         ReallotmentRequest.query
         .filter_by(
@@ -121,6 +195,7 @@ def create_reallotment_request(relationship_id):
         current_mentor_id=relationship.mentor_id,
         reason_category=reason_category,
         detailed_justification=justification,
+        preferred_mentor_id=preferred_mentor.id if preferred_mentor else None,
         status="pending_review",
     )
 
@@ -134,6 +209,7 @@ def create_reallotment_request(relationship_id):
         details={
             "relationship_id": str(relationship.id),
             "reason_category": reason_category,
+            "preferred_mentor_id": str(preferred_mentor.id) if preferred_mentor else None,
         },
     )
     notifications.on_reallotment_requested(user, relationship.mentor_id)
@@ -195,6 +271,7 @@ def approve_reallotment(request_id):
 
     data = json_body() or {}
     admin_notes = str(data.get("admin_notes") or "").strip() or None
+    use_preferred = data.get("use_preferred") is True
 
     relationship = (
         MentorshipRelationship.query
@@ -209,42 +286,41 @@ def approve_reallotment(request_id):
     if relationship is None:
         return error("Active mentorship for this request was not found.", 409)
 
-    candidates = (
-        User.query
-        .join(MentorProfile, MentorProfile.user_id == User.id)
-        .filter(
-            User.role == "mentor",
-            User.account_status == "active",
-            User.id != item.current_mentor_id,
-            MentorProfile.is_available.is_(True),
-            MentorProfile.is_verified.is_(True),
-            MentorProfile.active_mentee_count < MentorProfile.max_mentees,
-        )
-        .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
-        .with_for_update()
-        .all()
-    )
-
-    # Slots already spoken for: open requests in the mentor's inbox plus
-    # pending allotments created by earlier reallotments. "accepted" requests
-    # are not counted because they are already in active_mentee_count.
-    request_rows = (
-        db.session.query(MentorshipRequest.mentor_id, db.func.count(MentorshipRequest.id))
-        .filter(MentorshipRequest.status == "submitted")
-        .group_by(MentorshipRequest.mentor_id)
-        .all()
-    )
-    reserved_counts = {str(mid): cnt for mid, cnt in request_rows}
-    for mid, cnt in pending_allotment_counts().items():
-        reserved_counts[mid] = reserved_counts.get(mid, 0) + cnt
-
+    reserved_counts = _reserved_counts()
     new_mentor = None
-    for candidate in candidates:
-        m_prof = candidate.mentor_profile
-        reserved = reserved_counts.get(str(candidate.id), 0)
-        if (m_prof.active_mentee_count or 0) + reserved < (m_prof.max_mentees or 0):
-            new_mentor = candidate
-            break
+
+    if use_preferred:
+        if not item.preferred_mentor_id:
+            return error("This request has no preferred mentor.", 400)
+        preferred = (
+            User.query.filter(User.id == item.preferred_mentor_id).with_for_update().first()
+        )
+        problem = _preferred_mentor_problem(preferred, item.current_mentor_id, reserved_counts)
+        if problem:
+            return error(problem, 409)
+        new_mentor = preferred
+    else:
+        candidates = (
+            User.query
+            .join(MentorProfile, MentorProfile.user_id == User.id)
+            .filter(
+                User.role == "mentor",
+                User.account_status == "active",
+                User.id != item.current_mentor_id,
+                MentorProfile.is_available.is_(True),
+                MentorProfile.is_verified.is_(True),
+                MentorProfile.active_mentee_count < MentorProfile.max_mentees,
+            )
+            .order_by(MentorProfile.active_mentee_count.asc(), User.id.asc())
+            .with_for_update()
+            .all()
+        )
+        for candidate in candidates:
+            m_prof = candidate.mentor_profile
+            reserved = reserved_counts.get(str(candidate.id), 0)
+            if (m_prof.active_mentee_count or 0) + reserved < (m_prof.max_mentees or 0):
+                new_mentor = candidate
+                break
 
     if new_mentor is None:
         return error("No available mentor is currently able to take a new mentee.", 409)
@@ -288,6 +364,7 @@ def approve_reallotment(request_id):
             "student_id": str(item.student_id),
             "old_mentor_id": str(item.current_mentor_id),
             "new_mentor_id": str(new_mentor.id),
+            "used_preferred_mentor": use_preferred,
             "old_relationship_id": str(relationship.id),
             "new_relationship_id": str(new_relationship.id),
         },

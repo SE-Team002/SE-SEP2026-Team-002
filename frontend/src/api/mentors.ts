@@ -60,6 +60,8 @@ export interface MentorAllotmentItem {
     current_position?: string | null;
     resume_url?: string | null;
   } | null;
+  /** The student asked for this mentor in their reallotment request. */
+  requested_by_student?: boolean;
 }
 
 export const mentorsApi = {

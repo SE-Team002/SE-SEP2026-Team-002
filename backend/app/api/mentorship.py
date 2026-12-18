@@ -7,7 +7,7 @@ from flask import request
 from app.api import api_bp
 from app.extensions import db, limiter
 from app.services.report_packs import student_summary_pack
-from app.models.relationship import MentorshipRelationship
+from app.models.relationship import MentorshipRelationship, ReallotmentRequest
 from app.models.session import MentorshipSession
 from app.models.user import User
 from app.services.mentorship import (
@@ -130,6 +130,17 @@ def mentor_allotments():
     query = query.order_by(MentorshipRelationship.started_at.desc())
     items, meta = paginate_query(query, page, per_page)
 
+    # Students who asked for this mentor in an approved reallotment request.
+    requested_by = {
+        str(student_id)
+        for (student_id,) in db.session.query(ReallotmentRequest.student_id)
+        .filter(
+            ReallotmentRequest.preferred_mentor_id == user.id,
+            ReallotmentRequest.status == "approved_reallotted",
+        )
+        .all()
+    }
+
     results = []
     for relationship in items:
         student = db.session.get(User, relationship.student_id)
@@ -137,6 +148,7 @@ def mentor_allotments():
             {
                 "relationship": relationship_brief(relationship),
                 "student": student_brief(student),
+                "requested_by_student": str(relationship.student_id) in requested_by,
             }
         )
 

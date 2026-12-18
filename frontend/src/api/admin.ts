@@ -201,9 +201,12 @@ export const adminApi = {
       .get<{ data: { reallotment_requests: Record<string, unknown>[] } }>('/v1/admin/reallotment-requests')
       .then((r) => r.data.data.reallotment_requests || []),
 
-  approveReallotment: (requestId: string, adminNotes?: string) =>
+  approveReallotment: (requestId: string, adminNotes?: string, usePreferred = false) =>
     apiClient
-      .post(`/v1/admin/reallotment-requests/${requestId}/approve`, adminNotes ? { admin_notes: adminNotes } : {})
+      .post(`/v1/admin/reallotment-requests/${requestId}/approve`, {
+        ...(adminNotes ? { admin_notes: adminNotes } : {}),
+        ...(usePreferred ? { use_preferred: true } : {}),
+      })
       .then((r) => r.data),
 
   declineReallotment: (requestId: string, reason: string) =>

@@ -280,11 +280,13 @@ export const mentorshipsApi = {
     relationshipId: string,
     reason_category: 'mentor_unresponsive' | 'domain_pivot' | 'scheduling_conflict' | 'lost_contact' | 'other',
     detailed_justification: string,
+    preferredMentorId?: string,
   ) =>
     apiClient
       .post(`/v1/mentorships/${relationshipId}/reallotment-requests`, {
         reason_category,
         detailed_justification,
+        ...(preferredMentorId ? { preferred_mentor_id: preferredMentorId } : {}),
       })
       .then((r) => r.data),
 };

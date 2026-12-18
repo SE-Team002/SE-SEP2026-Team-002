@@ -102,7 +102,7 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
         <p className="text-xs text-black/50 dark:text-white/50 py-2">No allotments are waiting for your decision.</p>
       ) : null}
 
-      {pending.map(({ relationship, student }) => (
+      {pending.map(({ relationship, student, requested_by_student }) => (
         <div key={relationship.id} className="p-4 rounded-2xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
@@ -113,6 +113,11 @@ export default function AllotmentInbox({ compact = false }: { compact?: boolean 
                 {student?.program && (
                   <span className="text-xs text-black/50 dark:text-white/50 font-mono">
                     ({student.program})
+                  </span>
+                )}
+                {requested_by_student && (
+                  <span className="badge-emerald px-2 py-0.5 text-[10px] font-semibold">
+                    Student requested you
                   </span>
                 )}
                 {student && (

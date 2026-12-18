@@ -102,6 +102,10 @@ class ReallotmentRequest(db.Model):
     current_mentor_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     reason_category = db.Column(db.String(100), nullable=False)  # e.g. mentor_unresponsive, domain_pivot
     detailed_justification = db.Column(db.Text, nullable=False)
+    # Optional mentor the student would like next; the admin decides whether to use it.
+    preferred_mentor_id = db.Column(
+        UUID(as_uuid=True), db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True
+    )
     status = db.Column(
         db.Enum('pending_review', 'approved_reallotted', 'declined', name='reallotment_status_enum'),
         default='pending_review'

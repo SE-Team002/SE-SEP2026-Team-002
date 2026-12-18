@@ -31,11 +31,11 @@ export default function AdminRequests() {
     loadRequests();
   }, []);
 
-  async function handleApprove(id: string) {
+  async function handleApprove(id: string, usePreferred = false) {
     setBusyId(id);
     setError('');
     try {
-      await adminApi.approveReallotment(id, notes[id]?.trim());
+      await adminApi.approveReallotment(id, notes[id]?.trim(), usePreferred);
       await loadRequests();
     } catch (err) {
       setError(errorMessage(err, 'Failed to approve mentor change.'));
@@ -87,12 +87,25 @@ export default function AdminRequests() {
             const status =
               rawStatus === 'pending_review' ? 'pending' : rawStatus === 'approved_reallotted' ? 'approved' : rawStatus;
             const student = (req.student as Record<string, unknown> | undefined) || {};
+            const preferred = req.preferred_mentor as Record<string, unknown> | null | undefined;
+            const preferredFree = Boolean(preferred?.can_allot);
             return (
               <div key={id} className="card p-5 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-bold text-sm">{String(student.display_name || req.student_id || 'Student')}</p>
                     <p className="text-black/60 dark:text-white/60 mt-0.5">{String(req.detailed_justification || req.reason_category || 'Mentor change requested')}</p>
+                    <p className="text-black/60 dark:text-white/60 mt-1">
+                      <span className="font-semibold text-black/80 dark:text-white/80">Preferred mentor:</span>{' '}
+                      {preferred
+                        ? `${String(preferred.display_name || 'Mentor')} · ${Number(preferred.active_mentee_count ?? 0)}/${Number(preferred.max_mentees ?? 0)} mentees`
+                        : 'No preference (auto-match)'}
+                    </p>
+                    {preferred && status === 'pending' && !preferredFree && (
+                      <p className="text-amber-700 dark:text-amber-300 mt-0.5">
+                        {String(preferred.unavailable_reason || 'The preferred mentor cannot take this student right now.')}
+                      </p>
+                    )}
                   </div>
                   <span className={status === 'approved' ? 'badge-emerald' : status === 'declined' ? 'badge-black' : 'badge-yellow'}>
                     {status}
@@ -107,13 +120,24 @@ export default function AdminRequests() {
                       placeholder="Add a note or reason for declining (at least 10 characters)"
                       className="input flex-1 text-xs"
                     />
+                    {preferred && (
+                      <button
+                        type="button"
+                        disabled={busyId === id || !preferredFree}
+                        title={preferredFree ? undefined : String(preferred.unavailable_reason || '')}
+                        onClick={() => handleApprove(id, true)}
+                        className="btn-primary py-1.5 px-3 flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <CheckCircle2 size={13} /> Approve with preferred
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busyId === id}
                       onClick={() => handleApprove(id)}
-                      className="btn-primary py-1.5 px-3 flex items-center gap-1 disabled:opacity-50"
+                      className={`${preferred ? 'btn-secondary' : 'btn-primary'} py-1.5 px-3 flex items-center gap-1 disabled:opacity-50`}
                     >
-                      <CheckCircle2 size={13} /> Approve
+                      <CheckCircle2 size={13} /> {preferred ? 'Approve with auto-match' : 'Approve'}
                     </button>
                     <button
                       type="button"

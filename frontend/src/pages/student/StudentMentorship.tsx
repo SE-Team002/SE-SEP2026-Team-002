@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { notificationsApi, type AppNotification } from '@/api/notifications';
-import { studentsApi, type BackendMentorshipRequest } from '@/api/students';
+import { studentsApi, type BackendMentorshipRequest, type SuggestedMentorItem } from '@/api/students';
 import { useOptionalAuth } from '@/context/AuthContext';
 import {
   mentorshipsApi,
@@ -380,6 +380,31 @@ export default function StudentMentorship() {
   const [reallotReason, setReallotReason] = useState('');
   const [submittingReallot, setSubmittingReallot] = useState(false);
   const [exportingSummary, setExportingSummary] = useState(false);
+  // Optional mentor the student would like next ('' = let the system match).
+  const [preferredMentorId, setPreferredMentorId] = useState('');
+  const [preferredOptions, setPreferredOptions] = useState<SuggestedMentorItem[]>([]);
+
+  // Load mentors with a free slot when the form opens, best match first.
+  useEffect(() => {
+    if (!showReallotModal) return;
+    let cancelled = false;
+    const currentMentorId = mentor?.id ? String(mentor.id) : '';
+    studentsApi
+      .browseMentors({ available: true, per_page: 100 })
+      .then((res) => {
+        if (cancelled) return;
+        const options = (res?.mentors || [])
+          .filter((m) => String(m.id) !== currentMentorId && m.remaining_request_slots > 0)
+          .sort((a, b) => (b.match_percent ?? 0) - (a.match_percent ?? 0));
+        setPreferredOptions(options);
+      })
+      .catch(() => {
+        if (!cancelled) setPreferredOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showReallotModal, mentor?.id]);
 
   async function loadAll() {
     setLoading(true);
@@ -477,10 +502,16 @@ export default function StudentMentorship() {
         String(relationship.id),
         reallotCategory,
         reallotReason.trim(),
+        preferredMentorId || undefined,
       );
       setShowReallotModal(false);
       setReallotReason('');
-      setActionMsg('Reallotment request submitted to admin review.');
+      setActionMsg(
+        preferredMentorId
+          ? 'Reallotment request submitted. Your preferred mentor will be considered during admin review.'
+          : 'Reallotment request submitted to admin review.',
+      );
+      setPreferredMentorId('');
     } catch (err) {
       setActionError(errorMessage(err, 'Failed to submit reallotment request.'));
     } finally {
@@ -898,6 +929,34 @@ export default function StudentMentorship() {
                 placeholder="Explain why you are requesting a reallotment (minimum 10 characters)..."
                 className="input resize-none"
               />
+              <div className="space-y-1">
+                <label htmlFor="reallot-preferred-mentor" className="label">
+                  Preferred new mentor (optional)
+                </label>
+                <select
+                  id="reallot-preferred-mentor"
+                  value={preferredMentorId}
+                  onChange={(e) => setPreferredMentorId(e.target.value)}
+                  className="input"
+                >
+                  <option value="">No preference, let the system match me</option>
+                  {preferredOptions.map((m) => (
+                    <option key={m.id} value={String(m.id)}>
+                      {[
+                        m.display_name,
+                        [m.current_role, m.company].filter(Boolean).join(' at '),
+                        `${m.match_percent ?? 0}% match`,
+                        `${m.remaining_request_slots} open`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-black/55 dark:text-white/55">
+                  The admin makes the final decision and may assign another mentor.
+                </p>
+              </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setShowReallotModal(false)} className="btn-secondary py-2 px-4">Cancel</button>
                 <button type="submit" disabled={submittingReallot} className="btn-primary py-2 px-4 disabled:opacity-50">
