@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
+  ChevronDown,
   ChevronRight,
   Sun,
   Moon,
@@ -300,6 +301,23 @@ export default function LandingPage() {
                 </div>
               </TiltStage>
             </div>
+          </div>
+
+          <div className="relative z-10 flex justify-center pb-2">
+            <button
+              type="button"
+              aria-label="Scroll down to explore more"
+              onClick={() => {
+                const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                document.getElementById('discovery')?.scrollIntoView({
+                  behavior: reduceMotion ? 'auto' : 'smooth',
+                  block: 'start',
+                });
+              }}
+              className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-emerald-900/25 bg-white/70 text-emerald-900 shadow-lg backdrop-blur-md transition-transform duration-300 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-300/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+            >
+              <ChevronDown size={22} aria-hidden="true" className="motion-safe:animate-bounce" />
+            </button>
           </div>
         </section>
 
