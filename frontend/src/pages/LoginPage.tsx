@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { portalHome } from '@/utils/routes';
+import { afterGoogleSignIn, portalHome } from '@/utils/routes';
 import { useTheme } from '@/context/ThemeContext';
 import {
   GraduationCap, Briefcase, ShieldCheck, Sun, Moon
@@ -72,9 +72,7 @@ export default function LoginPage() {
     setLoginError('');
     try {
       const session = await loginWithGoogle(idToken);
-      navigate(
-        session.isNewUser && session.user.role !== 'admin' ? '/onboarding' : portalHome(session.user.role),
-      );
+      navigate(afterGoogleSignIn(session));
     } catch (err: unknown) {
       const authError = err as { response?: { data?: { message?: string } }; message?: string };
       setLoginError(authError.response?.data?.message || authError.message || 'Google sign-in failed.');

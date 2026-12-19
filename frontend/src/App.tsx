@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
-import { portalHome } from '@/utils/routes';
+import { isAwaitingApproval, portalHome } from '@/utils/routes';
 
 // Auth & Public pages
 import LoginPage from '@/pages/LoginPage';
@@ -58,6 +58,8 @@ function PrivateRoute({ children, allowedRoles }: { children: React.ReactNode; a
   const { isAuthenticated, isLoading, user } = useAuth();
   if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-[#08090c]"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" /></div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
+  // A mentor awaiting approval can only finish onboarding.
+  if (isAwaitingApproval(user)) return <Navigate to="/onboarding" replace />;
   if (!allowedRoles.includes(user!.role)) return <Navigate to={portalHome(user!.role)} replace />;
   return <>{children}</>;
 }

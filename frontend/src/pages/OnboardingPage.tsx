@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { currentCohort } from '@/utils/cohort';
 import { useAuth } from '@/context/AuthContext';
-import { portalHome } from '@/utils/routes';
+import { isAwaitingApproval, portalHome } from '@/utils/routes';
 import BrandMark from '@/components/common/BrandMark';
 import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
@@ -57,7 +57,8 @@ function splitGoalAndNeeds(text: string): { goal: string; needs: string[] | null
 }
 
 export default function OnboardingPage() {
-  const { user, token, loginDemo } = useAuth();
+  const { user, token, loginDemo, logout } = useAuth();
+  const awaitingApproval = isAwaitingApproval(user);
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -326,6 +327,11 @@ export default function OnboardingPage() {
   async function handleCompleteAndGoDashboard() {
     setAuthError('');
     try {
+      if (awaitingApproval) {
+        // Nothing else opens until an admin approves the account.
+        await logout();
+        return;
+      }
       if (user && token) {
         navigate(portalHome(user.role));
         return;
@@ -586,6 +592,7 @@ export default function OnboardingPage() {
               mentorExpertise={mentorExpertise}
               authError={authError}
               mentorVerified={mentorVerified}
+              awaitingApproval={awaitingApproval}
               onEditMentorProfile={() => navigate('/dashboard/mentor/profile')}
               handleCompleteAndGoDashboard={handleCompleteAndGoDashboard}
             />

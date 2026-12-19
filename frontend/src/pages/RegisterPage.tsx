@@ -5,7 +5,7 @@ import { Sun, Moon } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
 import GoogleAuthButton from '@/components/common/GoogleAuthButton';
 import { useAuth } from '@/context/AuthContext';
-import { portalHome } from '@/utils/routes';
+import { afterGoogleSignIn } from '@/utils/routes';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -24,7 +24,7 @@ export default function RegisterPage() {
     setGoogleNotice('');
     try {
       const session = await loginWithGoogle(idToken, role);
-      navigate(session.isNewUser ? '/onboarding' : portalHome(session.user.role));
+      navigate(afterGoogleSignIn(session));
     } catch (err: unknown) {
       const authError = err as {
         response?: { data?: { message?: string; account_status?: string } };

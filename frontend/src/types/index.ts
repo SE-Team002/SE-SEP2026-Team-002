@@ -9,6 +9,8 @@ export interface User {
   role: UserRole;
   avatarUrl?: string;
   createdAt: string;
+  /** e.g. 'active', or 'pending_approval' for a mentor waiting for an admin. */
+  accountStatus?: string;
 }
 
 export interface AuthState {

@@ -4,7 +4,7 @@ import uuid
 from functools import wraps
 
 from flask import g
-from flask_jwt_extended import get_jwt_identity, jwt_required
+from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from app.extensions import db
 from app.models.user import User
@@ -26,6 +26,13 @@ def load_current_user():
     except (TypeError, ValueError, AttributeError):
         return None
     return db.session.get(User, user_id)
+
+
+# A mentor who signed up and awaits admin approval gets an onboarding-scoped
+# token. Endpoints they need to fill in their profile opt in with
+# ``@roles_required(..., allowed_statuses=ONBOARDING_STATUSES)``.
+ONBOARDING_SCOPE = "onboarding"
+ONBOARDING_STATUSES = ("active", "pending_approval")
 
 
 def roles_required(*roles, allowed_statuses=None):
@@ -61,7 +68,7 @@ def roles_required(*roles, allowed_statuses=None):
                     account_status=account_status,
                 )
 
-            if account_status != "active" and get_jwt().get("access_scope") != "onboarding":
+            if account_status != "active" and get_jwt().get("access_scope") != ONBOARDING_SCOPE:
                 return error(
                     "This token only allows onboarding.",
                     403,

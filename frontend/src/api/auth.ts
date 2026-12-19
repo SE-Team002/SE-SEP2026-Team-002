@@ -24,6 +24,7 @@ interface BackendUser {
   role: UserRole;
   created_at?: string;
   avatar_url?: string;
+  account_status?: string;
 }
 
 interface BackendTokenResponse {
@@ -40,6 +41,7 @@ function normalizeUser(user: BackendUser): User {
     role: user.role,
     createdAt: user.created_at || '',
     avatarUrl: user.avatar_url,
+    accountStatus: user.account_status,
   };
 }
 

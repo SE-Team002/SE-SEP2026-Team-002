@@ -16,7 +16,7 @@ from app.services.profiles import (
     student_completeness,
     user_completeness,
 )
-from app.utils.auth import current_user, enum_value, roles_required
+from app.utils.auth import ONBOARDING_STATUSES, current_user, enum_value, roles_required
 from app.utils.responses import error, success
 from app.utils.validation import json_body
 
@@ -70,7 +70,7 @@ def get_student_profile():
 # ----------------------------------------------------------
 
 @api_bp.route("/mentors/me/profile", methods=["PUT"])
-@roles_required("mentor")
+@roles_required("mentor", allowed_statuses=ONBOARDING_STATUSES)
 def upsert_mentor_profile():
     user = current_user()
     data = json_body()
@@ -90,7 +90,7 @@ def upsert_mentor_profile():
 # ----------------------------------------------------------
 
 @api_bp.route("/mentors/me/profile", methods=["GET"])
-@roles_required("mentor")
+@roles_required("mentor", allowed_statuses=ONBOARDING_STATUSES)
 def get_mentor_profile():
     user = current_user()
     profile = MentorProfile.query.filter_by(user_id=user.id).first()

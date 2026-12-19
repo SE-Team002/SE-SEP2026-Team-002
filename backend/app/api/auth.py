@@ -35,7 +35,13 @@ from app.services.profiles import user_completeness
 from app.services.google_auth import GoogleTokenError, verify_google_id_token
 from app.services import notifications
 from app.utils.audit import record_audit
-from app.utils.auth import current_role, current_user, roles_required
+from app.utils.auth import (
+    ONBOARDING_SCOPE,
+    ONBOARDING_STATUSES,
+    current_role,
+    current_user,
+    roles_required,
+)
 from app.utils.responses import error, success
 
 
@@ -456,15 +462,6 @@ def google_auth():
                     details={"role": "mentor", "provider": "google"},
                 )
                 notifications.on_mentor_registered(user)
-                db.session.commit()
-                return jsonify({
-                    "success": False,
-                    "message": (
-                        "Mentor sign-up received. An admin will review your account; "
-                        "you can sign in once it is approved."
-                    ),
-                    "account_status": "pending_approval",
-                }), 403
         elif is_admin_email and get_enum_value(user.role) != "admin":
             user.role = "admin"
             user.account_status = "active"
@@ -478,26 +475,30 @@ def google_auth():
                 "message": "This account does not have platform access."
             }), 403
 
-        if status != "active":
+        # A mentor awaiting approval may only fill in their profile: they get
+        # an onboarding-scoped session instead of being turned away.
+        onboarding_only = status == "pending_approval" and role == "mentor"
+        if status != "active" and not onboarding_only:
             return jsonify({
                 "success": False,
-                "message": (
-                    "Your mentor account is awaiting admin approval."
-                    if status == "pending_approval"
-                    else "Your account is not active."
-                ),
+                "message": "Your account is not active.",
                 "account_status": status
             }), 403
 
+        access_claims = {"role": role, "email": user.email, "provider": "google"}
+        refresh_claims = None
+        if onboarding_only:
+            access_claims["access_scope"] = ONBOARDING_SCOPE
+            refresh_claims = {"access_scope": ONBOARDING_SCOPE}
+
         access_token = create_access_token(
             identity=str(user.id),
-            additional_claims={
-                "role": role,
-                "email": user.email,
-                "provider": "google",
-            }
+            additional_claims=access_claims,
         )
-        refresh_token = create_refresh_token(identity=str(user.id))
+        refresh_token = create_refresh_token(
+            identity=str(user.id),
+            additional_claims=refresh_claims,
+        )
 
         record_audit(
             "auth.google_register" if is_new_user else "auth.google_login",
@@ -510,12 +511,19 @@ def google_auth():
 
         response = jsonify({
             "success": True,
-            "message": "Google authentication successful.",
+            "message": (
+                "Mentor sign-up received. Complete your profile; an admin will review "
+                "your account and you can use MentorLink once it is approved."
+                if onboarding_only
+                else "Google authentication successful."
+            ),
             "access_token": access_token,
             "refresh_token": refresh_token,
             "token_type": "Bearer",
             "user": user.to_dict(),
             "is_new_user": is_new_user,
+            "account_status": status,
+            "onboarding_only": onboarding_only,
         })
         set_refresh_cookies(response, refresh_token)
         return response, 200
@@ -570,7 +578,7 @@ def refresh_access_token():
         onboarding_refresh = (
             status == "pending_approval"
             and role == "mentor"
-            and refresh_scope == "onboarding"
+            and refresh_scope == ONBOARDING_SCOPE
         )
 
         if status != "active" and not onboarding_refresh:
@@ -582,7 +590,7 @@ def refresh_access_token():
 
         new_claims = {"role": role, "email": user.email}
         if onboarding_refresh:
-            new_claims["access_scope"] = "onboarding"
+            new_claims["access_scope"] = ONBOARDING_SCOPE
 
         new_access_token = create_access_token(
             identity=str(user.id),
@@ -685,7 +693,7 @@ def logout_user():
 # ==========================================================
 
 @auth_bp.route("/validate", methods=["GET"])
-@roles_required()
+@roles_required(allowed_statuses=ONBOARDING_STATUSES)
 def validate_user():
     return success(
         message="Authentication successful.",
@@ -701,7 +709,7 @@ def validate_user():
 # ==========================================================
 
 @auth_bp.route("/me", methods=["GET"])
-@roles_required()
+@roles_required(allowed_statuses=ONBOARDING_STATUSES)
 def current_user_profile():
     user = current_user()
     role = current_role()
@@ -730,7 +738,7 @@ def validate_student():
 
 
 @auth_bp.route("/validate/mentor", methods=["GET"])
-@roles_required("mentor")
+@roles_required("mentor", allowed_statuses=ONBOARDING_STATUSES)
 def validate_mentor():
     return success(
         message="Mentor authentication successful.",

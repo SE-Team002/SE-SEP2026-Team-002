@@ -3,6 +3,7 @@ import time
 import pytest
 
 from app.api import auth as auth_module
+from app.extensions import db
 from app.models.user import User
 
 
@@ -85,19 +86,71 @@ def test_google_mentor_signup_waits_for_admin_approval(google_app, client, monke
     )
     body = response.get_json()
 
-    assert response.status_code == 403, body
+    # The mentor gets an onboarding-only session so they can fill in their profile.
+    assert response.status_code == 200, body
     assert body["account_status"] == "pending_approval"
-    assert "access_token" not in body
+    assert body["onboarding_only"] is True
+    assert body["is_new_user"] is True
     assert calls == ["alumni.mentor@gmail.com"]
     with google_app.app_context():
         user = User.query.filter_by(email="alumni.mentor@gmail.com").one()
         assert auth_module.get_enum_value(user.role) == "mentor"
         assert auth_module.get_enum_value(user.account_status) == "pending_approval"
 
-    # Signing in again before approval explains the wait.
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+    saved = client.put("/api/v1/mentors/me/profile", headers=headers, json={
+        "current_role": "Senior Data Scientist", "company": "Acme", "industry": "Technology",
+        "skills": ["Python", "Machine Learning"], "max_mentees": 2,
+    })
+    assert saved.status_code in (200, 201), saved.get_json()
+    assert client.get("/api/v1/mentors/me/profile", headers=headers).status_code == 200
+
+    # Nothing else is open until an admin approves the account.
+    for path in ["/api/v1/mentors/me/mentees", "/api/v1/notifications", "/api/v1/mentors/me/allotments"]:
+        blocked = client.get(path, headers=headers)
+        assert blocked.status_code == 403, path
+        assert blocked.get_json()["account_status"] == "pending_approval"
+
+    # The refresh cookie keeps the onboarding scope, so a reload stays limited.
+    refreshed = client.post("/api/auth/refresh")
+    assert refreshed.status_code == 200, refreshed.get_json()
+    again_headers = {"Authorization": f"Bearer {refreshed.get_json()['access_token']}"}
+    assert client.get("/api/auth/me", headers=again_headers).status_code == 200
+    assert client.get("/api/v1/mentors/me/mentees", headers=again_headers).status_code == 403
+
+    # Signing in again before approval returns the same limited session.
     again = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
-    assert again.status_code == 403
-    assert "awaiting admin approval" in again.get_json()["message"]
+    assert again.status_code == 200
+    assert again.get_json()["onboarding_only"] is True
+    assert again.get_json()["is_new_user"] is False
+
+
+def test_onboarding_token_does_not_open_suspended_accounts(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims(email="alumni.mentor@gmail.com", hd=""))
+    client.post("/api/auth/google", json={"id_token": "valid-google-token", "role": "mentor"})
+    with google_app.app_context():
+        user = User.query.filter_by(email="alumni.mentor@gmail.com").one()
+        user.account_status = "suspended"
+        db.session.commit()
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    assert response.status_code == 403
+    assert response.get_json()["account_status"] == "suspended"
+    assert client.post("/api/auth/refresh").status_code == 403
+
+
+def test_student_pending_status_never_gets_onboarding_access(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims())
+    client.post("/api/auth/google", json={"id_token": "valid-google-token", "role": "student"})
+    with google_app.app_context():
+        user = User.query.filter_by(email="student@iitm.ac.in").one()
+        user.account_status = "pending_approval"
+        db.session.commit()
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    assert response.status_code == 403
+    assert client.post("/api/auth/refresh").status_code == 403
 
 
 def test_google_signin_uses_existing_account(google_app, client, monkeypatch):

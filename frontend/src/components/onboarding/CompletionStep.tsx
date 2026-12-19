@@ -12,6 +12,8 @@ interface Props {
   authError: string;
   /** False while an admin still has to verify the mentor. */
   mentorVerified?: boolean;
+  /** Mentor signed up and waits for admin approval: no dashboard yet. */
+  awaitingApproval?: boolean;
   onEditMentorProfile: () => void;
   handleCompleteAndGoDashboard: () => void;
 }
@@ -25,6 +27,7 @@ export default function CompletionStep({
   mentorExpertise,
   authError,
   mentorVerified = false,
+  awaitingApproval = false,
   onEditMentorProfile,
   handleCompleteAndGoDashboard,
 }: Props) {
@@ -39,7 +42,9 @@ export default function CompletionStep({
           {role === 'mentor' ? 'Mentor Schedule & Capacity Saved' : 'Student Profile Ready'}
         </h3>
         <p className="text-xs hazy-subtitle mt-1">
-          {role === 'mentor'
+          {role === 'mentor' && awaitingApproval
+            ? 'Your profile is saved. An admin will review your mentor account; we will email you once it is approved, and then you can sign in to your dashboard.'
+            : role === 'mentor'
             ? mentorVerified
               ? 'Students can now discover your profile and send requests for these times.'
               : 'An admin will verify your profile. Students can discover you and send requests once it is approved.'
@@ -98,7 +103,7 @@ export default function CompletionStep({
       )}
 
       <div className="flex flex-col sm:flex-row gap-2.5">
-        {role === 'mentor' && (
+        {role === 'mentor' && !awaitingApproval && (
           <button
             type="button"
             onClick={onEditMentorProfile}
@@ -112,7 +117,7 @@ export default function CompletionStep({
           onClick={handleCompleteAndGoDashboard}
           className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
         >
-          <span>Go to Dashboard</span>
+          <span>{awaitingApproval ? 'Done, sign out' : 'Go to Dashboard'}</span>
           <ArrowRight size={14} />
         </button>
       </div>
