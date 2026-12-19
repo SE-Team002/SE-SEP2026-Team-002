@@ -287,7 +287,16 @@ def update_mentor(user, data, actor):
         if previous_status == "pending_approval" and account_status == "active":
             notifications.on_mentor_account_approved(user)
         elif previous_status in INACTIVE_STATUSES and account_status == "active":
+            restored = restore_mentor_mentees(user, actor)
             notifications.on_mentor_account_reactivated(user)
+            # Also notify that mentees have been restored
+            for rel in (
+                MentorshipRelationship.query
+                .filter_by(mentor_id=user.id, status="active")
+                .limit(restored["restored"])
+                .all()
+            ):
+                notifications.on_mentor_relationship_restored(rel.student_id, user)
 
     if profile is not None:
         _apply_profile_updates(profile, data)
@@ -310,6 +319,7 @@ def _release_mentor_mentees(mentor, account_status, actor):
 
     Ends the mentor's active and pending mentorships, returns each student to
     the matching pool, and cancels requests still waiting in the mentor's inbox.
+    Records relationship IDs so they can be restored if the mentor is re-activated.
     """
     now = datetime.now(timezone.utc)
     end_reason = f"mentor_{account_status}"
@@ -322,10 +332,12 @@ def _release_mentor_mentees(mentor, account_status, actor):
         )
         .all()
     )
+    restored_ids = []
     for relationship in relationships:
         relationship.status = "cancelled"
         relationship.ended_at = now
         relationship.end_reason = end_reason
+        restored_ids.append(str(relationship.id))
         student = db.session.get(User, relationship.student_id)
         student_profile = getattr(student, "student_profile", None) if student else None
         if student_profile is not None:
@@ -349,11 +361,67 @@ def _release_mentor_mentees(mentor, account_status, actor):
         entity_id=mentor.id,
         details={
             "account_status": account_status,
-            "relationship_ids": [str(r.id) for r in relationships],
+            "relationship_ids": restored_ids,
             "cancelled_request_ids": [str(r.id) for r in open_requests],
         },
     )
-    return {"relationships": len(relationships), "requests": len(open_requests)}
+    return {"relationships": len(relationships), "requests": len(open_requests), "restorable_ids": restored_ids}
+
+
+def restore_mentor_mentees(mentor, actor):
+    """Restore a previously-suspended/deactivated mentor's mentees.
+
+    Finds mentorship relationships that were cancelled due to the mentor's
+    account being suspended or deactivated, and reinstates them as active.
+    Resets the students' mentor flags so they can interact with the mentor again.
+    """
+    restorable = (
+        MentorshipRelationship.query
+        .filter(
+            MentorshipRelationship.mentor_id == mentor.id,
+            MentorshipRelationship.end_reason.in_(["mentor_suspended", "mentor_deactivated"]),
+        )
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    for relationship in restorable:
+        # Only restore if the student does not already have an active mentorship.
+        existing = (
+            MentorshipRelationship.query.filter(
+                MentorshipRelationship.student_id == relationship.student_id,
+                MentorshipRelationship.status == "active",
+            )
+            .first()
+        )
+        if existing is None:
+            relationship.status = "active"
+            relationship.ended_at = None
+            relationship.end_reason = None
+            student = db.session.get(User, relationship.student_id)
+            student_profile = getattr(student, "student_profile", None) if student else None
+            if student_profile is not None:
+                student_profile.has_active_mentor = True
+                student_profile.seeking_mentor = False
+            notifications.on_mentor_relationship_restored(relationship.student_id, mentor)
+
+    if mentor.mentor_profile is not None:
+        # Re-count active mentees from restored relationships.
+        active_count = (
+            MentorshipRelationship.query.filter_by(mentor_id=mentor.id, status="active")
+            .count()
+        )
+        mentor.mentor_profile.active_mentee_count = active_count
+
+    record_audit(
+        "admin.mentor.restore_mentees",
+        actor=actor,
+        entity_type="user",
+        entity_id=mentor.id,
+        details={
+            "restored_count": len(restorable),
+        },
+    )
+    return {"restored": len(restorable)}
 
 
 def verify_mentor(user, is_verified, actor):
