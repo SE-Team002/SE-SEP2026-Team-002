@@ -49,6 +49,7 @@ def _settings():
         "password": config.get("SMTP_PASSWORD") or "",
         "from_email": config.get("MAIL_FROM_EMAIL") or config.get("SMTP_USERNAME") or "",
         "from_name": config.get("MAIL_FROM_NAME") or "MentorLink",
+        "async": bool(config.get("MAIL_SEND_ASYNC", True)),
     }
 
 
@@ -129,7 +130,10 @@ def send_now(items):
             OUTBOX.append({k: item.get(k) for k in ("to", "subject", "text", "calendar")})
             logger.info("[mail disabled] To: %s | %s\n%s", item["to"], item["subject"], item["text"])
     if enabled:
-        threading.Thread(target=_smtp_send, args=(enabled,), daemon=True).start()
+        if enabled[0]["settings"].get("async", True):
+            threading.Thread(target=_smtp_send, args=(enabled,), daemon=True).start()
+        else:
+            _smtp_send(enabled)
 
 
 @event.listens_for(Session, "after_commit")

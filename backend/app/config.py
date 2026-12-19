@@ -89,6 +89,18 @@ class Config:
     # Public address of the web app, used for links inside emails.
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 
+    # Folder with the built React app (``npm run build``). When set, Flask also
+    # serves the website, so the whole app runs as one service (see Dockerfile).
+    FRONTEND_DIST = os.getenv("FRONTEND_DIST", "")
+
+    # Number of proxies in front of the app (Cloud Run: 1). Lets Flask see the
+    # real client IP for rate limiting and know the request was HTTPS.
+    TRUST_PROXY_HOPS = int(os.getenv("TRUST_PROXY_HOPS", "0"))
+
+    # Send emails on a background thread (default). Set to false on hosts that
+    # pause the CPU after each response (Cloud Run with request-based billing).
+    MAIL_SEND_ASYNC = os.getenv("MAIL_SEND_ASYNC", "true").lower() == "true"
+
     # Server-side only. The browser never receives this key.
     ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
     ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5")
@@ -144,10 +156,15 @@ class ProductionConfig(Config):
     DEBUG = False
     TESTING = False
     JWT_COOKIE_SECURE = True
+    # Never write production data to a throwaway SQLite file.
+    USE_SQLITE_FALLBACK = False
+    TRUST_PROXY_HOPS = int(os.getenv("TRUST_PROXY_HOPS", "1"))
 
+    # Small managed databases allow few connections (Cloud SQL micro: ~25),
+    # so keep the pool modest; raise it with env vars on bigger plans.
     SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_size": 10,
-        "max_overflow": 20,
+        "pool_size": int(os.getenv("DB_POOL_SIZE", "5")),
+        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "5")),
         "pool_pre_ping": True,
         "pool_recycle": 1800,
     }

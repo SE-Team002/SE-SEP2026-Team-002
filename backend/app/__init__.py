@@ -212,6 +212,21 @@ def create_app(config_object=None):
     # --------------------------------------------------
     app.wsgi_app = _V1AliasMiddleware(app.wsgi_app)
 
+    # Behind a load balancer (Cloud Run, Azure, nginx) trust its X-Forwarded-*
+    # headers so rate limits use the real client IP and HTTPS is detected.
+    proxy_hops = int(app.config.get("TRUST_PROXY_HOPS") or 0)
+    if proxy_hops > 0:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=proxy_hops, x_proto=proxy_hops, x_host=proxy_hops
+        )
+
+    # Single-service deployments: Flask also serves the built React app.
+    from app import frontend
+
+    frontend.init_app(app)
+
     if not app.config.get("TESTING"):
         from app.services.embeddings import warmup_embedding_model_async
 
@@ -242,6 +257,11 @@ def validate_secrets(app):
             raise RuntimeError(
                 f"{name} still has the .env.example placeholder value. {SECRET_HELP}"
             )
+    is_production = not app.config.get("DEBUG") and not app.config.get("TESTING")
+    if is_production and not os.getenv("DATABASE_URL"):
+        raise RuntimeError(
+            "DATABASE_URL is missing. Production needs a real PostgreSQL connection string."
+        )
 
 
 def configure_database(app):

@@ -1,0 +1,32 @@
+# Keep the image small and secrets out of it.
+.git
+.github
+.claude
+.vscode
+.idea
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+
+# Secrets and local data
+**/.env
+**/.env.*
+**/*.db
+backend/uploads
+backend/logs
+backend/instance
+contex.md
+context.md
+rule.md
+
+# Dependencies and builds (rebuilt inside the image)
+**/node_modules
+frontend/dist
+backend/venv
+**/.venv
+**/venv
+
+# Not needed at runtime
+backend/tests
+frontend/coverage
+docs
