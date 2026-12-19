@@ -134,6 +134,10 @@ export default function GoogleAuthButton({ mode, onCredential, disabled = false 
     <div className="w-full flex flex-col items-center gap-2">
       <div
         ref={containerRef}
+        // Google renders the button in an iframe. If the page's dark
+        // color-scheme differs from the iframe's, the browser paints the
+        // iframe with an opaque white backdrop; matching it keeps it transparent.
+        style={{ colorScheme: 'light' }}
         className={`w-full flex justify-center ${status === 'ready' && !disabled ? '' : 'hidden'}`}
       />
 
