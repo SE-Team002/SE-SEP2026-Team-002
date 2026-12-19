@@ -213,7 +213,7 @@ export default function LoginPage() {
           <div className="text-center pt-1">
             <p className="text-xs hazy-subtitle">
               New here?{' '}
-              <Link to="/onboarding" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+              <Link to="/register" className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
                 Get started
               </Link>
             </p>
