@@ -69,18 +69,33 @@ def _fold(line):
     return "\r\n ".join(parts)
 
 
+def _meeting_link(session):
+    from app.extensions import db
+    from app.models.relationship import MentorshipRelationship
+
+    relationship_id = getattr(session, "relationship_id", None)
+    if relationship_id is None:
+        return None
+    relationship = db.session.get(MentorshipRelationship, relationship_id)
+    return relationship.meeting_link if relationship is not None else None
+
+
 def _event_details(session, mentor):
     config = current_app.config
     app_url = str(config.get("FRONTEND_URL") or "http://localhost:5173").rstrip("/")
     mentor_name = (mentor.display_name if mentor is not None else None) or "your mentor"
     start = _utc(session.scheduled_at)
     end = start + timedelta(minutes=int(session.duration_minutes or 30))
+    meeting_link = _meeting_link(session)
     description = [f"MentorLink session with {mentor_name}."]
+    if meeting_link:
+        description.append(f"Join the meeting: {meeting_link}")
     if session.notes:
         description.append(str(session.notes).strip())
     description.append(f"Open MentorLink: {app_url}/dashboard/student/mentorship")
     return {
         "app_url": app_url,
+        "meeting_link": meeting_link,
         "mentor_name": mentor_name,
         "start": start,
         "end": end,
@@ -102,6 +117,7 @@ def google_calendar_link(session, mentor):
         "text": details["summary"],
         "dates": f"{_stamp(details['start'])}/{_stamp(details['end'])}",
         "details": details["description"],
+        **({"location": details["meeting_link"]} if details["meeting_link"] else {}),
     })
     return f"{GOOGLE_CALENDAR_URL}?{query}"
 
@@ -136,6 +152,7 @@ def build_session_invite(session, student, mentor, method=REQUEST, sequence=None
         f"SUMMARY:{_text(details['summary'])}",
         f"DESCRIPTION:{_text(details['description'])}",
         f"URL:{app_url}/dashboard/student/mentorship",
+        *([f"LOCATION:{_text(details['meeting_link'])}"] if details["meeting_link"] else []),
         f"ORGANIZER;CN={_param(organizer_name)}:mailto:{organizer}",
         (
             f"ATTENDEE;CN={_param(student.display_name or student.email)};ROLE=REQ-PARTICIPANT;"

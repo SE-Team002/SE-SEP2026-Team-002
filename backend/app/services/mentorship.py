@@ -90,10 +90,32 @@ def mentor_brief(user):
     return data
 
 
-def relationship_brief(relationship):
+MEETING_LINK_MAX_LENGTH = 500
+
+
+def clean_meeting_link(value):
+    """Return ``(link_or_None, error_or_None)`` for a mentor-entered meeting link."""
+    if value is None:
+        return None, None
+    if not isinstance(value, str):
+        return None, "meeting_link must be text."
+    link = value.strip()
+    if not link:
+        return None, None
+    if len(link) > MEETING_LINK_MAX_LENGTH:
+        return None, f"Meeting link cannot exceed {MEETING_LINK_MAX_LENGTH} characters."
+    from urllib.parse import urlparse
+
+    parsed = urlparse(link)
+    if parsed.scheme != "https" or not parsed.netloc or any(ch.isspace() for ch in link):
+        return None, "Enter a full https:// meeting link, e.g. https://meet.google.com/abc-defg-hij."
+    return link, None
+
+
+def relationship_brief(relationship, include_meeting_link=False):
     if relationship is None:
         return None
-    return {
+    brief = {
         "id": str(relationship.id),
         "status": enum_value(relationship.status),
         "started_at": iso(relationship.started_at),
@@ -103,6 +125,9 @@ def relationship_brief(relationship):
         "request_id": str(relationship.request_id) if relationship.request_id else None,
         "skill_bridge_shared": bool(relationship.skill_bridge_shared),
     }
+    if include_meeting_link:
+        brief["meeting_link"] = relationship.meeting_link
+    return brief
 
 
 def _request_flow_status(request_status, relationship_status):
@@ -158,8 +183,8 @@ def mentorship_request_brief(request, include_student=False, include_mentor=Fals
     return data
 
 
-def session_brief(session):
-    return {
+def session_brief(session, include_meeting_link=False):
+    brief = {
         "id": str(session.id),
         "relationship_id": str(session.relationship_id),
         "topic": session.topic,
@@ -176,6 +201,11 @@ def session_brief(session):
         "created_by": str(session.created_by) if session.created_by else None,
         "created_at": iso(session.created_at),
     }
+    if include_meeting_link:
+        # Every session of a pair uses the mentorship's meeting link.
+        relationship = db.session.get(MentorshipRelationship, session.relationship_id)
+        brief["meeting_link"] = relationship.meeting_link if relationship else None
+    return brief
 
 
 def message_brief(message):

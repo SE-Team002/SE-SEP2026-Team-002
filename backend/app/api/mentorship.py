@@ -69,7 +69,7 @@ def student_active_mentorship():
         return success(
             data={
                 "mentorship": None,
-                "pending_allotment": relationship_brief(pending) if pending else None,
+                "pending_allotment": relationship_brief(pending, include_meeting_link=True) if pending else None,
                 "pending_mentor": mentor_brief(pending_mentor) if pending_mentor else None,
             },
             message="No active mentorship assigned yet.",
@@ -85,9 +85,9 @@ def student_active_mentorship():
 
     return success(
         data={
-            "mentorship": relationship_brief(relationship),
+            "mentorship": relationship_brief(relationship, include_meeting_link=True),
             "mentor": mentor_brief(mentor),
-            "sessions": [session_brief(session) for session in sessions],
+            "sessions": [session_brief(session, include_meeting_link=True) for session in sessions],
         }
     )
 
@@ -146,7 +146,7 @@ def mentor_allotments():
         student = db.session.get(User, relationship.student_id)
         results.append(
             {
-                "relationship": relationship_brief(relationship),
+                "relationship": relationship_brief(relationship, include_meeting_link=True),
                 "student": student_brief(student),
                 "requested_by_student": str(relationship.student_id) in requested_by,
             }
@@ -176,7 +176,7 @@ def accept_mentorship(relationship_id):
         student = db.session.get(User, relationship.student_id)
         return success(
             data={
-                "relationship": relationship_brief(relationship),
+                "relationship": relationship_brief(relationship, include_meeting_link=True),
                 "student": student_brief(student),
             },
             message="Allotment was already accepted.",
@@ -233,7 +233,7 @@ def accept_mentorship(relationship_id):
 
     return success(
         data={
-            "relationship": relationship_brief(relationship),
+            "relationship": relationship_brief(relationship, include_meeting_link=True),
             "student": student_brief(student),
         },
         message="Mentorship accepted.",
@@ -295,7 +295,7 @@ def reject_mentorship(relationship_id):
 
     return success(
         data={
-            "relationship": relationship_brief(relationship),
+            "relationship": relationship_brief(relationship, include_meeting_link=True),
             "requeue": True,
         },
         message="Allotment rejected. The student is eligible for fresh allotment.",
@@ -334,7 +334,7 @@ def mentor_mentees():
 
         results.append(
             {
-                "relationship": relationship_brief(relationship),
+                "relationship": relationship_brief(relationship, include_meeting_link=True),
                 "student": student_brief(student),
                 "connection_status": enum_value(relationship.status),
                 "session_summary": {

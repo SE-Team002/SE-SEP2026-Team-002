@@ -697,16 +697,19 @@ export default function StudentDashboard() {
                       <span>Join Session</span>
                     </a>
                   ) : (
-                    <Link
-                      to="/dashboard/student/mentorship"
-                      className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
+                    <button
+                      type="button"
+                      disabled
+                      className="btn-primary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold opacity-50 cursor-not-allowed"
                     >
                       <Video size={15} />
                       <span>Join Session</span>
-                    </Link>
+                    </button>
                   )}
                   <p className="text-[11px] text-emerald-700 dark:text-emerald-300 text-center">
-                    Join link available up to 2 days early in case your mentor prepones.
+                    {effectiveNextSession.meeting_link
+                      ? 'Join link available up to 2 days early in case your mentor prepones.'
+                      : "Your mentor hasn't added a meeting link yet."}
                   </p>
                 </>
               ) : (

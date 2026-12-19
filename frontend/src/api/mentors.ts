@@ -30,6 +30,7 @@ export interface MentorMenteeItem {
     id: string;
     status: string;
     started_at?: string | null;
+    meeting_link?: string | null;
   };
   student: (StudentDetails & { email?: string | null }) | null;
   session_summary?: {

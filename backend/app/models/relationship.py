@@ -62,6 +62,9 @@ class MentorshipRelationship(db.Model):
     rejection_reason = db.Column(db.Text)
     # Mentor chooses whether this student sees the skill bridge on their dashboard.
     skill_bridge_shared = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
+    # One video-call link the mentor sets for every session of this pair.
+    # Only the two members ever receive it (never admins or reports).
+    meeting_link = db.Column(db.String(500))
 
     activities = db.relationship('Activity', backref='relationship', cascade='all, delete-orphan')
 

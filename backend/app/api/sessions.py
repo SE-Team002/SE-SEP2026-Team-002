@@ -12,6 +12,7 @@ from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
 from app.models.session_plan import SessionPlanEdit
 from app.services.mentorship import (
+    clean_meeting_link,
     compute_skill_bridge,
     pair_role,
     progress_brief,
@@ -126,7 +127,7 @@ def create_session(relationship_id):
     db.session.commit()
 
     return success(
-        data={"session": session_brief(session)},
+        data={"session": session_brief(session, include_meeting_link=True)},
         message="Session scheduled.",
         status=201,
     )
@@ -174,7 +175,7 @@ def list_sessions(relationship_id):
 
     return success(
         data={
-            "sessions": [session_brief(item) for item in items],
+            "sessions": [session_brief(item, include_meeting_link=True) for item in items],
             "pagination": meta,
         }
     )
@@ -254,7 +255,7 @@ def confirm_attendance(session_id):
     if role == "student":
         if session.student_confirmed:
             return success(
-                data={"session": session_brief(session)},
+                data={"session": session_brief(session, include_meeting_link=True)},
                 message="Student attendance was already confirmed.",
             )
         session.student_confirmed = True
@@ -262,7 +263,7 @@ def confirm_attendance(session_id):
     else:
         if session.mentor_confirmed:
             return success(
-                data={"session": session_brief(session)},
+                data={"session": session_brief(session, include_meeting_link=True)},
                 message="Mentor attendance was already confirmed.",
             )
         feedback_notes = str(
@@ -288,7 +289,7 @@ def confirm_attendance(session_id):
     db.session.commit()
 
     return success(
-        data={"session": session_brief(session)},
+        data={"session": session_brief(session, include_meeting_link=True)},
         message="Attendance confirmed.",
     )
 
@@ -599,7 +600,7 @@ def session_metrics():
                 "scheduled_sessions": scheduled_sessions,
                 "attendance_rate": attendance_rate,
             },
-            "next_session": session_brief(next_session) if next_session else None,
+            "next_session": session_brief(next_session, include_meeting_link=True) if next_session else None,
             "generated_at": iso(now),
         }
     )
@@ -674,6 +675,49 @@ def set_skill_bridge_visibility(relationship_id):
 
 
 # ----------------------------------------------------------
+# PUT /api/v1/mentorships/{id}/meeting-link
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/meeting-link", methods=["PUT"])
+@roles_required("mentor")
+def set_meeting_link(relationship_id):
+    """The mentor sets one video-call link used for every session with this student."""
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can set the meeting link.", 403)
+    if str(relationship.status) != "active":
+        return error("A meeting link can only be set for an active mentorship.", 409)
+
+    data = json_body() or {}
+    if "meeting_link" not in data:
+        return error("meeting_link is required (use null or an empty string to remove it).", 400)
+    link, problem = clean_meeting_link(data.get("meeting_link"))
+    if problem:
+        return error(problem, 400)
+
+    changed = link != relationship.meeting_link
+    relationship.meeting_link = link
+    if changed:
+        record_audit(
+            "mentorship.meeting_link",
+            actor=user,
+            entity_type="mentorship",
+            entity_id=relationship.id,
+            details={"set": link is not None},
+        )
+        if link:
+            notifications.on_meeting_link_set(relationship, user)
+    db.session.commit()
+    return success(
+        data={"relationship_id": str(relationship.id), "meeting_link": relationship.meeting_link},
+        message="Meeting link saved." if link else "Meeting link removed.",
+    )
+
+
+# ----------------------------------------------------------
 # POST /api/v1/sessions/{id}/cancel
 # ----------------------------------------------------------
 
@@ -721,7 +765,7 @@ def cancel_session(session_id):
     )
     notifications.on_session_cancelled(session, relationship, user, reason or None)
     db.session.commit()
-    return success(data={"session": session_brief(session)}, message="Session cancelled.")
+    return success(data={"session": session_brief(session, include_meeting_link=True)}, message="Session cancelled.")
 
 
 # ----------------------------------------------------------
@@ -822,7 +866,7 @@ def reschedule_session(session_id):
     )
     notifications.on_session_rescheduled(session, relationship, user, old_time, reason or None)
     db.session.commit()
-    return success(data={"session": session_brief(session)}, message="Session rescheduled.")
+    return success(data={"session": session_brief(session, include_meeting_link=True)}, message="Session rescheduled.")
 
 
 # ----------------------------------------------------------

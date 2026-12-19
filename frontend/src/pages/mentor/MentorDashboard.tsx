@@ -1243,10 +1243,11 @@ export default function MentorDashboard() {
                       ) : (
                         <Link
                           to="/dashboard/mentor/mentees"
+                          title="Add one meeting link for this mentee; every session uses it."
                           className="btn-primary flex-1 py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold shadow-md"
                         >
                           <Video size={15} />
-                          <span>Join Session</span>
+                          <span>Add Meeting Link</span>
                         </Link>
                       )
                     ) : (

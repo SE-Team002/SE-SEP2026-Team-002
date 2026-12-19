@@ -228,6 +228,15 @@ export const mentorshipsApi = {
       })
       .then((r) => r.data.data),
 
+  /** Mentor only: one meeting link used for every session with this mentee (null removes it). */
+  setMeetingLink: (relationshipId: string, meetingLink: string | null) =>
+    apiClient
+      .put<{ data: { relationship_id: string; meeting_link: string | null } }>(
+        `/v1/mentorships/${relationshipId}/meeting-link`,
+        { meeting_link: meetingLink },
+      )
+      .then((r) => r.data.data),
+
   setSkillBridgeShared: (relationshipId: string, shared: boolean) =>
     apiClient
       .post(`/v1/mentorships/${relationshipId}/skill-bridge-visibility`, { shared })

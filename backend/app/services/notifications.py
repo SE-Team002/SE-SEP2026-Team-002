@@ -270,6 +270,33 @@ def _home_for(relationship, user_id):
     return MENTOR_MENTEES if str(relationship.mentor_id) == str(user_id) else STUDENT_HOME
 
 
+DASHBOARD_LINK_NOTE = "You will see your meeting link under Join Session on your MentorLink dashboard."
+
+
+def _join_line(relationship, recipient_id=None):
+    """Appended to session emails so both members can join from the email.
+
+    Students are also told the link is on their dashboard, even before the
+    mentor has added one.
+    """
+    link = getattr(relationship, "meeting_link", None)
+    to_student = recipient_id is not None and _is_student(relationship, recipient_id)
+    if link:
+        line = f"\n\nJoin the meeting: {link}"
+        return line + (f"\n{DASHBOARD_LINK_NOTE}" if to_student else "")
+    if to_student:
+        return ("\n\nYour mentor will add the meeting link for this session. "
+                + DASHBOARD_LINK_NOTE)
+    return ""
+
+
+def on_meeting_link_set(relationship, mentor):
+    notify(relationship.student_id, "mentorship.meeting_link", "Meeting link added",
+           f"{_name(mentor)} added a meeting link for your sessions. Use Join Session on your "
+           f"dashboard, or open it directly: {relationship.meeting_link}",
+           STUDENT_HOME)
+
+
 def on_session_scheduled(session, relationship, actor):
     from app.services.calendar_invite import REQUEST
 
@@ -279,7 +306,7 @@ def on_session_scheduled(session, relationship, actor):
     to_student = _is_student(relationship, other)
     notify(other, "mentorship.session.schedule", "New session scheduled",
            f"{_name(actor)} scheduled \"{session.topic}\" for {_when(session)}, "
-           f"{session.duration_minutes or 60} minutes.",
+           f"{session.duration_minutes or 60} minutes.{_join_line(relationship, other)}",
            _home_for(relationship, other),
            calendar=invite if to_student else None,
            calendar_url=calendar_url if to_student else None)
@@ -287,7 +314,7 @@ def on_session_scheduled(session, relationship, actor):
         # The student booked it themselves: no bell, just the calendar invite.
         notify(actor, "mentorship.session.calendar", "Session added to your calendar",
                f"\"{session.topic}\" with {_name(relationship.mentor_id)} is on "
-               f"{_when(session)}, {session.duration_minutes or 60} minutes.",
+               f"{_when(session)}, {session.duration_minutes or 60} minutes.{_join_line(relationship, actor.id)}",
                STUDENT_HOME, bell=False, calendar=invite, calendar_url=calendar_url)
 
 
@@ -321,14 +348,15 @@ def on_session_rescheduled(session, relationship, actor, old_time, reason=None):
     other = _other_member(relationship, actor.id)
     to_student = _is_student(relationship, other)
     notify(other, "mentorship.session.reschedule", "Session rescheduled",
-           f"{_name(actor)} rescheduled a session. {change}{note}"
+           f"{_name(actor)} rescheduled a session. {change}{_join_line(relationship, other)}{note}"
            + (button_note if to_student else ""),
            _home_for(relationship, other),
            calendar=invite if to_student else None,
            calendar_url=calendar_url if to_student else None)
     # The person who moved it gets an email copy only.
     notify(actor, "mentorship.session.reschedule", "Session rescheduled",
-           f"You rescheduled a session with {_name(other)}. {change}{note}",
+           f"You rescheduled a session with {_name(other)}. {change}"
+           f"{_join_line(relationship, actor.id)}{note}",
            _home_for(relationship, actor.id), bell=False,
            calendar=invite if _is_student(relationship, actor.id) else None)
 
@@ -354,7 +382,7 @@ def on_session_reminder(session, relationship, user_id):
     other = _other_member(relationship, user_id)
     return notify(user_id, SESSION_REMINDER_EVENT, "Session starts within the hour",
                   f"Reminder: \"{session.topic}\" with {_name(other)} starts at {_when(session)}, "
-                  f"{session.duration_minutes or 60} minutes.",
+                  f"{session.duration_minutes or 60} minutes.{_join_line(relationship, user_id)}",
                   reminder_link(session, relationship, user_id))
 
 

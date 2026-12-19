@@ -19,6 +19,7 @@ import MentorshipCalendarCard, {
   type CalendarMeetingItem,
 } from '@/components/dashboard/MentorshipCalendarCard';
 import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
+import MeetingLinkField from '@/components/mentor/MeetingLinkField';
 import MenteeHistoryCard from '@/components/mentor/MenteeHistoryCard';
 import {
   MentorCancelSessionModal,
@@ -619,6 +620,26 @@ export default function MentorMentees() {
                         </button>
                       </div>
                     </div>
+
+                    <MeetingLinkField
+                      relationshipId={rel.id}
+                      meetingLink={rel.meeting_link}
+                      onSaved={(link) => {
+                        setMentees((prev) =>
+                          prev.map((m) =>
+                            m.relationship.id === rel.id
+                              ? { ...m, relationship: { ...m.relationship, meeting_link: link } }
+                              : m,
+                          ),
+                        );
+                        // Every session of this pair uses the same link.
+                        setSessionsByRel((prev) => ({
+                          ...prev,
+                          [rel.id]: (prev[rel.id] || []).map((s) => ({ ...s, meeting_link: link })),
+                        }));
+                        setSuccessMsg(link ? 'Meeting link saved.' : 'Meeting link removed.');
+                      }}
+                    />
 
                     {(student?.skills || []).length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
