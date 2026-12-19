@@ -174,10 +174,16 @@ export default function OnboardingPage() {
 
   function handleStudentDegreeChange(nextDegree: string) {
     const nextConfig = getDegreeDomainConfig(nextDegree);
+    const prevConfig = getDegreeDomainConfig(studentDegree);
     setStudentDegree(nextDegree);
-    setStudentInterests((prev) => prev.filter((item) => nextConfig.domains.includes(item)));
+    // Keep the new track's presets and anything the student typed themselves.
+    setStudentInterests((prev) =>
+      prev.filter((item) => nextConfig.domains.includes(item) || !prevConfig.domains.includes(item)),
+    );
     setStudentNeeds((prev) => {
-      const kept = prev.filter((item) => nextConfig.mentorshipNeeds.includes(item));
+      const kept = prev.filter(
+        (item) => nextConfig.mentorshipNeeds.includes(item) || !prevConfig.mentorshipNeeds.includes(item),
+      );
       return kept.length > 0 ? kept : [nextConfig.mentorshipNeeds[0]];
     });
     if (isDefaultStudentGoal(studentGoal)) {

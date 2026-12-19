@@ -66,6 +66,28 @@ describe('OnboardingPage', () => {
     expect(needs).toContain('Wants help with: ');
   });
 
+  it('lets students add their own domain and mentorship preference', async () => {
+    const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
+      {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await goToProfileStep(user, 'Student');
+
+    await user.type(screen.getByLabelText('Add your own domain or speciality'), 'Computer Vision{Enter}');
+    // Commas are removed so the saved preference list stays intact.
+    await user.type(screen.getByLabelText('Add your own mentorship preference'), 'Research, papers');
+    await user.click(screen.getAllByRole('button', { name: 'Add' })[1]);
+
+    expect(screen.getByRole('button', { name: 'Computer Vision' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Research papers' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Save Profile & Continue' }));
+    expect(await screen.findByText('Student Profile Ready')).toBeInTheDocument();
+    expect(update.mock.calls[0][0].career_interests).toContain('Computer Vision');
+    expect(String(update.mock.calls[0][0].mentoring_needs)).toContain('Research papers');
+  });
+
   it('supports Diploma/Degree tags without subtext and degree-specific mentorship domains for students', async () => {
     const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
       {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
