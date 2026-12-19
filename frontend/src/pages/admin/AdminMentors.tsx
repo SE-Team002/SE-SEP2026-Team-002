@@ -139,7 +139,7 @@ export default function AdminMentors() {
   }).sort((a, b) => (STATUS_ORDER[a.account_status] ?? 9) - (STATUS_ORDER[b.account_status] ?? 9));
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Mentor Directory</h1>
@@ -272,7 +272,7 @@ export default function AdminMentors() {
 
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+          <div className="card w-full max-w-md p-4 sm:p-6 relative space-y-4 shadow-2xl">
             <button type="button" onClick={() => setShowAdd(false)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
               <X size={18} />
             </button>

@@ -30,6 +30,7 @@ import {
   buildPreCallPulseSubmission,
   getDegreeWorkspaceConfig,
   parseSyncWorkspaceEntries,
+  SYNC_PULSE_STATUS_META,
   type MenteeAttentionLevel,
   type MenteeAttentionSummary,
   type PinnedArtifactItem,
@@ -53,28 +54,7 @@ interface SyncWorkspaceCardProps {
   onUpdated?: () => void | Promise<void>;
 }
 
-const PULSE_META: Record<
-  SyncPulseStatus,
-  { label: string; dotClass: string; badgeClass: string }
-> = {
-  moving: {
-    label: 'Going Well',
-    dotClass: 'bg-emerald-500',
-    badgeClass:
-      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
-  },
-  stuck: {
-    label: 'Need Help',
-    dotClass: 'bg-amber-500',
-    badgeClass:
-      'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30',
-  },
-  blocked: {
-    label: 'Stuck',
-    dotClass: 'bg-red-500',
-    badgeClass: 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35',
-  },
-};
+const PULSE_META = SYNC_PULSE_STATUS_META;
 
 function attentionChipStyle(level: MenteeAttentionLevel, active: boolean): string {
   const ring = active ? 'ring-2 ring-emerald-500/60 shadow-xs' : 'opacity-90 hover:opacity-100';
@@ -113,6 +93,7 @@ export default function SyncWorkspaceCard({
   );
 
   const [activeTab, setActiveTab] = useState<'pulse' | 'vault'>('pulse');
+  const [hoveredTab, setHoveredTab] = useState<'pulse' | 'vault' | null>(null);
   const [pulseFormOpen, setPulseFormOpen] = useState(false);
   const [pulseStatus, setPulseStatus] = useState<SyncPulseStatus>('moving');
   const [pulseQuestion, setPulseQuestion] = useState('');
@@ -315,6 +296,13 @@ export default function SyncWorkspaceCard({
 
   const pendingTasks = tasks.filter((t) => !t.done);
   const pulseBadge = workspace.latestPulse ? PULSE_META[workspace.latestPulse.status] : null;
+  const topPulses = workspace.pulses.slice(0, 5);
+  const topArtifacts = workspace.artifacts.slice(0, 5);
+  const topProofs = topArtifacts.filter((a) => a.kind === 'proof');
+  const topGuides = topArtifacts.filter((a) => a.kind === 'resource');
+  const fullHistoryHref = isMentor
+    ? '/dashboard/mentor/mentees#shared-history'
+    : '/dashboard/student/mentorship#shared-history';
 
   return (
     <section
@@ -334,9 +322,17 @@ export default function SyncWorkspaceCard({
             </span>
           </div>
           <p className="text-[11px] text-black/55 dark:text-white/55 mt-0.5 leading-relaxed">
-            {isMentor
-              ? `See how ${firstName} is doing, check shared project links, and save study guides.`
-              : 'Share how things are going, questions for your next session, or project links.'}
+            {(() => {
+              const previewTab = hoveredTab ?? activeTab;
+              if (isMentor) {
+                return previewTab === 'vault'
+                  ? `Review ${firstName}'s shared project links, mark work checked, and save helpful study guides.`
+                  : `See how ${firstName} is doing, spot any blockers, and reply to questions before your next session.`;
+              }
+              return previewTab === 'vault'
+                ? 'Share project links, code, or assignments for review, and open study guides saved by your mentor.'
+                : 'Share how you are doing, note where you need help, and list questions for your next session.';
+            })()}
           </p>
         </div>
 
@@ -356,6 +352,10 @@ export default function SyncWorkspaceCard({
             role="tab"
             aria-selected={activeTab === 'pulse'}
             onClick={() => setActiveTab('pulse')}
+            onMouseEnter={() => setHoveredTab('pulse')}
+            onMouseLeave={() => setHoveredTab(null)}
+            onFocus={() => setHoveredTab('pulse')}
+            onBlur={() => setHoveredTab(null)}
             className={`relative z-10 min-h-[2.125rem] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors duration-200 cursor-pointer inline-flex items-center justify-center gap-1.5 leading-tight text-center ${
               activeTab === 'pulse'
                 ? 'slider-tab-active text-white'
@@ -372,6 +372,10 @@ export default function SyncWorkspaceCard({
             role="tab"
             aria-selected={activeTab === 'vault'}
             onClick={() => setActiveTab('vault')}
+            onMouseEnter={() => setHoveredTab('vault')}
+            onMouseLeave={() => setHoveredTab(null)}
+            onFocus={() => setHoveredTab('vault')}
+            onBlur={() => setHoveredTab(null)}
             className={`relative z-10 min-h-[2.125rem] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors duration-200 cursor-pointer inline-flex items-center justify-center gap-1.5 leading-tight text-center ${
               activeTab === 'vault'
                 ? 'slider-tab-active text-white'
@@ -690,6 +694,81 @@ export default function SyncWorkspaceCard({
               </div>
             </form>
           )}
+
+          {topPulses.length > 1 && (
+            <div className="space-y-1.5 pt-2 border-t border-black/10 dark:border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-black/55 dark:text-white/55">
+                  Recent Updates ({topPulses.length} of {workspace.pulses.length})
+                </p>
+                {workspace.pulses.length > 5 && (
+                  <Link
+                    to={fullHistoryHref}
+                    className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    View all {workspace.pulses.length} &rarr;
+                  </Link>
+                )}
+              </div>
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                {topPulses.slice(1).map((item) => {
+                  const itemMeta = PULSE_META[item.status];
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-2.5 rounded-xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/10 dark:border-white/10 space-y-1 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-bold inline-flex items-center gap-1 ${itemMeta.badgeClass}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${itemMeta.dotClass}`} />
+                          {itemMeta.label}
+                        </span>
+                        {item.createdAt && (
+                          <span className="text-[10px] text-black/50 dark:text-white/50">
+                            {formatDateTime(item.createdAt)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-black/80 dark:text-white/85 break-words whitespace-pre-line">
+                        {item.question}
+                      </p>
+                      {item.artifactUrl && (
+                        <a
+                          href={item.artifactUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
+                        >
+                          <FolderGit2 size={10} />
+                          <span>{item.artifactTitle || 'Shared Link'}</span>
+                          <ExternalLink size={9} />
+                        </a>
+                      )}
+                      {item.mentorAckNote && (
+                        <p className="text-[10px] text-emerald-800 dark:text-emerald-200 break-words">
+                          <span className="font-bold">Reply: </span>
+                          {item.mentorAckNote}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {workspace.pulses.length > 0 && topPulses.length <= 1 && (
+            <div className="pt-1 flex justify-end">
+              <Link
+                to={fullHistoryHref}
+                className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                Full History &rarr;
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         /* TAB 2: WORK & STUDY GUIDES */
@@ -852,14 +931,16 @@ export default function SyncWorkspaceCard({
                 </span>
               </p>
 
-              {workspace.proofArtifacts.length === 0 ? (
+              {topProofs.length === 0 ? (
                 <p className="text-[11px] text-black/50 dark:text-white/50 p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10">
-                  {isMentor
-                    ? `${firstName} has not shared any project links or files yet.`
-                    : `Share a ${degreeConfig.proofCategories[0]} or portfolio link so your mentor can check it.`}
+                  {workspace.proofArtifacts.length > 0
+                    ? `No shared work in the latest 5 items. View all ${workspace.proofArtifacts.length} in full history.`
+                    : isMentor
+                      ? `${firstName} has not shared any project links or files yet.`
+                      : `Share a ${degreeConfig.proofCategories[0]} or portfolio link so your mentor can check it.`}
                 </p>
               ) : (
-                workspace.proofArtifacts.map((art) => (
+                topProofs.map((art) => (
                   <div
                     key={art.id}
                     className="p-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-1.5 text-xs"
@@ -953,14 +1034,16 @@ export default function SyncWorkspaceCard({
                 <span>Recommended Study Guides ({workspace.toolkitArtifacts.length})</span>
               </p>
 
-              {workspace.toolkitArtifacts.length === 0 ? (
+              {topGuides.length === 0 ? (
                 <p className="text-[11px] text-black/50 dark:text-white/50 p-2.5 rounded-xl bg-black/[0.02] dark:bg-white/[0.03] border border-black/10 dark:border-white/10">
-                  {isMentor
-                    ? `Save helpful ${degreeConfig.shortLabel} guides or links for ${firstName} here so they don't get lost in chat.`
-                    : 'Helpful guides and links shared by your mentor stay saved here.'}
+                  {workspace.toolkitArtifacts.length > 0
+                    ? `No study guides in the latest 5 items. View all ${workspace.toolkitArtifacts.length} in full history.`
+                    : isMentor
+                      ? `Save helpful ${degreeConfig.shortLabel} guides or links for ${firstName} here so they don't get lost in chat.`
+                      : 'Helpful guides and links shared by your mentor stay saved here.'}
                 </p>
               ) : (
-                workspace.toolkitArtifacts.map((res) => (
+                topGuides.map((res) => (
                   <div
                     key={res.id}
                     className="p-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-1 text-xs"
@@ -991,6 +1074,22 @@ export default function SyncWorkspaceCard({
               )}
             </div>
           </div>
+
+          {workspace.artifacts.length > 0 && (
+            <div className="pt-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-black/55 dark:text-white/55">
+                Showing {topArtifacts.length} of {workspace.artifacts.length}
+              </span>
+              <Link
+                to={fullHistoryHref}
+                className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                {workspace.artifacts.length > 5
+                  ? `View all ${workspace.artifacts.length} in full history →`
+                  : 'View full history →'}
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </section>

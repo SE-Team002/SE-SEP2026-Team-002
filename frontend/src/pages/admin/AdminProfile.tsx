@@ -7,7 +7,7 @@ export default function AdminProfile() {
     : '—';
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">Administrator Profile</h1>
         <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
@@ -15,7 +15,7 @@ export default function AdminProfile() {
         </p>
       </div>
 
-      <div className="card p-6 flex items-center gap-4">
+      <div className="card p-4 sm:p-6 flex items-center gap-4">
         <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white font-bold text-xl flex items-center justify-center shrink-0 shadow-md">
           {user?.name?.charAt(0).toUpperCase() || 'A'}
         </div>
@@ -25,7 +25,7 @@ export default function AdminProfile() {
         </div>
       </div>
 
-      <div className="card p-6 space-y-4">
+      <div className="card p-4 sm:p-6 space-y-4">
         <h2 className="font-bold text-black dark:text-white text-base">Account</h2>
         <dl className="grid sm:grid-cols-2 gap-4 text-xs">
           <div>

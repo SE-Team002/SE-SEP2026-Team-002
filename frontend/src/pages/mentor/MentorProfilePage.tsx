@@ -289,7 +289,7 @@ export default function MentorProfilePage() {
   );
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 text-black dark:text-white">
       <form id="mentor-profile-form" onSubmit={handleSave} className="space-y-5">
         {/* Header Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -444,7 +444,7 @@ export default function MentorProfilePage() {
           {/* Right Content Panels */}
           <div className="lg:col-span-8 space-y-5">
             {showSchedule && (
-              <section aria-label="Schedule and Capacity" className="card p-6 space-y-5">
+              <section aria-label="Schedule and Capacity" className="card p-4 sm:p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/10 dark:border-white/10">
                   <div>
                     <h2 className="font-bold text-base">Weekly Slot Timings &amp; Student Capacity</h2>
@@ -502,7 +502,7 @@ export default function MentorProfilePage() {
             )}
 
             {showExpertise && (
-              <section aria-label="Expertise and Guidance Areas" className="card p-6 space-y-6">
+              <section aria-label="Expertise and Guidance Areas" className="card p-4 sm:p-6 space-y-6">
                 <div className="pb-3 border-b border-black/10 dark:border-white/10">
                   <h2 className="font-bold text-base">Expertise &amp; Guidance Domains</h2>
                   <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
@@ -545,7 +545,7 @@ export default function MentorProfilePage() {
             )}
 
             {showBackground && (
-              <section aria-label="Alumni Background and Bio" className="card p-6 space-y-5">
+              <section aria-label="Alumni Background and Bio" className="card p-4 sm:p-6 space-y-5">
                 <div className="pb-3 border-b border-black/10 dark:border-white/10 flex items-center justify-between gap-2">
                   <div>
                     <h2 className="font-bold text-base">Alumni Affiliation, Role &amp; Statement</h2>

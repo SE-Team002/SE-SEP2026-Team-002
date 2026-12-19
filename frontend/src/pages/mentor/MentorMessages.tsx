@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, FileText, Loader2, MessageSquare, Paperclip, Search, Send } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Loader2, MessageSquare, Paperclip, Search, Send } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { messagesApi } from '@/api/messages';
 import { openAuthenticatedUpload } from '@/api/uploads';
@@ -8,6 +8,7 @@ import type { PersonBrief } from '@/api/messages';
 import type { Message } from '@/types';
 import { useLiveMessages } from '@/hooks/useLiveMessages';
 import { mergeMessages } from '@/utils/messages';
+import { triggerMessagesRefresh, triggerNotificationsRefresh } from '@/utils/liveNotifications';
 
 interface MenteeChat {
   relationshipId: string;
@@ -50,6 +51,7 @@ export default function MentorMessages() {
   const draftParam = searchParams.get('draft');
   const [chats, setChats] = useState<MenteeChat[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileShowChat, setMobileShowChat] = useState<boolean>(Boolean(targetMenteeParam));
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState(draftParam || '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -123,7 +125,13 @@ export default function MentorMessages() {
       return;
     }
     setMessages(selectedChat.messages);
-    messagesApi.markRead(selectedChat.relationshipId).catch(() => undefined);
+    messagesApi
+      .markRead(selectedChat.relationshipId)
+      .then(() => {
+        triggerMessagesRefresh();
+        triggerNotificationsRefresh();
+      })
+      .catch(() => undefined);
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedChat]);
 
@@ -205,9 +213,13 @@ export default function MentorMessages() {
   const lastMessage = selectedChat?.messages[selectedChat.messages.length - 1] || null;
 
   return (
-    <div className="card p-0 flex flex-col h-[calc(100vh-120px)] overflow-hidden m-6 text-black dark:text-white">
+    <div className="card p-0 flex flex-col h-[calc(100dvh-110px)] sm:h-[calc(100vh-120px)] overflow-hidden m-3 sm:m-6 text-black dark:text-white">
       <div className="flex flex-1 min-h-0">
-        <aside className="w-[300px] shrink-0 border-r border-black/10 dark:border-white/10 flex flex-col bg-black/5 dark:bg-white/5">
+        <aside
+          className={`${
+            mobileShowChat && selectedChat ? 'hidden md:flex' : 'flex'
+          } w-full md:w-[300px] shrink-0 md:border-r border-black/10 dark:border-white/10 flex-col bg-black/5 dark:bg-white/5`}
+        >
           <div className="p-4 border-b border-black/10 dark:border-white/10">
             <h1 className="text-lg font-black tracking-tight text-black dark:text-white">Messages</h1>
             <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
@@ -244,7 +256,10 @@ export default function MentorMessages() {
                 return (
                   <button
                     key={chat.relationshipId}
-                    onClick={() => setSelectedId(chat.relationshipId)}
+                    onClick={() => {
+                      setSelectedId(chat.relationshipId);
+                      setMobileShowChat(true);
+                    }}
                     className={`w-full text-left p-3.5 flex gap-3 border-b border-black/10 dark:border-white/10 transition-colors cursor-pointer ${
                       isActive ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
                     }`}
@@ -279,11 +294,23 @@ export default function MentorMessages() {
           </div>
         </aside>
 
-        <main className="flex-1 flex flex-col min-w-0">
+        <main
+          className={`${
+            mobileShowChat && selectedChat ? 'flex' : 'hidden md:flex'
+          } flex-1 flex-col min-w-0`}
+        >
           {selectedChat ? (
             <>
-              <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
-                <div className="flex items-center gap-3">
+              <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowChat(false)}
+                    aria-label="Back to mentees list"
+                    className="md:hidden p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 text-black dark:text-white shrink-0 cursor-pointer"
+                  >
+                    <ArrowLeft size={16} />
+                  </button>
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white text-sm ${selectedChat.avatarColor}`}
                   >
@@ -302,7 +329,7 @@ export default function MentorMessages() {
                 </div>
               )}
 
-              <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="chat-thread flex-1 overflow-y-auto p-3 sm:p-5 space-y-3">
                 {messages.length === 0 ? (
                   <p className="text-center text-xs text-black/40 dark:text-white/40 py-8">
                     No messages yet. Start the conversation.
@@ -318,7 +345,7 @@ export default function MentorMessages() {
                             {senderName.charAt(0)}
                           </div>
                         )}
-                        <div className={`max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
+                        <div className={`max-w-[85%] sm:max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
                           <div
                             className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
                               isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
@@ -368,7 +395,7 @@ export default function MentorMessages() {
 
               <form
                 onSubmit={handleSend}
-                className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex gap-2 items-center"
+                className="p-2.5 sm:p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex gap-1.5 sm:gap-2 items-center"
               >
                 <input
                   ref={fileInputRef}
@@ -392,7 +419,7 @@ export default function MentorMessages() {
                   onChange={(e) => setInput(e.target.value)}
                   placeholder={`Message ${studentName.split(' ')[0]}...`}
                   disabled={sending || uploading}
-                  className="input flex-1 text-xs"
+                  className="input flex-1 min-w-0 text-xs"
                 />
                 <button
                   type="submit"

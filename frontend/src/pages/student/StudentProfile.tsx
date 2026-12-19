@@ -143,8 +143,8 @@ export default function StudentProfile() {
   }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6 text-black dark:text-white">
-      <div className="flex items-center justify-between">
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-black dark:text-white">Student Profile & Goals</h1>
           <p className="text-black/50 dark:text-white/50 text-xs mt-0.5">
@@ -161,7 +161,7 @@ export default function StudentProfile() {
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* ══ Academic Details (IITM BS) ══ */}
-        <div className="card p-6 space-y-4">
+        <div className="card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-black dark:text-white text-base">Academic Details (IITM BS)</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
@@ -207,7 +207,7 @@ export default function StudentProfile() {
         </div>
 
         {/* ══ Career Goals ══ */}
-        <div className="card p-6 space-y-4">
+        <div className="card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-black dark:text-white text-base">Career Objectives & Mentoring Needs</h2>
 
           <div>
@@ -282,7 +282,7 @@ export default function StudentProfile() {
         </div>
 
         {/* ══ Technical Skills ══ */}
-        <div className="card p-6 space-y-4">
+        <div className="card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-black dark:text-white text-base">Technical Skills & Competencies</h2>
           <div className="flex flex-wrap gap-2 mb-2">
             {form.skills.map((skill) => (
@@ -321,7 +321,7 @@ export default function StudentProfile() {
         </div>
 
         {/* ══ Bio & Social Links ══ */}
-        <div className="card p-6 space-y-4">
+        <div className="card p-4 sm:p-6 space-y-4">
           <h2 className="font-bold text-black dark:text-white text-base">Bio & Portfolio Links</h2>
           <div>
             <label className="label">Resume (Google Drive link)</label>

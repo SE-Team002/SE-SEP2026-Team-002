@@ -31,6 +31,7 @@ import ConfirmAttendanceModal, {
   type PendingAttendanceSession,
 } from '@/components/student/ConfirmAttendanceModal';
 import SessionAlertsBanner from '@/components/student/SessionAlertsBanner';
+import SyncHistorySection from '@/components/common/SyncHistorySection';
 import { formatDateTime } from '@/utils/format';
 import {
   extractMentorshipFeedbacks,
@@ -521,7 +522,7 @@ export default function StudentMentorship() {
 
   if (loading) {
     return (
-      <div className="p-6 max-w-4xl mx-auto">
+      <div className="p-4 sm:p-6 max-w-4xl mx-auto">
         <div className="card p-8 text-center text-xs text-black/50 dark:text-white/50">
           Loading mentorship details...
         </div>
@@ -534,7 +535,7 @@ export default function StudentMentorship() {
       ? String(pendingMentor.display_name || 'your assigned mentor')
       : null;
     return (
-      <div className="p-6 max-w-4xl mx-auto space-y-4 text-black dark:text-white">
+      <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-4 text-black dark:text-white">
         <h1 className="text-2xl font-bold tracking-tight">My Mentorship</h1>
         {pendingAllotment && pendingMentorName ? (
           <div className="card p-8 text-center space-y-3">
@@ -605,7 +606,7 @@ export default function StudentMentorship() {
   }));
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="badge-emerald text-[10px] font-bold">Active Mentorship</span>
@@ -614,7 +615,7 @@ export default function StudentMentorship() {
             {String(mentor.current_role || '')} {mentor.company ? `· ${String(mentor.company)}` : ''}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={async () => {
@@ -895,6 +896,16 @@ export default function StudentMentorship() {
           )}
         </div>
       </div>
+
+      {Boolean(relationship?.id) && (
+        <SyncHistorySection
+          id="shared-history"
+          perspective="student"
+          relationshipId={String(relationship.id)}
+          progressEntries={progress}
+          onUpdated={loadAll}
+        />
+      )}
 
       <PastMentorshipsArchive
         items={archivedMentorships}

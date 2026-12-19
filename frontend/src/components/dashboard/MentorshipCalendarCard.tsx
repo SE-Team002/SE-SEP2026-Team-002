@@ -580,7 +580,7 @@ export default function MentorshipCalendarCard({
   }
 
   return (
-    <section id={id} aria-label="Schedule Calendar" className="card p-5 space-y-4">
+    <section id={id} aria-label="Schedule Calendar" className="card p-4 sm:p-5 space-y-4 min-w-0">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
         <div>
           <h2 className="font-bold text-sm text-black dark:text-white flex items-center gap-2">
@@ -625,7 +625,7 @@ export default function MentorshipCalendarCard({
 
       <div className="grid lg:grid-cols-12 gap-5 items-start">
         {/* Left: Month Calendar Grid */}
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 min-w-0 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold text-black dark:text-white">{monthHeading}</span>
             <div className="flex items-center gap-1.5">
@@ -735,7 +735,7 @@ export default function MentorshipCalendarCard({
         </div>
 
         {/* Right: Session & Day Management Panel */}
-        <div className="lg:col-span-5 rounded-2xl p-4 bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-4">
+        <div className="lg:col-span-5 min-w-0 rounded-2xl p-3.5 sm:p-4 bg-black/[0.03] dark:bg-white/[0.04] border border-black/10 dark:border-white/10 space-y-4">
           <div className="relative grid grid-cols-3 p-1 rounded-xl bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10 select-none overflow-hidden">
             <span
               aria-hidden="true"

@@ -7,6 +7,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { notificationsApi, type AppNotification } from '@/api/notifications';
+import {
+  clearAllLiveNotifications,
+  dismissLiveNotification,
+  fetchLiveActionNotifications,
+  markAllLiveNotificationsRead,
+  markLiveNotificationRead,
+  MESSAGES_REFRESH_EVENT,
+  NOTIFICATIONS_REFRESH_EVENT,
+} from '@/utils/liveNotifications';
 
 /** How often the bell checks for new notifications. */
 const POLL_MS = 15_000;
@@ -99,11 +108,23 @@ export default function NotificationDropdown() {
 
   const refresh = useCallback(() => {
     if (!user) return;
-    notificationsApi
-      .list()
-      .then((data) => {
-        setNotifications(data.notifications.map(toItem));
-        setEmailEnabled(data.email_notifications);
+    Promise.all([
+      notificationsApi.list().catch(() => null),
+      fetchLiveActionNotifications(user.id, user.role).catch(() => [] as NotificationItem[]),
+    ])
+      .then(([backendData, liveItems]) => {
+        const backendItems = backendData ? backendData.notifications.map(toItem) : [];
+        if (backendData) {
+          setEmailEnabled(backendData.email_notifications);
+        }
+        const seen = new Set<string>();
+        const merged: NotificationItem[] = [];
+        for (const item of [...liveItems, ...backendItems]) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          merged.push(item);
+        }
+        setNotifications(merged);
       })
       .catch(() => undefined);
   }, [user]);
@@ -115,11 +136,13 @@ export default function NotificationDropdown() {
       if (document.visibilityState === 'visible') refresh();
     }, POLL_MS);
     window.addEventListener('focus', refresh);
-    window.addEventListener('mentorlink:notifications-refresh', refresh);
+    window.addEventListener(NOTIFICATIONS_REFRESH_EVENT, refresh);
+    window.addEventListener(MESSAGES_REFRESH_EVENT, refresh);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
-      window.removeEventListener('mentorlink:notifications-refresh', refresh);
+      window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, refresh);
+      window.removeEventListener(MESSAGES_REFRESH_EVENT, refresh);
     };
   }, [refresh]);
 
@@ -157,6 +180,10 @@ export default function NotificationDropdown() {
     : notifications;
 
   function markAllAsRead() {
+    const liveIds = notifications.filter((n) => n.id.startsWith('live-')).map((n) => n.id);
+    if (liveIds.length > 0) {
+      markAllLiveNotificationsRead(user?.id, liveIds);
+    }
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     notificationsApi.markAllRead().catch(refresh);
   }
@@ -166,7 +193,11 @@ export default function NotificationDropdown() {
       setNotifications((prev) =>
         prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
       );
-      notificationsApi.markRead(item.id).catch(refresh);
+      if (item.id.startsWith('live-')) {
+        markLiveNotificationRead(user?.id, item.id);
+      } else {
+        notificationsApi.markRead(item.id).catch(refresh);
+      }
     }
     if (item.link) {
       navigate(item.link);
@@ -177,10 +208,18 @@ export default function NotificationDropdown() {
   function deleteNotification(id: string, e: React.MouseEvent) {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-    notificationsApi.remove(id).catch(refresh);
+    if (id.startsWith('live-')) {
+      dismissLiveNotification(user?.id, id);
+    } else {
+      notificationsApi.remove(id).catch(refresh);
+    }
   }
 
   function clearAll() {
+    const liveIds = notifications.filter((n) => n.id.startsWith('live-')).map((n) => n.id);
+    if (liveIds.length > 0) {
+      clearAllLiveNotifications(user?.id, liveIds);
+    }
     setNotifications([]);
     notificationsApi.clearAll().catch(refresh);
   }

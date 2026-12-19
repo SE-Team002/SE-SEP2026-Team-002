@@ -14,6 +14,29 @@ const ENVELOPE_PREFIX = 'ML_SYNC_V1:';
 
 export type SyncPulseStatus = 'moving' | 'stuck' | 'blocked';
 
+export const SYNC_PULSE_STATUS_META: Record<
+  SyncPulseStatus,
+  { label: string; dotClass: string; badgeClass: string }
+> = {
+  moving: {
+    label: 'Going Well',
+    dotClass: 'bg-emerald-500',
+    badgeClass:
+      'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
+  },
+  stuck: {
+    label: 'Need Help',
+    dotClass: 'bg-amber-500',
+    badgeClass:
+      'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30',
+  },
+  blocked: {
+    label: 'Stuck',
+    dotClass: 'bg-red-500',
+    badgeClass: 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35',
+  },
+};
+
 export interface SyncPulseItem {
   id: string;
   status: SyncPulseStatus;

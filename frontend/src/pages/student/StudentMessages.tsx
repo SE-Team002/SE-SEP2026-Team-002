@@ -6,6 +6,7 @@ import { openAuthenticatedUpload } from '@/api/uploads';
 import type { Message } from '@/types';
 import { useLiveMessages } from '@/hooks/useLiveMessages';
 import { mergeMessages } from '@/utils/messages';
+import { triggerMessagesRefresh, triggerNotificationsRefresh } from '@/utils/liveNotifications';
 
 function errorMessage(error: unknown, fallback: string) {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -63,7 +64,13 @@ export default function StudentMessages() {
         return messagesApi.getMessages(data.mentorship.id).then((items) => {
           if (!active) return;
           setMessages(items);
-          messagesApi.markRead(data.mentorship!.id).catch(() => undefined);
+          messagesApi
+            .markRead(data.mentorship!.id)
+            .then(() => {
+              triggerMessagesRefresh();
+              triggerNotificationsRefresh();
+            })
+            .catch(() => undefined);
         });
       })
       .catch((err) => {
@@ -123,8 +130,8 @@ export default function StudentMessages() {
   }
 
   return (
-    <div className="card p-0 flex flex-col h-[calc(100vh-120px)] overflow-hidden m-6 text-black dark:text-white">
-      <div className="px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
+    <div className="card p-0 flex flex-col h-[calc(100dvh-110px)] sm:h-[calc(100vh-120px)] overflow-hidden m-3 sm:m-6 text-black dark:text-white">
+      <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white text-sm bg-emerald-600 shadow-[0_2px_8px_rgba(5,150,105,0.4)]">
             {peerName.charAt(0)}
@@ -151,7 +158,7 @@ export default function StudentMessages() {
         </div>
       )}
 
-      <div className="chat-thread flex-1 overflow-y-auto p-5 space-y-3">
+      <div className="chat-thread flex-1 overflow-y-auto p-3 sm:p-5 space-y-3">
         <div className="flex justify-center">
           <span className="badge-black text-[10px]">Conversation</span>
         </div>
@@ -175,7 +182,7 @@ export default function StudentMessages() {
                     {senderName.charAt(0)}
                   </div>
                 )}
-                <div className={`max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
+                <div className={`max-w-[85%] sm:max-w-[70%] ${isOwn ? 'items-end flex flex-col' : ''}`}>
                   <div
                     className={`px-3.5 py-2 text-xs leading-relaxed rounded-2xl font-medium ${
                       isOwn ? 'chat-bubble-own' : 'chat-bubble-other'
@@ -223,7 +230,7 @@ export default function StudentMessages() {
 
       <form
         onSubmit={sendMessage}
-        className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-2 items-center"
+        className="p-2.5 sm:p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 backdrop-blur-md flex gap-1.5 sm:gap-2 items-center"
       >
         <input
           ref={fileInputRef}
@@ -247,7 +254,7 @@ export default function StudentMessages() {
           onChange={(e) => setInput(e.target.value)}
           placeholder={relationshipId ? 'Type a message...' : 'Messaging unavailable'}
           disabled={!relationshipId || sending || uploading}
-          className="input flex-1 text-xs"
+          className="input flex-1 min-w-0 text-xs"
         />
         <button
           type="submit"

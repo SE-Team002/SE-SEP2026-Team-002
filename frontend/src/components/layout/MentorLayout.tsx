@@ -5,6 +5,10 @@ import BrandMark from '@/components/common/BrandMark';
 import { mentorsApi } from '@/api/mentors';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import {
+  fetchUnreadMessagesSummary,
+  MESSAGES_REFRESH_EVENT,
+} from '@/utils/liveNotifications';
 import TopHeader from './TopHeader';
 import { useMobileNav } from './useMobileNav';
 
@@ -13,15 +17,17 @@ export default function MentorLayout() {
   const { user, logout } = useAuth();
   const [activeMenteesCount, setActiveMenteesCount] = useState(0);
   const [pendingInboxCount, setPendingInboxCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
     async function loadNavStatus() {
       try {
-        const [mentees, reqs, allotments] = await Promise.all([
+        const [mentees, reqs, allotments, unreadSummary] = await Promise.all([
           mentorsApi.getMeMentees().catch(() => []),
           mentorsApi.getMeRequests().catch(() => []),
           mentorsApi.getAllotments().catch(() => []),
+          fetchUnreadMessagesSummary(user?.id, 'mentor'),
         ]);
         if (!isMounted) return;
         setActiveMenteesCount(Array.isArray(mentees) ? mentees.length : 0);
@@ -30,24 +36,34 @@ export default function MentorLayout() {
           : 0;
         const pendingAllots = Array.isArray(allotments) ? allotments.length : 0;
         setPendingInboxCount(pendingReqs + pendingAllots);
+        setUnreadCount(unreadSummary.totalUnread);
       } catch {
         if (isMounted) {
           setActiveMenteesCount(0);
           setPendingInboxCount(0);
+          setUnreadCount(0);
         }
       }
     }
     loadNavStatus();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadNavStatus();
+    }, 15_000);
+    window.addEventListener('focus', loadNavStatus);
+    window.addEventListener(MESSAGES_REFRESH_EVENT, loadNavStatus);
     return () => {
       isMounted = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadNavStatus);
+      window.removeEventListener(MESSAGES_REFRESH_EVENT, loadNavStatus);
     };
   }, [user?.id]);
 
   const menuItems = [
-    { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-    { to: '/dashboard/mentor/mentees', icon: Users, label: 'Mentees', badge: activeMenteesCount > 0 ? String(activeMenteesCount) : undefined },
-    { to: '/dashboard/mentor/requests', icon: Inbox, label: 'Allotments', badge: pendingInboxCount > 0 ? String(pendingInboxCount) : undefined },
-    { to: '/dashboard/mentor/messages', icon: MessageSquare, label: 'Messages', badge: undefined },
+    { to: '/dashboard/mentor/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined, highlight: false },
+    { to: '/dashboard/mentor/mentees', icon: Users, label: 'Mentees', badge: activeMenteesCount > 0 ? String(activeMenteesCount) : undefined, highlight: false },
+    { to: '/dashboard/mentor/requests', icon: Inbox, label: 'Allotments', badge: pendingInboxCount > 0 ? String(pendingInboxCount) : undefined, highlight: false },
+    { to: '/dashboard/mentor/messages', icon: MessageSquare, label: 'Messages', badge: unreadCount > 0 ? String(unreadCount) : undefined, highlight: unreadCount > 0 },
   ];
 
   return (
@@ -105,7 +121,7 @@ export default function MentorLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                {menuItems.map(({ to, icon: Icon, label, badge, highlight }) => (
                   <NavLink
                     key={to}
                     to={to}
@@ -114,16 +130,26 @@ export default function MentorLayout() {
                         'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
-                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                          : highlight
+                            ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 border border-emerald-500/35 shadow-xs'
+                            : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
                       )
                     }
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon size={16} className="shrink-0" />
+                      <Icon size={16} className={highlight ? 'shrink-0 text-emerald-700 dark:text-emerald-300' : 'shrink-0'} />
                       <span className="truncate">{label}</span>
                     </div>
                     {badge && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10 shrink-0">
+                      <span
+                        className={cn(
+                          'text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 inline-flex items-center gap-1',
+                          highlight
+                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                            : 'bg-black/10 dark:bg-white/15 text-black dark:text-white border-black/10 dark:border-white/10',
+                        )}
+                      >
+                        {highlight && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                         {badge}
                       </span>
                     )}
@@ -147,7 +173,11 @@ export default function MentorLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader onOpenMenu={mobileNav.openMenu} menuOpen={mobileNav.open} />
+        <TopHeader
+          onOpenMenu={mobileNav.openMenu}
+          menuOpen={mobileNav.open}
+          unreadMessagesCount={unreadCount}
+        />
         <main className="flex-1 overflow-y-auto">
           <Outlet />
         </main>

@@ -20,6 +20,7 @@ import MentorshipCalendarCard, {
 } from '@/components/dashboard/MentorshipCalendarCard';
 import SkillBridgeCard from '@/components/dashboard/SkillBridgeCard';
 import MenteeHistoryCard from '@/components/mentor/MenteeHistoryCard';
+import SyncHistorySection from '@/components/common/SyncHistorySection';
 import {
   MentorCancelSessionModal,
   MentorPostSessionModal,
@@ -408,7 +409,7 @@ export default function MentorMentees() {
     .filter((id): id is string => Boolean(id));
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Assigned Mentees</h1>
@@ -467,7 +468,7 @@ export default function MentorMentees() {
               {/* Left: Clean Mentees Menu */}
               <nav
                 aria-label="Mentees Menu"
-                className="lg:col-span-4 card p-4 space-y-2 lg:sticky lg:top-6"
+                className="lg:col-span-4 min-w-0 card p-4 space-y-2 lg:sticky lg:top-6"
               >
                 <div className="flex items-center justify-between pb-2 border-b border-black/10 dark:border-white/10">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-black/60 dark:text-white/60">
@@ -478,7 +479,7 @@ export default function MentorMentees() {
                   </span>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
                   {mentees.map((item) => {
                     const relId = item.relationship.id;
                     const student = item.student;
@@ -582,19 +583,19 @@ export default function MentorMentees() {
                   );
 
                 return (
-                  <div className="lg:col-span-8 space-y-5">
-                    <div className="card p-5 space-y-4">
+                  <div className="lg:col-span-8 min-w-0 space-y-5">
+                    <div className="card p-4 sm:p-5 space-y-4 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-black/10 dark:border-white/10 pb-3">
                       <div className="min-w-0">
-                        <h2 className="font-bold text-lg">{student?.display_name || 'Student'}</h2>
-                        <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                        <h2 className="font-bold text-lg break-words">{student?.display_name || 'Student'}</h2>
+                        <p className="text-xs text-black/55 dark:text-white/55 mt-0.5 break-words">
                           {student?.program || 'BS Program'}
                           {student?.academic_level ? ` · ${student.academic_level}` : ''}
                           {student?.email ? ` · ${student.email}` : ''}
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 sm:shrink-0">
                         {student && (
                           <button
                             type="button"
@@ -613,7 +614,7 @@ export default function MentorMentees() {
                         <button
                           type="button"
                           onClick={() => openPlan(rel.id, student?.display_name || 'Student')}
-                          className="btn-primary py-2.5 px-5 text-sm font-bold flex items-center gap-2 cursor-pointer shadow-md"
+                          className="btn-primary py-2 sm:py-2.5 px-4 sm:px-5 text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer shadow-md"
                         >
                           <Sparkles size={15} /> Session Plan
                         </button>
@@ -731,7 +732,7 @@ export default function MentorMentees() {
                                     <span className="font-semibold break-words">
                                       {sess.topic || 'Mentorship Sync'}
                                     </span>
-                                    <div className="flex items-center gap-1 shrink-0">
+                                    <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
                                       {feedbackPending && (
                                         <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold">
                                           Feedback Pending
@@ -835,7 +836,7 @@ export default function MentorMentees() {
                                     <span className="font-semibold break-words">
                                       {sess.topic || 'Mentorship Sync'}
                                     </span>
-                                    <div className="flex items-center gap-1 shrink-0">
+                                    <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
                                       {feedbackPending && (
                                         <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35 text-[9px] font-bold">
                                           Feedback Pending
@@ -927,6 +928,15 @@ export default function MentorMentees() {
                       sessions={rawRelSessions}
                       progressEntries={relProgress}
                     />
+
+                    <SyncHistorySection
+                      id="shared-history"
+                      perspective="mentor"
+                      relationshipId={rel.id}
+                      studentName={student?.display_name || 'Student'}
+                      progressEntries={relProgress}
+                      onUpdated={loadMentees}
+                    />
                   </div>
                 );
               })()}
@@ -937,7 +947,7 @@ export default function MentorMentees() {
 
       {sessionRelId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-md p-6 relative space-y-4 shadow-2xl">
+          <div className="card w-full max-w-md p-4 sm:p-6 relative space-y-4 shadow-2xl">
             <button type="button" onClick={() => setSessionRelId(null)} className="absolute right-4 top-4 text-black/50 dark:text-white/50">
               <X size={18} />
             </button>
@@ -971,7 +981,7 @@ export default function MentorMentees() {
                 className="input"
               />
               {scheduleSuggestions.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
                   <p className="text-[11px] text-black/50 dark:text-white/50 flex items-center gap-1">
                     <Sparkles size={11} className="text-emerald-500" /> Suggested from the session plan. Pick one or type your own topic.
                   </p>
@@ -1075,7 +1085,7 @@ export default function MentorMentees() {
 
       {planRelId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/50 backdrop-blur-xl p-4">
-          <div className="card w-full max-w-3xl p-6 relative flex flex-col gap-4 shadow-2xl max-h-[90vh] overflow-hidden">
+          <div className="card w-full max-w-3xl p-4 sm:p-6 relative flex flex-col gap-4 shadow-2xl max-h-[90vh] overflow-hidden">
             <button
               type="button"
               onClick={() => setPlanRelId(null)}
