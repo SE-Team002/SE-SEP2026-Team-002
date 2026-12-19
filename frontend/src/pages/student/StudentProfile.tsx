@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Save, Plus, X, Check } from 'lucide-react';
 import { studentsApi } from '@/api/students';
+import CustomChipInput, { withCustom } from '@/components/common/CustomChipInput';
 import { currentCohort } from '@/utils/cohort';
 import { STUDENT_DEGREE_PROGRAMS, normalizeStudentDegree, normalizeStudentLevel } from '@/utils/studentPrograms';
 
@@ -237,7 +238,7 @@ export default function StudentProfile() {
           <div>
             <label className="label">Target Job Roles</label>
             <div className="flex flex-wrap gap-2">
-              {roleOptions.map((role) => {
+              {withCustom(roleOptions, form.targetRoles).map((role) => {
                 const isSelected = form.targetRoles.includes(role);
                 return (
                   <button
@@ -255,12 +256,21 @@ export default function StudentProfile() {
                 );
               })}
             </div>
+            <div className="mt-2">
+              <CustomChipInput
+                label="Add your own target job role"
+                placeholder="Add your own, e.g. Cloud Engineer"
+                options={withCustom(roleOptions, form.targetRoles)}
+                selected={form.targetRoles}
+                onSelect={(item) => toggleArray('targetRoles', item)}
+              />
+            </div>
           </div>
 
           <div>
             <label className="label">Preferred Industries</label>
             <div className="flex flex-wrap gap-2">
-              {industryOptions.map((ind) => {
+              {withCustom(industryOptions, form.targetIndustries).map((ind) => {
                 const isSelected = form.targetIndustries.includes(ind);
                 return (
                   <button
@@ -277,6 +287,15 @@ export default function StudentProfile() {
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-2">
+              <CustomChipInput
+                label="Add your own preferred industry"
+                placeholder="Add your own, e.g. EdTech"
+                options={withCustom(industryOptions, form.targetIndustries)}
+                selected={form.targetIndustries}
+                onSelect={(item) => toggleArray('targetIndustries', item)}
+              />
             </div>
           </div>
         </div>
