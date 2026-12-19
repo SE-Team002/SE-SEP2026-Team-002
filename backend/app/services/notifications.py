@@ -169,6 +169,19 @@ def on_mentor_verified(mentor):
            MENTOR_HOME)
 
 
+def on_mentor_relationship_restored(student_id, mentor, status="active"):
+    if status == "pending":
+        notify(student_id, "admin.mentor.restore_mentees", "Your mentor allotment is back",
+               f"{_name(mentor)} is available again, so your allotment with them is back. "
+               "It becomes active once they accept it.",
+               STUDENT_HOME)
+        return
+    notify(student_id, "admin.mentor.restore_mentees", "Your mentorship is active again",
+           f"{_name(mentor)} is available again, so your mentorship with them has resumed. "
+           "Your earlier messages and history are still there.",
+           STUDENT_HOME)
+
+
 def on_mentor_released(student_id, mentor):
     notify(student_id, "admin.mentor.release_mentees", "Your mentorship has ended",
            f"Your mentorship with {_name(mentor)} has ended because the mentor is no longer available. "

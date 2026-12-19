@@ -1,6 +1,7 @@
 """Admin user management: participant and mentor listings, onboarding, updates."""
 
 import re
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import selectinload
@@ -287,16 +288,8 @@ def update_mentor(user, data, actor):
         if previous_status == "pending_approval" and account_status == "active":
             notifications.on_mentor_account_approved(user)
         elif previous_status in INACTIVE_STATUSES and account_status == "active":
-            restored = restore_mentor_mentees(user, actor)
+            restore_mentor_mentees(user, actor)
             notifications.on_mentor_account_reactivated(user)
-            # Also notify that mentees have been restored
-            for rel in (
-                MentorshipRelationship.query
-                .filter_by(mentor_id=user.id, status="active")
-                .limit(restored["restored"])
-                .all()
-            ):
-                notifications.on_mentor_relationship_restored(rel.student_id, user)
 
     if profile is not None:
         _apply_profile_updates(profile, data)
@@ -332,12 +325,13 @@ def _release_mentor_mentees(mentor, account_status, actor):
         )
         .all()
     )
-    restored_ids = []
+    # Remember each mentorship's status so reactivation can put it back.
+    released_statuses = {}
     for relationship in relationships:
+        released_statuses[str(relationship.id)] = enum_value(relationship.status)
         relationship.status = "cancelled"
         relationship.ended_at = now
         relationship.end_reason = end_reason
-        restored_ids.append(str(relationship.id))
         student = db.session.get(User, relationship.student_id)
         student_profile = getattr(student, "student_profile", None) if student else None
         if student_profile is not None:
@@ -361,67 +355,112 @@ def _release_mentor_mentees(mentor, account_status, actor):
         entity_id=mentor.id,
         details={
             "account_status": account_status,
-            "relationship_ids": restored_ids,
+            "relationship_ids": list(released_statuses),
+            "relationship_statuses": released_statuses,
             "cancelled_request_ids": [str(r.id) for r in open_requests],
         },
     )
-    return {"relationships": len(relationships), "requests": len(open_requests), "restorable_ids": restored_ids}
+    return {"relationships": len(relationships), "requests": len(open_requests)}
+
+
+def _latest_release(mentor):
+    """The audit row of the mentor's most recent suspension or deactivation."""
+    from app.models.audit import AuditLog
+
+    return (
+        AuditLog.query
+        .filter_by(action="admin.mentor.release_mentees", entity_id=str(mentor.id))
+        .order_by(AuditLog.created_at.desc())
+        .first()
+    )
+
+
+def _student_has_moved_on(student_id, relationship_id):
+    """True if the student found another mentor or asked for one meanwhile."""
+    other = (
+        MentorshipRelationship.query
+        .filter(
+            MentorshipRelationship.student_id == student_id,
+            MentorshipRelationship.id != relationship_id,
+            MentorshipRelationship.status.in_(["active", "pending"]),
+        )
+        .first()
+    )
+    if other is not None:
+        return True
+    return (
+        MentorshipRequest.query.filter_by(student_id=student_id, status="submitted").first()
+        is not None
+    )
 
 
 def restore_mentor_mentees(mentor, actor):
-    """Restore a previously-suspended/deactivated mentor's mentees.
+    """Give a reactivated mentor back the mentees their last suspension released.
 
-    Finds mentorship relationships that were cancelled due to the mentor's
-    account being suspended or deactivated, and reinstates them as active.
-    Resets the students' mentor flags so they can interact with the mentor again.
+    Only mentorships ended by the latest suspension/deactivation come back,
+    each to the status it had (active or pending allotment). A mentorship is
+    skipped if the student has since found or requested another mentor, if
+    the student's account is no longer active, or if it would take the mentor
+    over capacity. Each restored student is notified once.
     """
-    restorable = (
-        MentorshipRelationship.query
-        .filter(
-            MentorshipRelationship.mentor_id == mentor.id,
-            MentorshipRelationship.end_reason.in_(["mentor_suspended", "mentor_deactivated"]),
-        )
-        .all()
-    )
-    now = datetime.now(timezone.utc)
-    for relationship in restorable:
-        # Only restore if the student does not already have an active mentorship.
-        existing = (
-            MentorshipRelationship.query.filter(
-                MentorshipRelationship.student_id == relationship.student_id,
-                MentorshipRelationship.status == "active",
-            )
-            .first()
-        )
-        if existing is None:
-            relationship.status = "active"
-            relationship.ended_at = None
-            relationship.end_reason = None
-            student = db.session.get(User, relationship.student_id)
-            student_profile = getattr(student, "student_profile", None) if student else None
+    release = _latest_release(mentor)
+    statuses = dict((release.details or {}).get("relationship_statuses") or {}) if release else {}
+    if not statuses and release is not None:
+        # Released before statuses were recorded: those were active or pending.
+        statuses = {rid: "active" for rid in (release.details or {}).get("relationship_ids") or []}
+
+    profile = mentor.mentor_profile
+    capacity = (profile.max_mentees or 0) if profile is not None else 0
+    active_now = MentorshipRelationship.query.filter_by(mentor_id=mentor.id, status="active").count()
+
+    restored, skipped = [], []
+    for rel_id, previous_status in statuses.items():
+        try:
+            relationship = db.session.get(MentorshipRelationship, uuid.UUID(str(rel_id)))
+        except ValueError:
+            relationship = None
+        if (
+            relationship is None
+            or str(relationship.mentor_id) != str(mentor.id)
+            or enum_value(relationship.status) != "cancelled"
+            or relationship.end_reason not in {"mentor_suspended", "mentor_deactivated"}
+        ):
+            continue
+
+        student = db.session.get(User, relationship.student_id)
+        new_status = "pending" if previous_status == "pending" else "active"
+        if (
+            student is None
+            or enum_value(student.account_status) != "active"
+            or _student_has_moved_on(relationship.student_id, relationship.id)
+            or (new_status == "active" and active_now >= capacity)
+        ):
+            skipped.append(str(relationship.id))
+            continue
+
+        relationship.status = new_status
+        relationship.ended_at = None
+        relationship.end_reason = None
+        if new_status == "active":
+            active_now += 1
+            student_profile = getattr(student, "student_profile", None)
             if student_profile is not None:
                 student_profile.has_active_mentor = True
                 student_profile.seeking_mentor = False
-            notifications.on_mentor_relationship_restored(relationship.student_id, mentor)
+        restored.append(str(relationship.id))
+        notifications.on_mentor_relationship_restored(relationship.student_id, mentor, new_status)
 
-    if mentor.mentor_profile is not None:
-        # Re-count active mentees from restored relationships.
-        active_count = (
-            MentorshipRelationship.query.filter_by(mentor_id=mentor.id, status="active")
-            .count()
-        )
-        mentor.mentor_profile.active_mentee_count = active_count
+    if profile is not None:
+        profile.active_mentee_count = active_now
 
     record_audit(
         "admin.mentor.restore_mentees",
         actor=actor,
         entity_type="user",
         entity_id=mentor.id,
-        details={
-            "restored_count": len(restorable),
-        },
+        details={"restored_ids": restored, "skipped_ids": skipped},
     )
-    return {"restored": len(restorable)}
+    return {"restored": len(restored), "skipped": len(skipped)}
 
 
 def verify_mentor(user, is_verified, actor):
