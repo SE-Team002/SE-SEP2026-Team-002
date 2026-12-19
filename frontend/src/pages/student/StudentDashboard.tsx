@@ -48,7 +48,7 @@ import {
 import { mergeProgressTasks, type DashboardTaskItem } from '@/utils/progressTasks';
 import { openProfessionalReport } from '@/utils/professionalReport';
 import { studentSummaryDoc } from '@/utils/reportDocuments';
-import { getJoinWindowUnlockDate, isJoinSessionWindowOpen } from '@/utils/sessionStatus';
+import { isJoinSessionWindowOpen } from '@/utils/sessionStatus';
 import {
   buildStudentSessionAlerts,
   loadDismissedSessionAlertIds,
@@ -366,7 +366,6 @@ export default function StudentDashboard() {
     (a) => !dismissedAlertIds.has(a.id),
   );
   const joinWindowOpen = isJoinSessionWindowOpen(effectiveNextSession, nowMs);
-  const joinUnlockDate = getJoinWindowUnlockDate(effectiveNextSession);
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.done).length;
@@ -374,7 +373,7 @@ export default function StudentDashboard() {
     totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   return (
-    <div className="p-6 pb-24 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
+    <div className="p-4 sm:p-6 pb-24 max-w-6xl mx-auto space-y-4 sm:space-y-5 text-black dark:text-white">
       {/* ══ Top Hero Row: Header + 2x2 KPIs (left) & Small Top-Right Calendar ══ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8 flex flex-col justify-between gap-4">
@@ -425,7 +424,7 @@ export default function StudentDashboard() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div className="rounded-2xl p-5 bg-emerald-600 text-white relative flex flex-col justify-between hover-lift border border-white/20 backdrop-blur-xl shadow-[0_8px_30px_rgba(5,150,105,0.35)]">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-white/90">
@@ -706,18 +705,14 @@ export default function StudentDashboard() {
                       <span>Join Session</span>
                     </button>
                   )}
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 text-center">
-                    {effectiveNextSession.meeting_link
-                      ? 'Join link available up to 2 days early in case your mentor prepones.'
-                      : "Your mentor hasn't added a meeting link yet."}
-                  </p>
+                  {!effectiveNextSession.meeting_link && (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-300 text-center">
+                      Your mentor hasn't added a meeting link yet.
+                    </p>
+                  )}
                 </>
               ) : (
                 <>
-                  <p className="text-[11px] text-black/60 dark:text-white/60 leading-relaxed">
-                    Join Session opens 2 days before the session
-                    {joinUnlockDate ? ` (${formatDateTime(joinUnlockDate.toISOString())})` : ''} — unlocks automatically if preponed.
-                  </p>
                   <Link
                     to="/dashboard/student/mentorship#schedule-calendar"
                     className="btn-secondary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"
@@ -741,9 +736,14 @@ export default function StudentDashboard() {
 
         <div className="card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h2 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h2>
-              <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="min-w-0">
+                <h2 className="font-bold text-black dark:text-white text-sm">Allotted Tasks</h2>
+                <p className="text-[11px] text-black/55 dark:text-white/55 mt-0.5">
+                  Tasks assigned by your mentor to complete between sessions
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 shrink-0">
                 <span>
                   {completedTasks} of {totalTasks} Tasks Done
                 </span>

@@ -34,7 +34,7 @@ export default function MessageToasts() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-6 right-6 z-[60] flex flex-col gap-2 max-w-[320px]"
+      className="fixed top-20 right-4 sm:right-6 z-[60] flex flex-col gap-2 max-w-[320px]"
     >
       {toasts.map((toast) => (
         <div

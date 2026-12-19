@@ -518,12 +518,12 @@ export default function MentorDashboard() {
           activeTranscript
             ? 'I reviewed your transcript and drafted a custom lesson plan. '
             : ''
-        }Let's schedule our first meeting this week — which of my open slots works best for you?`,
+        }Let's schedule our first meeting this week. Which of my open slots works best for you?`,
       )}`
     : '/dashboard/mentor/messages';
 
   return (
-    <div className="p-6 pb-24 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
+    <div className="p-4 sm:p-6 pb-24 max-w-6xl mx-auto space-y-4 sm:space-y-5 text-black dark:text-white">
       {/* ══ Top Hero Row: Header + Top Mentee Selector + 2x2 KPIs (left) & Small Top-Right Calendar ══ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8 flex flex-col justify-between gap-3.5">
@@ -666,7 +666,7 @@ export default function MentorDashboard() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {activeMentee ? (
               <button
                 type="button"
@@ -868,7 +868,7 @@ export default function MentorDashboard() {
                 <p className="text-xs text-black/75 dark:text-white/75 leading-relaxed">
                   {activeTranscript
                     ? `Transcript synced into the Skill Spider Chart and Session Plan (${activeTranscript.customLessons.length} custom lesson module(s)). Chat with ${activeFirstName} to schedule your first meeting.`
-                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart and build a custom lesson plan — then chat with ${activeFirstName} to schedule a meeting.`}
+                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart and build a custom lesson plan, then chat with ${activeFirstName} to schedule a meeting.`}
                 </p>
               </div>
 
@@ -909,8 +909,8 @@ export default function MentorDashboard() {
                     <h2 className="font-bold text-black dark:text-white text-base">
                       Allotted Tasks &amp; Milestones
                     </h2>
-                    <p className="text-xs text-black/50 dark:text-white/50 mt-0.5">
-                      Allot, track, and verify tailored milestones for {activeMentee.studentName}.
+                    <p className="text-xs text-black/55 dark:text-white/55 mt-0.5">
+                      Assign homework, track progress, and verify completed tasks for {activeMentee.studentName} between sessions.
                     </p>
                   </div>
 
@@ -1449,7 +1449,7 @@ export default function MentorDashboard() {
       ) : (
         <>
           <div className="grid lg:grid-cols-2 gap-5 items-stretch">
-            <div className="card p-6 flex flex-col justify-between space-y-4">
+            <div className="card p-4 sm:p-6 flex flex-col justify-between space-y-4">
               <div className="space-y-2">
                 <h2 className="font-bold text-base text-black dark:text-white">
                   No Active Mentees Allotted Yet

@@ -27,7 +27,7 @@ export default function StudentRequests() {
   }, []);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div>
         <div className="flex items-center gap-2">
           <span className="badge-emerald text-[10px] font-bold">Mentorship</span>

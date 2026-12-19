@@ -497,12 +497,13 @@ html.light .badge-white {
 
 /* 3. Text Inversion in Light Mode: Turn White Text to Deep Black on Light Containers */
 /* Specifically target text-white on light surfaces while exempting green/black buttons/trackers and active slider tabs */
-html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not([aria-selected="true"]),
-html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not([aria-selected="true"]) {
+html:not(.dark) .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not(.slider-tab-active *):not([aria-selected="true"]):not([aria-selected="true"] *),
+html.light .card:not(.tracker-card):not(.bg-emerald-600) .text-white:not(.slider-tab-active):not(.slider-tab-active *):not([aria-selected="true"]):not([aria-selected="true"] *) {
   color: #09090b !important;
 }
 
-.slider-tab-active {
+.slider-tab-active,
+.slider-tab-active .text-white {
   color: #ffffff !important;
 }
 

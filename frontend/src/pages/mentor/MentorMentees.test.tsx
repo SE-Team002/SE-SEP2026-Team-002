@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -458,5 +458,31 @@ describe('MentorMentees', () => {
     expect(editButtons[0].closest('div')?.textContent).toContain('Latest Concluded Session');
     expect(screen.queryByRole('button', { name: /Fill Feedback/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Log Progress/i })).not.toBeInTheDocument();
+  });
+
+  it('lets mentor end an active mentorship from the Mentees page', async () => {
+    const user = userEvent.setup();
+    const closeSpy = vi.spyOn(mentorshipsApi, 'closeMentorship').mockResolvedValue({ ok: true });
+
+    render(
+      <MemoryRouter>
+        <MentorMentees />
+      </MemoryRouter>,
+    );
+
+    const endBtn = await screen.findByRole('button', { name: /End Mentorship/i });
+    await user.click(endBtn);
+
+    await user.click(
+      screen.getByRole('button', { name: /Completed planned mentorship goals/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /Confirm End Mentorship/i }));
+
+    await waitFor(() => {
+      expect(closeSpy).toHaveBeenCalledWith(
+        'rel-rohan',
+        'Completed planned mentorship goals',
+      );
+    });
   });
 });

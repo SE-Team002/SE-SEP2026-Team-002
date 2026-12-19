@@ -277,6 +277,12 @@ export const mentorshipsApi = {
       })
       .then((r) => r.data.data.session),
 
+  /** Mentor/Admin: close an active mentorship relationship with a reason. */
+  closeMentorship: (relationshipId: string, reason: string) =>
+    apiClient
+      .post(`/v1/mentorships/${relationshipId}/close`, { reason })
+      .then((r) => r.data),
+
   /** Mentor only: drop an edit and go back to the AI suggestion. */
   resetSessionPlanItem: (relationshipId: string, itemKey: string): Promise<SessionPlan> =>
     apiClient

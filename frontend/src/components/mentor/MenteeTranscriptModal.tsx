@@ -182,7 +182,7 @@ export default function MenteeTranscriptModal({
   }
 
   const chatScheduleHref = `/dashboard/mentor/messages?mentee=${relationshipId}&draft=${encodeURIComponent(
-    `Hi ${firstName}, I just reviewed your transcript and prepared a tailored plan. Let's schedule our kickoff session this week — which of my open slots works best for you?`,
+    `Hi ${firstName}, I just reviewed your transcript and prepared a tailored plan. Let's schedule our kickoff session this week. Which of my open slots works best for you?`,
   )}`;
 
   const displayAnalysis = savedRecord && rawText.trim() === (savedRecord.rawExcerpt || '').trim()

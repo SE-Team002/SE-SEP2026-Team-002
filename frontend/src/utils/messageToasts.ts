@@ -30,3 +30,38 @@ export function notifyNewMessageIfUnread(message: Message, currentUserId?: strin
   notifiedIds.add(message.id);
   notifyNewMessage(message.sender?.display_name || 'Someone', message.body);
 }
+
+let seededForUser: string | null = null;
+
+/**
+ * Called by the layouts after each unread-messages poll. The first poll for a
+ * user only records what is already unread (no burst of old toasts); later
+ * polls toast each newly arrived message once. No toast while the user is
+ * already on a Messages page.
+ */
+export function notifyUnreadThreads(
+  threads: { peerName: string; latestMessage: Message }[],
+  currentUserId?: string,
+) {
+  if (!currentUserId) return;
+  const firstPoll = seededForUser !== currentUserId;
+  seededForUser = currentUserId;
+  const onMessagesPage =
+    typeof window !== 'undefined' && window.location.pathname.endsWith('/messages');
+
+  for (const thread of threads) {
+    const message = thread.latestMessage;
+    if (!message?.id || notifiedIds.has(message.id)) continue;
+    if (message.sender_id === currentUserId || message.read_at) continue;
+    notifiedIds.add(message.id);
+    if (!firstPoll && !onMessagesPage) {
+      notifyNewMessage(thread.peerName, message.body || message.attachment_name || 'Sent an attachment');
+    }
+  }
+}
+
+/** Test helper: forget what was already shown. */
+export function resetMessageToasts() {
+  notifiedIds.clear();
+  seededForUser = null;
+}

@@ -444,7 +444,7 @@ export default function OnboardingPage() {
                 </h2>
                 <p className="text-xs sm:text-sm hazy-subtitle mt-1">
                   {role === 'student'
-                    ? 'Used by the matching engine and mentorship requests — editable anytime in your profile'
+                    ? 'Used by the matching engine and mentorship requests, editable anytime in your profile'
                     : 'Share your alumni background and the domains where you can guide students'}
                 </p>
               </div>

@@ -46,7 +46,7 @@ export default function AdminConnections() {
   });
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Mentorship Connections</h1>

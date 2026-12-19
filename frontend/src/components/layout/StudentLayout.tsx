@@ -2,10 +2,15 @@ import { useEffect, useState } from 'react';
 import { Outlet, NavLink, Link } from 'react-router-dom';
 import { LayoutDashboard, Handshake, MessageSquare, LogOut, Search } from 'lucide-react';
 import BrandMark from '@/components/common/BrandMark';
-import { messagesApi } from '@/api/messages';
 import { studentsApi } from '@/api/students';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/utils/cn';
+import {
+  fetchUnreadMessagesSummary,
+  MESSAGES_REFRESH_EVENT,
+} from '@/utils/liveNotifications';
+import MessageToasts from '@/components/common/MessageToasts';
+import { notifyUnreadThreads } from '@/utils/messageToasts';
 import TopHeader from './TopHeader';
 import { useMobileNav } from './useMobileNav';
 
@@ -19,19 +24,15 @@ export default function StudentLayout() {
     let isMounted = true;
     async function loadNavStatus() {
       try {
-        const data = await studentsApi.getMeMentorship();
-        const relId = data?.relationship?.id ? String(data.relationship.id) : null;
+        const [data, unreadSummary] = await Promise.all([
+          studentsApi.getMeMentorship().catch(() => null),
+          fetchUnreadMessagesSummary(user?.id, 'student'),
+        ]);
         if (!isMounted) return;
+        const relId = data?.relationship?.id ? String(data.relationship.id) : null;
         setMentorshipActive(Boolean(relId));
-        if (relId) {
-          const msgs = await messagesApi.getMessages(relId).catch(() => []);
-          if (isMounted && Array.isArray(msgs)) {
-            const unread = msgs.filter((m) => m.sender_id !== user?.id && !m.read_at).length;
-            setUnreadCount(unread);
-          }
-        } else {
-          setUnreadCount(0);
-        }
+        setUnreadCount(unreadSummary.totalUnread);
+        notifyUnreadThreads(unreadSummary.threads, user?.id);
       } catch {
         if (isMounted) {
           setMentorshipActive(false);
@@ -40,16 +41,24 @@ export default function StudentLayout() {
       }
     }
     loadNavStatus();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadNavStatus();
+    }, 15_000);
+    window.addEventListener('focus', loadNavStatus);
+    window.addEventListener(MESSAGES_REFRESH_EVENT, loadNavStatus);
     return () => {
       isMounted = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadNavStatus);
+      window.removeEventListener(MESSAGES_REFRESH_EVENT, loadNavStatus);
     };
   }, [user?.id]);
 
   const menuItems = [
-    { to: '/dashboard/student/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined },
-    { to: '/dashboard/student/discover', icon: Search, label: 'Discover', badge: undefined },
-    { to: '/dashboard/student/mentorship', icon: Handshake, label: 'Mentorship', badge: mentorshipActive ? 'Active' : undefined },
-    { to: '/dashboard/student/messages', icon: MessageSquare, label: 'Messages', badge: unreadCount > 0 ? String(unreadCount) : undefined },
+    { to: '/dashboard/student/dashboard', icon: LayoutDashboard, label: 'Dashboard', badge: undefined, highlight: false },
+    { to: '/dashboard/student/discover', icon: Search, label: 'Discover', badge: undefined, highlight: false },
+    { to: '/dashboard/student/mentorship', icon: Handshake, label: 'Mentorship', badge: mentorshipActive ? 'Active' : undefined, highlight: false },
+    { to: '/dashboard/student/messages', icon: MessageSquare, label: 'Messages', badge: unreadCount > 0 ? String(unreadCount) : undefined, highlight: unreadCount > 0 },
   ];
 
   return (
@@ -107,7 +116,7 @@ export default function StudentLayout() {
                 Menu
               </p>
               <nav className="space-y-1">
-                {menuItems.map(({ to, icon: Icon, label, badge }) => (
+                {menuItems.map(({ to, icon: Icon, label, badge, highlight }) => (
                   <NavLink
                     key={to}
                     to={to}
@@ -116,16 +125,26 @@ export default function StudentLayout() {
                         'flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold rounded-xl transition-all duration-150 min-w-0',
                         isActive
                           ? 'nav-active'
-                          : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                          : highlight
+                            ? 'bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-950 dark:text-emerald-100 border border-emerald-500/35 shadow-xs'
+                            : 'text-black/80 dark:text-white/85 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
                       )
                     }
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon size={16} className="shrink-0" />
+                      <Icon size={16} className={highlight ? 'shrink-0 text-emerald-700 dark:text-emerald-300' : 'shrink-0'} />
                       <span className="truncate">{label}</span>
                     </div>
                     {badge && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-black dark:text-white border border-black/10 dark:border-white/10 shrink-0">
+                      <span
+                        className={cn(
+                          'text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 inline-flex items-center gap-1',
+                          highlight
+                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                            : 'bg-black/10 dark:bg-white/15 text-black dark:text-white border-black/10 dark:border-white/10',
+                        )}
+                      >
+                        {highlight && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                         {badge}
                       </span>
                     )}
@@ -150,9 +169,14 @@ export default function StudentLayout() {
 
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopHeader onOpenMenu={mobileNav.openMenu} menuOpen={mobileNav.open} />
+        <TopHeader
+          onOpenMenu={mobileNav.openMenu}
+          menuOpen={mobileNav.open}
+          unreadMessagesCount={unreadCount}
+        />
         <main className="flex-1 overflow-y-auto">
           <Outlet />
+          <MessageToasts />
         </main>
       </div>
     </div>

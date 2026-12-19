@@ -135,7 +135,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5 text-black dark:text-white">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Your Analytical Board</h1>
@@ -153,7 +153,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* User Distribution */}
-      <div className="card-dark p-6 relative overflow-hidden">
+      <div className="card-dark p-4 sm:p-6 relative overflow-hidden">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-black dark:text-white">User Distribution</h2>
         </div>
@@ -419,7 +419,7 @@ export default function AdminDashboard() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search student, mentor, company..."
-              className="input pl-8 pr-3 py-1.5 text-xs w-56"
+              className="input pl-8 pr-3 py-1.5 text-xs w-full sm:w-56"
             />
           </div>
         </div>
@@ -454,9 +454,9 @@ export default function AdminDashboard() {
                         <p className="text-[10px] text-black/40 dark:text-white/40">{row.student?.email}</p>
                       </div>
                     </td>
-                    <td className="py-3 text-black/70 dark:text-white/70">{row.student?.program || '—'}</td>
+                    <td className="py-3 text-black/70 dark:text-white/70">{row.student?.program || '-'}</td>
                     <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor?.display_name || 'Mentor'}</td>
-                    <td className="py-3 text-black/60 dark:text-white/60">{row.mentor?.company || '—'}</td>
+                    <td className="py-3 text-black/60 dark:text-white/60">{row.mentor?.company || '-'}</td>
                     <td className="py-3 font-mono font-bold text-black dark:text-white">
                       {row.session_summary?.completed || 0}/{row.session_summary?.total || 0}
                     </td>
