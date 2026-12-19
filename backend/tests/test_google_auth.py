@@ -145,3 +145,53 @@ def test_google_auth_rejects_invalid_token(google_app, client, monkeypatch):
 
     assert response.status_code == 401
     assert response.get_json()["message"] == "Google ID token is invalid or expired."
+
+
+def test_admin_email_signs_in_with_google_from_outside_the_domain(google_app, client, monkeypatch):
+    google_app.config["ADMIN_EMAILS"] = {"team.admin@gmail.com"}
+    stub_verify(monkeypatch, claims(email="Team.Admin@gmail.com", hd=""))
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    body = response.get_json()
+
+    assert response.status_code == 200, body
+    assert body["user"]["role"] == "admin"
+
+    # Other Gmail accounts are still turned away.
+    stub_verify(monkeypatch, claims(email="someone.else@gmail.com", hd=""))
+    other = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    assert other.status_code == 403
+
+
+def test_admin_email_promotes_an_existing_account(google_app, client, monkeypatch):
+    client.post(
+        "/api/auth/register",
+        json={
+            "email": "team.admin@gmail.com",
+            "password": "TestPass123",
+            "display_name": "Team",
+            "role": "student",
+        },
+    )
+    google_app.config["ADMIN_EMAILS"] = {"team.admin@gmail.com"}
+    stub_verify(monkeypatch, claims(email="team.admin@gmail.com", hd=""))
+
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+
+    assert response.status_code == 200
+    assert response.get_json()["user"]["role"] == "admin"
+
+
+def test_mentor_can_sign_up_with_any_google_account(google_app, client, monkeypatch):
+    stub_verify(monkeypatch, claims(email="alumni.mentor@gmail.com", hd=""))
+
+    response = client.post(
+        "/api/auth/google", json={"id_token": "valid-google-token", "role": "mentor"}
+    )
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["user"]["role"] == "mentor"
+
+    # Signing in again later (no role sent) still works for that mentor.
+    again = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    assert again.status_code == 200
+    assert again.get_json()["user"]["role"] == "mentor"

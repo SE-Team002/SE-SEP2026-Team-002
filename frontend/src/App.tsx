@@ -8,6 +8,7 @@ import LoginPage from '@/pages/LoginPage';
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
 const OnboardingPage = lazy(() => import('@/pages/OnboardingPage'));
+const PrivacyPage = lazy(() => import('@/pages/PrivacyPage'));
 
 // Student pages
 import StudentLayout from '@/components/layout/StudentLayout';
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={page(RegisterPage)} />
         <Route path="/onboarding" element={page(OnboardingPage)} />
+        <Route path="/privacy" element={page(PrivacyPage)} />
 
         {/* Student routes — /dashboard/student is canonical; /student remains an alias */}
         <Route path="/dashboard/student" element={<PrivateRoute allowedRoles={['student']}><StudentLayout /></PrivateRoute>}>

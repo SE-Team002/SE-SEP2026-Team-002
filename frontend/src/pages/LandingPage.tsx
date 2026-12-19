@@ -675,6 +675,9 @@ export default function LandingPage() {
             <Link to="/onboarding" className="text-[#09090b] dark:text-white hover:text-[#059669] dark:hover:text-emerald-400 transition-colors">
               Onboarding
             </Link>
+            <Link to="/privacy" className="text-[#09090b] dark:text-white hover:text-[#059669] dark:hover:text-emerald-400 transition-colors">
+              Privacy
+            </Link>
           </div>
         </div>
       </footer>

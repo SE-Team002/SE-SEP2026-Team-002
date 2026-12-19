@@ -72,7 +72,9 @@ export default function LoginPage() {
     setLoginError('');
     try {
       const session = await loginWithGoogle(idToken);
-      navigate(session.isNewUser ? '/onboarding' : portalHome(session.user.role));
+      navigate(
+        session.isNewUser && session.user.role !== 'admin' ? '/onboarding' : portalHome(session.user.role),
+      );
     } catch (err: unknown) {
       const authError = err as { response?: { data?: { message?: string } }; message?: string };
       setLoginError(authError.response?.data?.message || authError.message || 'Google sign-in failed.');

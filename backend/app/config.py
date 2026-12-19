@@ -35,6 +35,13 @@ class Config:
 
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
     GOOGLE_ALLOWED_DOMAIN = os.getenv("GOOGLE_ALLOWED_DOMAIN", "iitm.ac.in")
+    # Comma-separated emails that sign in with Google as admins, even from
+    # outside GOOGLE_ALLOWED_DOMAIN (e.g. the team Gmail that sends email).
+    ADMIN_EMAILS = {
+        email.strip().lower()
+        for email in os.getenv("ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
 
     PORT = int(os.getenv("PORT", 8000))
     DEBUG = False

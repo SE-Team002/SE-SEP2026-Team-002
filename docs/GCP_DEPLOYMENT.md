@@ -34,7 +34,7 @@ Pick one.
 1. Create a project at <https://neon.tech> (closest region: Singapore).
 2. Copy the *pooled* connection string. Use it as `DATABASE_URL`; it must end
    with `?sslmode=require`, e.g.
-   `postgresql://USER:PASSWORD@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+   `postgresql+psycopg2://USER:PASSWORD@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
 
 **B. Cloud SQL for PostgreSQL (from the free-trial credit)**
 1. SQL → Create instance → PostgreSQL 16, edition *Enterprise*, preset
@@ -43,7 +43,9 @@ Pick one.
    `mentorlink` with a strong password.
 3. Copy the **connection name** (`PROJECT:asia-south1:INSTANCE`).
 4. `DATABASE_URL` is
-   `postgresql://mentorlink:PASSWORD@/mentorlink_db?host=/cloudsql/PROJECT:asia-south1:INSTANCE`
+   `postgresql+psycopg2://mentorlink:PASSWORD@/mentorlink_db?host=/cloudsql/PROJECT:asia-south1:INSTANCE`
+   (keep `+psycopg2`: plain `postgresql://` makes SQLAlchemy look for psycopg 3,
+   which is not installed)
 
 ## 3. Uploads bucket
 
@@ -106,7 +108,10 @@ so emails are sent before the response instead of on a paused background thread.
 
 Emails (optional): `MAIL_ENABLED=true`, `SMTP_HOST=smtp.gmail.com`,
 `SMTP_PORT=587`, `SMTP_USERNAME=<team gmail>`, `MAIL_FROM_EMAIL=<team gmail>`.
-Google sign-in (optional): `GOOGLE_CLIENT_ID=...`.
+Google sign-in (optional): `GOOGLE_CLIENT_ID=...`, and `ADMIN_EMAILS=<team gmail>`
+so that account signs in with Google as admin. Students must use a
+`GOOGLE_ALLOWED_DOMAIN` account (default `iitm.ac.in`); mentors may use any
+Google account.
 
 Reference the secrets from step 4 as environment variables with the same names
 (*Reference a secret* → latest version).
@@ -138,7 +143,7 @@ Remove-Item Env:DATABASE_URL
 For Cloud SQL from your PC, start the
 [Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/connect-auth-proxy)
 first and use
-`postgresql://mentorlink:PASSWORD@127.0.0.1:5432/mentorlink_db` as the URL.
+`postgresql+psycopg2://mentorlink:PASSWORD@127.0.0.1:5432/mentorlink_db` as the URL.
 
 ## 7. Google sign-in
 

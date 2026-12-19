@@ -385,18 +385,31 @@ def google_auth():
             }), 401
 
         email_domain = email.rsplit("@", 1)[-1]
+        is_admin_email = email in (current_app.config.get("ADMIN_EMAILS") or set())
 
-        if allowed_domain and (
+        user = User.query.filter_by(email=email).first()
+        is_new_user = False
+
+        # Students must use their institute Google account. Mentors (often
+        # alumni or industry) and listed admins may use any Google account.
+        if is_admin_email:
+            account_role = "admin"
+        elif user:
+            account_role = get_enum_value(user.role)
+        else:
+            account_role = role
+
+        if allowed_domain and account_role == "student" and (
             not domain_matches(email_domain, allowed_domain)
             or not domain_matches(hosted_domain, allowed_domain)
         ):
             return jsonify({
                 "success": False,
-                "message": f"Only verified {allowed_domain} Google accounts are allowed."
+                "message": (
+                    f"Students must sign in with their {allowed_domain} Google account. "
+                    "Mentors can sign up as a mentor from the Get started page."
+                ),
             }), 403
-
-        user = User.query.filter_by(email=email).first()
-        is_new_user = False
 
         if not user:
             display_name = str(claims.get("name") or email.split("@")[0]).strip()[:150]
@@ -404,12 +417,15 @@ def google_auth():
                 email=email,
                 password_hash=generate_password_hash(secrets.token_urlsafe(32)),
                 display_name=display_name,
-                role=role,
+                role="admin" if is_admin_email else role,
                 account_status="active",
             )
             db.session.add(user)
             db.session.flush()
             is_new_user = True
+        elif is_admin_email and get_enum_value(user.role) != "admin":
+            user.role = "admin"
+            user.account_status = "active"
 
         role = get_enum_value(user.role)
         status = get_enum_value(user.account_status)
