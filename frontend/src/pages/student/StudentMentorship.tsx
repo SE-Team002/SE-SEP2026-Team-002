@@ -30,6 +30,7 @@ import MentorshipCalendarCard from '@/components/dashboard/MentorshipCalendarCar
 import ConfirmAttendanceModal, {
   type PendingAttendanceSession,
 } from '@/components/student/ConfirmAttendanceModal';
+import PastSessionPrepCard from '@/components/student/PastSessionPrepCard';
 import SessionAlertsBanner from '@/components/student/SessionAlertsBanner';
 import { formatDateTime } from '@/utils/format';
 import {
@@ -894,6 +895,8 @@ export default function StudentMentorship() {
             </div>
           )}
         </div>
+
+        <PastSessionPrepCard progressEntries={progress} />
       </div>
 
       <PastMentorshipsArchive
