@@ -64,7 +64,7 @@ export default function OnboardingPage() {
 
   const [authError, setAuthError] = useState('');
 
-  const [step, setStep] = useState<OnboardingStep>('role');
+  const [step, setStep] = useState<OnboardingStep>('verify');
   const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
   const stepFocusRef = useRef<HTMLDivElement | null>(null);
   const previousStepRef = useRef<OnboardingStep>(step);
