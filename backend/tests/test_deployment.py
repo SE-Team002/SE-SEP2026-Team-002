@@ -78,3 +78,14 @@ def test_email_can_be_sent_before_replying(monkeypatch):
     mailer.send_now([item])
 
     assert sent == [1] and started == []
+
+
+def test_plain_postgres_urls_use_the_installed_driver():
+    from app.config import normalize_database_url
+
+    host = "u:p@/db?host=/cloudsql/proj:region:inst"
+    assert normalize_database_url(f"postgresql://{host}") == f"postgresql+psycopg2://{host}"
+    assert normalize_database_url(f"postgres://{host}") == f"postgresql+psycopg2://{host}"
+    assert normalize_database_url(f"postgresql+psycopg2://{host}") == f"postgresql+psycopg2://{host}"
+    assert normalize_database_url("sqlite:///:memory:") == "sqlite:///:memory:"
+    assert normalize_database_url("") == ""

@@ -134,7 +134,7 @@ export default function LoginPage() {
               Sign In
             </h2>
             <p className="text-xs hazy-subtitle mt-1 leading-relaxed">
-              Use your official IITM Google account
+              Students: use your IITM Google account. Mentors: any Google account
             </p>
           </div>
 

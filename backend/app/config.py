@@ -11,6 +11,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def normalize_database_url(url):
+    """Use the installed psycopg2 driver for plain PostgreSQL URLs.
+
+    SQLAlchemy 2.1 maps ``postgresql://`` to psycopg 3, which is not
+    installed, and no longer accepts the ``postgres://`` alias that some
+    hosts hand out. Explicit drivers and other databases are left alone.
+    """
+    if not url:
+        return url
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
+
+
 class Config:
     """Base configuration class."""
 
@@ -117,10 +132,10 @@ class Config:
         os.getenv("USE_SQLITE_FALLBACK", "true").lower() == "true"
     )
 
-    POSTGRES_URL = os.getenv(
+    POSTGRES_URL = normalize_database_url(os.getenv(
         "DATABASE_URL",
         "postgresql+psycopg2://postgres:postgres@localhost:5432/mentorlink_db"
-    )
+    ))
 
     SQLALCHEMY_DATABASE_URI = POSTGRES_URL
     SQLALCHEMY_TRACK_MODIFICATIONS = False
@@ -136,10 +151,10 @@ class DevelopmentConfig(Config):
 
     DEBUG = True
 
-    SQLALCHEMY_DATABASE_URI = os.getenv(
+    SQLALCHEMY_DATABASE_URI = normalize_database_url(os.getenv(
         "DATABASE_URL",
         "postgresql+psycopg2://postgres:postgres@localhost:5432/mentorlink_db"
-    )
+    ))
 
 
 class TestingConfig(Config):

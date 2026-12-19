@@ -13,18 +13,29 @@ export default function RegisterPage() {
 
   const [role, setRole] = useState<'student' | 'mentor'>('student');
   const [googleError, setGoogleError] = useState('');
+  // Shown after a mentor signs up: the account is waiting for admin approval.
+  const [googleNotice, setGoogleNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const { loginWithGoogle } = useAuth();
 
   async function handleGoogleCredential(idToken: string) {
     setLoading(true);
     setGoogleError('');
+    setGoogleNotice('');
     try {
       const session = await loginWithGoogle(idToken, role);
       navigate(session.isNewUser ? '/onboarding' : portalHome(session.user.role));
     } catch (err: unknown) {
-      const authError = err as { response?: { data?: { message?: string } }; message?: string };
-      setGoogleError(authError.response?.data?.message || authError.message || 'Google sign-up failed.');
+      const authError = err as {
+        response?: { data?: { message?: string; account_status?: string } };
+        message?: string;
+      };
+      const data = authError.response?.data;
+      if (data?.account_status === 'pending_approval') {
+        setGoogleNotice(data.message || 'Your mentor account is awaiting admin approval.');
+      } else {
+        setGoogleError(data?.message || authError.message || 'Google sign-up failed.');
+      }
     } finally {
       setLoading(false);
     }
@@ -108,6 +119,11 @@ export default function RegisterPage() {
 
           {googleError && (
             <p className="text-xs text-red-600 dark:text-red-400 text-center">{googleError}</p>
+          )}
+          {googleNotice && (
+            <p role="status" className="text-xs text-emerald-700 dark:text-emerald-400 text-center">
+              {googleNotice}
+            </p>
           )}
 
           <GoogleAuthButton mode="signup" onCredential={handleGoogleCredential} disabled={loading} />
