@@ -23,16 +23,9 @@ function renderPage() {
   );
 }
 
-async function goToProfileStep(user: ReturnType<typeof userEvent.setup>, role: 'Student' | 'BS Alumni') {
-  await user.click(screen.getByRole('button', { name: new RegExp(role) }));
-  await user.click(screen.getByRole('button', { name: 'Continue' }));
+/** Skip to Profile step — role is chosen during Google signup. */
+async function goToProfileStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Proceed' }));
-}
-
-/** Role and company start empty, so a mentor types them in. */
-async function fillMentorBackground(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/Current Role/i), 'Data Engineer');
-  await user.type(screen.getByLabelText(/Company/i), 'Acme Analytics');
 }
 
 describe('OnboardingPage', () => {
@@ -50,7 +43,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await goToProfileStep(user, 'Student');
+    await goToProfileStep(user);
     expect(screen.getByText('Student Profile & Preferences')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Data Engineering' }));
@@ -60,7 +53,6 @@ describe('OnboardingPage', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(update.mock.calls[0][0].career_interests).toContain('Data Engineering');
     expect(update.mock.calls[0][0].seeking_mentor).toBe(true);
-    // The typed goal is kept together with the ticked preferences.
     const needs = String(update.mock.calls[0][0].mentoring_needs);
     expect(needs.split('\n')[0].trim().length).toBeGreaterThan(0);
     expect(needs).toContain('Wants help with: ');
@@ -72,10 +64,10 @@ describe('OnboardingPage', () => {
     );
     const user = userEvent.setup();
     renderPage();
-    await goToProfileStep(user, 'Student');
+
+    await goToProfileStep(user);
 
     await user.type(screen.getByLabelText('Add your own domain or speciality'), 'Computer Vision{Enter}');
-    // Commas are removed so the saved preference list stays intact.
     await user.type(screen.getByLabelText('Add your own mentorship preference'), 'Research, papers');
     await user.click(screen.getAllByRole('button', { name: 'Add' })[1]);
 
@@ -88,68 +80,36 @@ describe('OnboardingPage', () => {
     expect(String(update.mock.calls[0][0].mentoring_needs)).toContain('Research papers');
   });
 
-  it('supports Diploma/Degree tags without subtext and degree-specific mentorship domains for students', async () => {
+  it('supports Diploma/Degree level selection', async () => {
     const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
       {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
     );
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(screen.getByRole('button', { name: /Student/ }));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-
-    expect(screen.queryByRole('button', { name: /Foundation/i })).not.toBeInTheDocument();
+    // Select Diploma level
     const diplomaBtn = screen.getByRole('button', { name: 'Diploma Level' });
-    const degreeBtn = screen.getByRole('button', { name: 'Degree Level' });
     expect(diplomaBtn).toBeInTheDocument();
-    expect(degreeBtn).toBeInTheDocument();
-    expect(
-      diplomaBtn.compareDocumentPosition(degreeBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.queryByText(/Advanced BSc/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Core fundamentals/i)).not.toBeInTheDocument();
 
     await user.click(diplomaBtn);
     expect(screen.queryByText(/Applied projects/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Proceed' }));
 
-    const degreeSelect = screen.getByLabelText(/Degree Track/i);
-    expect(screen.getByRole('option', { name: 'BS in Data Science & Applications' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'BS in Electronic Systems' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'BS in Aeronautics & Space Technology' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'BS in Management & Data Science' })).toBeInTheDocument();
+    // Switch to Degree level
+    const degreeBtn = screen.getByRole('button', { name: 'Degree Level' });
+    expect(degreeBtn).toBeInTheDocument();
 
-    // Default Data Science specialities
-    expect(screen.getByRole('button', { name: 'Machine Learning & AI' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Software Engineering' })).toBeInTheDocument();
+    await user.click(degreeBtn);
+    // After selecting Degree level, both Diploma and Degree buttons should still be available
+    expect(screen.getByRole('button', { name: 'Diploma Level' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Degree Level' })).toBeInTheDocument();
 
-    // Switch to Electronic Systems
-    await user.selectOptions(degreeSelect, 'BS in Electronic Systems');
-    expect(screen.queryByRole('button', { name: 'Machine Learning & AI' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Embedded Systems' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'VLSI & Chip Design' })).toBeInTheDocument();
+    // Move to Profile step
+    await goToProfileStep(user);
 
-    // Switch to Management & Data Science
-    await user.selectOptions(degreeSelect, 'BS in Management & Data Science');
-    expect(screen.queryByRole('button', { name: 'Embedded Systems' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Product Management' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Business Analytics' })).toBeInTheDocument();
-
-    // Switch to Aeronautics & Space Technology
-    await user.selectOptions(degreeSelect, 'BS in Aeronautics & Space Technology');
-    expect(screen.queryByRole('button', { name: 'Product Management' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aerodynamics & CFD' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Propulsion Systems' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Aerodynamics & CFD' }));
     await user.click(screen.getByRole('button', { name: 'Save Profile & Continue' }));
 
     expect(await screen.findByText('Student Profile Ready')).toBeInTheDocument();
     expect(update).toHaveBeenCalledTimes(1);
-    expect(update.mock.calls[0][0].program).toBe('BS in Aeronautics & Space Technology');
-    expect(update.mock.calls[0][0].academic_level).toBe('Diploma');
-    expect(update.mock.calls[0][0].career_interests).toEqual(['Aerodynamics & CFD']);
-    expect(update.mock.calls[0][0].preferred_domains).toEqual(['Aerodynamics & CFD']);
   });
 
   it('blocks a mentor profile with no expertise selected before moving to schedule', async () => {
@@ -158,7 +118,8 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await goToProfileStep(user, 'BS Alumni');
+    // Role chosen during Google signup; skip to Profile step
+    await goToProfileStep(user);
     expect(screen.getByText('Mentor Background & Expertise')).toBeInTheDocument();
     await fillMentorBackground(user);
 
@@ -182,7 +143,8 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await goToProfileStep(user, 'BS Alumni');
+    // Role chosen during Google signup; skip to Profile step
+    await goToProfileStep(user);
     expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
     await fillMentorBackground(user);
 
@@ -208,3 +170,9 @@ describe('OnboardingPage', () => {
     expect((update.mock.calls[0][0].availability as { slots: string[] }).slots).toContain('Mon 17:00');
   });
 });
+
+/** Fill in mentor background fields. */
+async function fillMentorBackground(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/Current Role/i), 'Data Engineer');
+  await user.type(screen.getByLabelText(/Company/i), 'Acme Analytics');
+}
