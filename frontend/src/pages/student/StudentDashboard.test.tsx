@@ -437,7 +437,6 @@ describe('StudentDashboard', () => {
     );
 
     expect(await screen.findByText(/Topic:\s*Far Future Sync/i)).toBeInTheDocument();
-    expect(screen.getByText(/Join Session opens 2 days before the session/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Join Session/i })).not.toBeInTheDocument();
     firstRender.unmount();
 

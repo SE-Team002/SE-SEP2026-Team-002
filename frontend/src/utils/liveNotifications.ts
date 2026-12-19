@@ -255,7 +255,7 @@ export async function fetchLiveActionNotifications(
       const item = makeLiveItem(`live-stu-checked-${latestChecked.id}`, readIds, dismissedIds, {
         title: 'Shared work checked by mentor',
         description: latestChecked.mentorNote
-          ? `${latestChecked.title} — ${latestChecked.mentorNote}`
+          ? `${latestChecked.title}: ${latestChecked.mentorNote}`
           : latestChecked.title,
         time: 'checked',
         type: 'task',

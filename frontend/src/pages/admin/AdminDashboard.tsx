@@ -454,9 +454,9 @@ export default function AdminDashboard() {
                         <p className="text-[10px] text-black/40 dark:text-white/40">{row.student?.email}</p>
                       </div>
                     </td>
-                    <td className="py-3 text-black/70 dark:text-white/70">{row.student?.program || '—'}</td>
+                    <td className="py-3 text-black/70 dark:text-white/70">{row.student?.program || '-'}</td>
                     <td className="py-3 font-semibold text-black/90 dark:text-white/90">{row.mentor?.display_name || 'Mentor'}</td>
-                    <td className="py-3 text-black/60 dark:text-white/60">{row.mentor?.company || '—'}</td>
+                    <td className="py-3 text-black/60 dark:text-white/60">{row.mentor?.company || '-'}</td>
                     <td className="py-3 font-mono font-bold text-black dark:text-white">
                       {row.session_summary?.completed || 0}/{row.session_summary?.total || 0}
                     </td>

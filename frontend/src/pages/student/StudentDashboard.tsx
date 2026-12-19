@@ -48,7 +48,7 @@ import {
 import { mergeProgressTasks, type DashboardTaskItem } from '@/utils/progressTasks';
 import { openProfessionalReport } from '@/utils/professionalReport';
 import { studentSummaryDoc } from '@/utils/reportDocuments';
-import { getJoinWindowUnlockDate, isJoinSessionWindowOpen } from '@/utils/sessionStatus';
+import { isJoinSessionWindowOpen } from '@/utils/sessionStatus';
 import {
   buildStudentSessionAlerts,
   loadDismissedSessionAlertIds,
@@ -366,7 +366,6 @@ export default function StudentDashboard() {
     (a) => !dismissedAlertIds.has(a.id),
   );
   const joinWindowOpen = isJoinSessionWindowOpen(effectiveNextSession, nowMs);
-  const joinUnlockDate = getJoinWindowUnlockDate(effectiveNextSession);
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.done).length;
@@ -705,16 +704,9 @@ export default function StudentDashboard() {
                       <span>Join Session</span>
                     </Link>
                   )}
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 text-center">
-                    Join link available up to 2 days early in case your mentor prepones.
-                  </p>
                 </>
               ) : (
                 <>
-                  <p className="text-[11px] text-black/60 dark:text-white/60 leading-relaxed">
-                    Join Session opens 2 days before the session
-                    {joinUnlockDate ? ` (${formatDateTime(joinUnlockDate.toISOString())})` : ''} — unlocks automatically if preponed.
-                  </p>
                   <Link
                     to="/dashboard/student/mentorship#schedule-calendar"
                     className="btn-secondary w-full py-2.5 flex items-center justify-center gap-2 text-xs font-bold"

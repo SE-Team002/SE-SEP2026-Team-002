@@ -518,7 +518,7 @@ export default function MentorDashboard() {
           activeTranscript
             ? 'I reviewed your transcript and drafted a custom lesson plan. '
             : ''
-        }Let's schedule our first meeting this week — which of my open slots works best for you?`,
+        }Let's schedule our first meeting this week. Which of my open slots works best for you?`,
       )}`
     : '/dashboard/mentor/messages';
 
@@ -868,7 +868,7 @@ export default function MentorDashboard() {
                 <p className="text-xs text-black/75 dark:text-white/75 leading-relaxed">
                   {activeTranscript
                     ? `Transcript synced into the Skill Spider Chart and Session Plan (${activeTranscript.customLessons.length} custom lesson module(s)). Chat with ${activeFirstName} to schedule your first meeting.`
-                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart and build a custom lesson plan — then chat with ${activeFirstName} to schedule a meeting.`}
+                    : `Add ${activeFirstName}'s transcript to calibrate the Skill Spider Chart and build a custom lesson plan, then chat with ${activeFirstName} to schedule a meeting.`}
                 </p>
               </div>
 

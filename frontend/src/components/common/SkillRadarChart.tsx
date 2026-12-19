@@ -185,7 +185,7 @@ export default function SkillRadarChart({
             .join(' · ');
           return (
             <g key={axis.skill}>
-              <title>{`${axis.skill} — ${detail}`}</title>
+              <title>{`${axis.skill}: ${detail}`}</title>
               <circle
                 cx={tx}
                 cy={ty}

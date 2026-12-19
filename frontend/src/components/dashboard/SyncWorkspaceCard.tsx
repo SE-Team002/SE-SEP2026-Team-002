@@ -216,7 +216,7 @@ export default function SyncWorkspaceCard({
     try {
       const payload = buildPreCallAckSubmission({
         targetPulseId: workspace.latestPulse.id,
-        mentorAckNote: ackDraft.trim() || 'Got it — we will cover this first in our next session.',
+        mentorAckNote: ackDraft.trim() || 'Got it, we will cover this first in our next session.',
       });
       await mentorshipsApi.submitProgressUpdate(relationshipId, payload);
       setAckDraft('');
@@ -650,14 +650,14 @@ export default function SyncWorkspaceCard({
                   <span>{aiDrafting ? 'Drafting…' : 'Draft with AI'}</span>
                 </button>
                 <span className="text-[10px] text-black/45 dark:text-white/45">
-                  Uses your tasks, skills and next topic — mentor-ready in your words.
+                  Uses your tasks, skills and next topic, mentor-ready in your words.
                 </span>
               </div>
 
               {aiQuestions.length > 0 && (
                 <div className="space-y-1.5 p-2.5 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
-                    <Sparkles size={10} /> Suggested questions — tap to add
+                    <Sparkles size={10} /> Suggested questions: tap to add
                   </p>
                   <div className="flex flex-col gap-1">
                     {aiQuestions.map((q, i) => (
@@ -836,7 +836,7 @@ export default function SyncWorkspaceCard({
                   {aiGuides.length > 0 && (
                     <div className="space-y-1.5 p-2.5 rounded-xl bg-emerald-500/[0.07] border border-emerald-500/20">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
-                        <Sparkles size={10} /> Suggested guides — tap to use
+                        <Sparkles size={10} /> Suggested guides: tap to use
                       </p>
                       {aiGuides.map((guide, i) => (
                         <button

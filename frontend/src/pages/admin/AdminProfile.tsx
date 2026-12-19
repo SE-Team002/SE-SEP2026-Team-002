@@ -4,7 +4,7 @@ export default function AdminProfile() {
   const { user } = useAuth();
   const joined = user?.createdAt
     ? new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-    : '—';
+    : '-';
 
   return (
     <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-5 sm:space-y-6 text-black dark:text-white">

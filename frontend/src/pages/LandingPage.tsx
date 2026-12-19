@@ -77,7 +77,7 @@ const ROLES: RoleStage[] = [
     steps: [
       {
         title: 'Automated Capacity Lock',
-        detail: 'Your availability locks automatically once active mentee slots fill—zero cold-message overload.',
+        detail: 'Your availability locks automatically once active mentee slots fill, with zero cold-message overload.',
       },
       {
         title: 'Intentional Intake',
@@ -267,7 +267,7 @@ export default function LandingPage() {
               <HeroKineticDisplay paused={motionPaused} />
 
               <p className="hero-mask-rise-delay-2 text-base sm:text-lg text-[#143026]/90 dark:text-white/75 leading-relaxed font-medium">
-                Pair verified IIT Madras alumni and industry pioneers with focused BS learners—built
+                Pair verified IIT Madras alumni and industry pioneers with focused BS learners, built
                 for dedicated mentorship, real skill alignment, and complete pair privacy.
               </p>
 

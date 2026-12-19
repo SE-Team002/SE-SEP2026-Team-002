@@ -14,7 +14,7 @@ export default function DomainExpertisePicker({
   selectedDomains,
   onChange,
   label = 'Domains of Expertise',
-  helperText = 'Select from curated domains or add your own — all selected areas appear below.',
+  helperText = 'Select from curated domains or add your own. All selected areas appear below.',
   compact = false,
 }: DomainExpertisePickerProps) {
   const selectId = useId();

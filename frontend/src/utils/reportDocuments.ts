@@ -6,7 +6,7 @@ type Narrative = {
   generated_with?: string;
 };
 
-function text(value: unknown, fallback = '—'): string {
+function text(value: unknown, fallback = '-'): string {
   if (value === null || value === undefined || value === '') return fallback;
   return String(value);
 }
@@ -72,7 +72,7 @@ export function executiveReportDoc(pack: Record<string, unknown>, windowLabel: s
     text(row.mentor?.display_name, 'Mentor'),
     text(row.goal_title, 'Progress update'),
     titleCase(text(row.overall_progress, 'not stated')),
-    row.progress_percent != null ? `${row.progress_percent}%` : '—',
+    row.progress_percent != null ? `${row.progress_percent}%` : '-',
     shortDate(row.created_at),
   ]);
 
@@ -213,8 +213,8 @@ function mentorRow(row: Record<string, any>): Array<string | number> {
     text(row.email, ''),
     titleCase(text(row.account_status, '')),
     text(row.onboarding_complete, ''),
-    text(row.mentor_company, '—'),
-    text(row.mentor_industry, '—'),
+    text(row.mentor_company, '-'),
+    text(row.mentor_industry, '-'),
     titleCase(text(row.connection_status, 'none')),
     Number(row.total_sessions || 0),
     Number(row.completed_sessions || 0),
@@ -389,7 +389,7 @@ export function studentSummaryDoc(pack: Record<string, any>): ProfessionalReport
     shortDate(row.scheduled_at),
     titleCase(text(row.status, '')),
     row.mentor_confirmed && row.student_confirmed ? 'Confirmed' : 'Open',
-    text(row.mentor_feedback || row.notes, '—'),
+    text(row.mentor_feedback || row.notes, '-'),
   ]);
   const taskRows = tasks.map((row: Record<string, any>) => [
     text(row.title),
@@ -406,8 +406,8 @@ export function studentSummaryDoc(pack: Record<string, any>): ProfessionalReport
   const reportRows = reports.map((row: Record<string, any>) => [
     shortDate(row.created_at),
     titleCase(text(row.overall_progress, '')),
-    text(row.goals_achieved, '—'),
-    text(row.recommendation, '—'),
+    text(row.goals_achieved, '-'),
+    text(row.recommendation, '-'),
   ]);
 
   return {
@@ -422,7 +422,7 @@ export function studentSummaryDoc(pack: Record<string, any>): ProfessionalReport
     kpis: [
       { label: 'Sessions', value: String(sessions.length), hint: `${sessions.filter((row: any) => row.status === 'completed').length} completed` },
       { label: 'Tasks done', value: `${tasks.filter((row: any) => row.done).length}/${tasks.length}` },
-      { label: 'Skill alignment', value: bridge.alignment_percent != null ? `${bridge.alignment_percent}%` : '—' },
+      { label: 'Skill alignment', value: bridge.alignment_percent != null ? `${bridge.alignment_percent}%` : '-' },
       { label: 'Skills listed', value: String(skills.length) },
     ],
     sections: [

@@ -284,7 +284,7 @@ function SpiderRadarChart({
               }
               className={onSelectSkill ? 'cursor-pointer' : undefined}
             >
-              <title>{`${g.axis.skill} — Current Skill Set: ${Math.round(
+              <title>{`${g.axis.skill}: Current Skill Set: ${Math.round(
                 g.axis.current_score * 100,
               )}% • Desired Skill Set: ${Math.round(g.axis.target_score * 100)}%`}</title>
 
