@@ -28,13 +28,20 @@ def load_current_user():
     return db.session.get(User, user_id)
 
 
-def roles_required(*roles):
+def roles_required(*roles, allowed_statuses=None):
     """
-    Require a valid, active JWT and optionally restrict access to roles.
+    Require a valid JWT and optionally restrict access to roles.
 
-    ``@roles_required()`` allows any active authenticated user.
+    By default only active accounts are allowed. Onboarding endpoints can
+    opt into ``pending_approval`` with ``allowed_statuses``; those requests
+    must also carry an onboarding-scoped access token.
     """
     allowed = {str(role).lower() for role in roles}
+    statuses = (
+        {str(status).lower() for status in allowed_statuses}
+        if allowed_statuses is not None
+        else {"active"}
+    )
 
     def decorator(fn):
         @wraps(fn)
@@ -47,9 +54,16 @@ def roles_required(*roles):
             role = enum_value(user.role)
             account_status = enum_value(user.account_status)
 
-            if account_status != "active":
+            if account_status not in statuses:
                 return error(
                     "Account is not active.",
+                    403,
+                    account_status=account_status,
+                )
+
+            if account_status != "active" and get_jwt().get("access_scope") != "onboarding":
+                return error(
+                    "This token only allows onboarding.",
                     403,
                     account_status=account_status,
                 )

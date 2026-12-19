@@ -147,6 +147,15 @@ def register_user():
                 "message": "Allowed roles are student and mentor."
             }), 400
 
+        # Real mentors use Google sign-up; the password path is test-only.
+        if role == "mentor" and not current_app.config.get(
+            "ALLOW_PASSWORD_MENTOR_REGISTRATION", False
+        ):
+            return jsonify({
+                "success": False,
+                "message": "Mentor accounts must be created with Google sign-up."
+            }), 400
+
         # Students must use their institute address (same rule as Google sign-in).
         allowed_domain = str(current_app.config.get("GOOGLE_ALLOWED_DOMAIN") or "").strip().lower()
         if (
@@ -549,14 +558,8 @@ def refresh_access_token():
             }), 401
 
         status = get_enum_value(user.account_status)
-
-        if status != "active":
-            return jsonify({
-                "success": False,
-                "message": "Account is not active."
-            }), 403
-
         role = get_enum_value(user.role)
+        refresh_scope = str(get_jwt().get("access_scope") or "").lower()
 
         if role not in ["student", "mentor", "admin"]:
             return jsonify({
@@ -564,12 +567,26 @@ def refresh_access_token():
                 "message": "Account role is not permitted."
             }), 403
 
+        onboarding_refresh = (
+            status == "pending_approval"
+            and role == "mentor"
+            and refresh_scope == "onboarding"
+        )
+
+        if status != "active" and not onboarding_refresh:
+            return jsonify({
+                "success": False,
+                "message": "Account is not active.",
+                "account_status": status
+            }), 403
+
+        new_claims = {"role": role, "email": user.email}
+        if onboarding_refresh:
+            new_claims["access_scope"] = "onboarding"
+
         new_access_token = create_access_token(
             identity=str(user.id),
-            additional_claims={
-                "role": role,
-                "email": user.email
-            }
+            additional_claims=new_claims
         )
 
         return jsonify({
