@@ -50,6 +50,11 @@ class Config:
 
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
     GOOGLE_ALLOWED_DOMAIN = os.getenv("GOOGLE_ALLOWED_DOMAIN", "iitm.ac.in")
+    # Mentors sign up with Google in the real app. Password-based mentor
+    # registration remains available only to automated test fixtures.
+    ALLOW_PASSWORD_MENTOR_REGISTRATION = (
+        os.getenv("ALLOW_PASSWORD_MENTOR_REGISTRATION", "false").lower() == "true"
+    )
     # Comma-separated emails that sign in with Google as admins, even from
     # outside GOOGLE_ALLOWED_DOMAIN (e.g. the team Gmail that sends email).
     ADMIN_EMAILS = {
@@ -171,6 +176,7 @@ class TestingConfig(Config):
     # Tests register with placeholder addresses; tests of the IITM-only
     # student rule set this explicitly.
     GOOGLE_ALLOWED_DOMAIN = ""
+    ALLOW_PASSWORD_MENTOR_REGISTRATION = True
     RATELIMIT_ENABLED = False
     MAIL_ENABLED = False
 
