@@ -599,6 +599,11 @@ def _build_gap_preview_for_unpaired(user):
             best_overlap = score
             best_mentor = mp
 
+    # The gaps below come from this benchmark mentor's stack, so name the
+    # student's target role that fits that mentor (same rule as paired plans).
+    if best_mentor is not None and sp is not None and sp.target_roles:
+        target_role = _target_role_for_pair(sp.target_roles, best_mentor) or target_role
+
     benchmark_user = db.session.get(User, best_mentor.user_id) if best_mentor else None
     mentor_stack = (
         _dedupe_skills((best_mentor.skills or []) + (best_mentor.specializations or []))

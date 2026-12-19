@@ -153,6 +153,9 @@ class TestingConfig(Config):
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=7)
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
+    # Tests register with placeholder addresses; tests of the IITM-only
+    # student rule set this explicitly.
+    GOOGLE_ALLOWED_DOMAIN = ""
     RATELIMIT_ENABLED = False
     MAIL_ENABLED = False
 

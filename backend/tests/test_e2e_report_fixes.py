@@ -159,3 +159,31 @@ def test_rate_limit_message_is_readable(limited_client):  # noqa: F811
     limited = limited_client.post("/api/v1/auth/login", json=body).get_json()
     assert limited["message"] == "Too many attempts. Please wait a minute and try again."
     assert "per" in (limited.get("limit") or "")
+
+
+def test_unpaired_preview_names_the_role_that_fits_the_benchmark_mentor(app):
+    from app.extensions import db
+    from app.models.mentor import MentorProfile
+    from app.models.student import StudentProfile
+    from app.models.user import User
+    from app.services.mentorship import compute_skill_bridge
+
+    student = User(email="karan@test.local", password_hash="x", display_name="Karan", role="student")
+    mentor = User(email="ml@test.local", password_hash="x", display_name="ML Mentor", role="mentor")
+    db.session.add_all([student, mentor])
+    db.session.flush()
+    db.session.add(StudentProfile(
+        user_id=student.id, skills=["Python", "Deep Learning"],
+        target_roles=["Data Analyst", "ML Engineer"],
+    ))
+    db.session.add(MentorProfile(
+        user_id=mentor.id, current_role="ML Engineer", company="Acme", industry="Technology",
+        skills=["Python", "Deep Learning", "MLOps"], is_available=True,
+    ))
+    db.session.commit()
+
+    bridge = compute_skill_bridge(db.session.get(User, student.id))
+
+    # The gaps are the ML mentor's skills, so the plan must say ML Engineer.
+    assert "MLOps" in bridge["rings"]["target_gaps"]
+    assert bridge["target_role"] == "ML Engineer"

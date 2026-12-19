@@ -147,6 +147,18 @@ def register_user():
                 "message": "Allowed roles are student and mentor."
             }), 400
 
+        # Students must use their institute address (same rule as Google sign-in).
+        allowed_domain = str(current_app.config.get("GOOGLE_ALLOWED_DOMAIN") or "").strip().lower()
+        if (
+            role == "student"
+            and allowed_domain
+            and not domain_matches(email.rsplit("@", 1)[-1], allowed_domain)
+        ):
+            return jsonify({
+                "success": False,
+                "message": f"Students must register with their {allowed_domain} email address."
+            }), 403
+
         # Check duplicate email
         existing_user = User.query.filter_by(email=email).first()
 
@@ -413,16 +425,37 @@ def google_auth():
 
         if not user:
             display_name = str(claims.get("name") or email.split("@")[0]).strip()[:150]
+            new_role = "admin" if is_admin_email else role
             user = User(
                 email=email,
                 password_hash=generate_password_hash(secrets.token_urlsafe(32)),
                 display_name=display_name,
-                role="admin" if is_admin_email else role,
-                account_status="active",
+                role=new_role,
+                # Mentors wait for admin approval, the same as e-mail sign-up.
+                account_status="pending_approval" if new_role == "mentor" else "active",
             )
             db.session.add(user)
             db.session.flush()
             is_new_user = True
+
+            if new_role == "mentor":
+                record_audit(
+                    "auth.register",
+                    actor=user,
+                    entity_type="user",
+                    entity_id=user.id,
+                    details={"role": "mentor", "provider": "google"},
+                )
+                notifications.on_mentor_registered(user)
+                db.session.commit()
+                return jsonify({
+                    "success": False,
+                    "message": (
+                        "Mentor sign-up received. An admin will review your account; "
+                        "you can sign in once it is approved."
+                    ),
+                    "account_status": "pending_approval",
+                }), 403
         elif is_admin_email and get_enum_value(user.role) != "admin":
             user.role = "admin"
             user.account_status = "active"
@@ -439,7 +472,11 @@ def google_auth():
         if status != "active":
             return jsonify({
                 "success": False,
-                "message": "Your account is not active.",
+                "message": (
+                    "Your mentor account is awaiting admin approval."
+                    if status == "pending_approval"
+                    else "Your account is not active."
+                ),
                 "account_status": status
             }), 403
 

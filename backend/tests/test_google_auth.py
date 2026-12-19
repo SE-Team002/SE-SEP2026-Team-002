@@ -54,12 +54,12 @@ def test_google_auth_requires_server_configuration(app, client):
     assert response.get_json()["success"] is False
 
 
-def test_google_signup_creates_active_user_and_token(google_app, client, monkeypatch):
+def test_google_signup_creates_active_student_and_token(google_app, client, monkeypatch):
     stub_verify(monkeypatch, claims())
 
     response = client.post(
         "/api/auth/google",
-        json={"id_token": "valid-google-token", "role": "mentor"},
+        json={"id_token": "valid-google-token", "role": "student"},
     )
     body = response.get_json()
 
@@ -67,12 +67,37 @@ def test_google_signup_creates_active_user_and_token(google_app, client, monkeyp
     assert body["success"] is True
     assert body["is_new_user"] is True
     assert body["user"]["email"] == "student@iitm.ac.in"
-    assert body["user"]["role"] == "mentor"
+    assert body["user"]["role"] == "student"
     assert body["access_token"]
 
     with google_app.app_context():
         user = User.query.filter_by(email="student@iitm.ac.in").one()
         assert auth_module.get_enum_value(user.account_status) == "active"
+
+
+def test_google_mentor_signup_waits_for_admin_approval(google_app, client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(auth_module.notifications, "on_mentor_registered", lambda user: calls.append(user.email))
+    stub_verify(monkeypatch, claims(email="alumni.mentor@gmail.com", hd=""))
+
+    response = client.post(
+        "/api/auth/google", json={"id_token": "valid-google-token", "role": "mentor"}
+    )
+    body = response.get_json()
+
+    assert response.status_code == 403, body
+    assert body["account_status"] == "pending_approval"
+    assert "access_token" not in body
+    assert calls == ["alumni.mentor@gmail.com"]
+    with google_app.app_context():
+        user = User.query.filter_by(email="alumni.mentor@gmail.com").one()
+        assert auth_module.get_enum_value(user.role) == "mentor"
+        assert auth_module.get_enum_value(user.account_status) == "pending_approval"
+
+    # Signing in again before approval explains the wait.
+    again = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
+    assert again.status_code == 403
+    assert "awaiting admin approval" in again.get_json()["message"]
 
 
 def test_google_signin_uses_existing_account(google_app, client, monkeypatch):
@@ -182,16 +207,35 @@ def test_admin_email_promotes_an_existing_account(google_app, client, monkeypatc
     assert response.get_json()["user"]["role"] == "admin"
 
 
-def test_mentor_can_sign_up_with_any_google_account(google_app, client, monkeypatch):
+def test_approved_mentor_signs_in_with_any_google_account(google_app, client, monkeypatch):
     stub_verify(monkeypatch, claims(email="alumni.mentor@gmail.com", hd=""))
+    client.post("/api/auth/google", json={"id_token": "valid-google-token", "role": "mentor"})
+    with google_app.app_context():
+        user = User.query.filter_by(email="alumni.mentor@gmail.com").one()
+        user.account_status = "active"
+        auth_module.db.session.commit()
 
-    response = client.post(
-        "/api/auth/google", json={"id_token": "valid-google-token", "role": "mentor"}
-    )
+    response = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["user"]["role"] == "mentor"
 
-    # Signing in again later (no role sent) still works for that mentor.
-    again = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
-    assert again.status_code == 200
-    assert again.get_json()["user"]["role"] == "mentor"
+
+def test_email_registration_requires_iitm_address_for_students(google_app, client):
+    outside = client.post("/api/auth/register", json={
+        "email": "someone@gmail.com", "password": "TestPass123",
+        "display_name": "Outside", "role": "student",
+    })
+    assert outside.status_code == 403
+    assert "iitm.ac.in" in outside.get_json()["message"]
+
+    inside = client.post("/api/auth/register", json={
+        "email": "new.student@ds.study.iitm.ac.in", "password": "TestPass123",
+        "display_name": "Inside", "role": "student",
+    })
+    assert inside.status_code == 201, inside.get_json()
+
+    mentor = client.post("/api/auth/register", json={
+        "email": "alumni@gmail.com", "password": "TestPass123",
+        "display_name": "Alumni", "role": "mentor",
+    })
+    assert mentor.status_code == 201
