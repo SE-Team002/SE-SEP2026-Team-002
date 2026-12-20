@@ -66,7 +66,7 @@ def test_aide_grounds_a_short_answer_in_radar_transcript_and_report(client, app,
             {"content": [{"type": "text", "text": "Practice Blockchain next. The report says you are on track."}]},
         )
 
-    monkeypatch.setattr("app.services.assistant.requests.post", fake_post)
+    monkeypatch.setattr("app.services.ai_client.requests.post", fake_post)
 
     asked = client.post(
         "/api/v1/assistant/chat",
@@ -150,7 +150,7 @@ def test_spark_cache_answers_only_for_the_selected_student(client, app, monkeypa
         calls.append(json)
         return _Response(200, {"content": [{"type": "text", "text": "Your Python is in good shape. Next, practice SQL."}]})
 
-    monkeypatch.setattr("app.services.assistant.requests.post", fake_post)
+    monkeypatch.setattr("app.services.ai_client.requests.post", fake_post)
 
     mixed = client.post(
         "/api/v1/assistant/chat",

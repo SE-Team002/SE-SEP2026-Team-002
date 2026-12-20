@@ -48,12 +48,16 @@ GOOGLE_ALLOWED_DOMAIN=iitm.ac.in
 
 The frontend reads the public client ID from `GET /api/auth/google/config`. No Google client secret is required for the ID-token flow.
 
-For Spark and the AI drafts (session prep, session plan, study guides), set an Anthropic key. The key is never sent to the browser:
+For Spark and the AI features (session prep, session plan, study guides, transcript analysis, report summaries), set at least one AI key. Keys are never sent to the browser. Free options work: for example an OpenRouter key alone is enough.
 
 ```env
-ANTHROPIC_API_KEY=your-key
-ANTHROPIC_MODEL=claude-haiku-4-5
+OPENROUTER_API_KEY=your-key
+OPENROUTER_MODELS=z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free
+GROQ_API_KEY=            # optional second free provider
+ANTHROPIC_API_KEY=       # optional, paid
 ```
+
+Providers are tried in `AI_CHAIN` order (default `anthropic,openrouter,groq,gemini,custom`) and any provider without a key is skipped. Within a provider the models are tried left to right. If a model is rate-limited, down, or returns an unusable reply, the next model is used, then the next provider. Each provider has its own limits, so adding a second free provider (Groq or Gemini) keeps AI working when the first one's daily quota runs out. The backend log shows which model answered, and `GET /api/health` lists the active providers. See `.env.example` for every setting.
 
 ### 4. Apply Migrations and Run the Development Server
 
@@ -150,8 +154,9 @@ The workflow is `pending_mentor` → `approved` or `rejected`. When the mentor a
 | `/api/v1/mentorships/{id}/session-prep/ai-draft` | POST | Draft a session-prep message and questions |
 | `/api/v1/mentorships/{id}/session-plan/ai-suggest` | POST | Mentor-only next-session title, objective, and agenda |
 | `/api/v1/mentorships/{id}/study-guides/ai-suggest` | POST | Mentor-only study-guide suggestions |
+| `/api/v1/mentorships/{id}/transcript/ai-analyze` | POST | Mentor-only transcript analysis (strengths, gaps, milestones, lessons) |
 
-These AI routes need `ANTHROPIC_API_KEY`. Spark only uses the selected pair; it does not send another student's notes to the model.
+These AI routes need at least one AI provider key (see setup above); without one they return 503. Spark only uses the selected pair; it does not send another student's notes to the model.
 
 ---
 

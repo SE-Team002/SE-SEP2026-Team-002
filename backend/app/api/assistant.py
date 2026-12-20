@@ -5,6 +5,7 @@ import uuid as _uuid
 from flask import current_app, request
 
 from app.api import api_bp
+from app.services.ai_client import is_configured
 from app.services.assistant import (
     build_context,
     complete_chat,
@@ -49,7 +50,7 @@ def assistant_chat():
     if message_error:
         return error(message_error, status)
 
-    if not (current_app.config.get("ANTHROPIC_API_KEY") or "").strip():
+    if not is_configured():
         return error("Spark is not available right now.", 503)
 
     context = build_context(user, relationship)

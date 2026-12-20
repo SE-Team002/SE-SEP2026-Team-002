@@ -1,12 +1,10 @@
-"""Professional report narratives. The Anthropic key never leaves the server."""
+"""Professional report narratives. AI keys never leave the server."""
 
 import json
-import re
 
-import requests
 from flask import current_app
 
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+from app.services.ai_client import complete_text_with_source, is_configured, parse_json_object
 
 SYSTEM_PROMPT = (
     "You write short professional reports for MentorLink, the IIT Madras BS mentoring platform. "
@@ -59,10 +57,7 @@ def _fallback(kind, facts):
 
 
 def _parse_model_json(text):
-    cleaned = (text or "").strip()
-    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
-    cleaned = re.sub(r"\s*```$", "", cleaned)
-    payload = json.loads(cleaned)
+    payload = parse_json_object(text)
     narrative = _clip_text(payload.get("narrative"), 900)
     highlights = payload.get("highlights") or []
     if not isinstance(highlights, list):
@@ -76,47 +71,22 @@ def _parse_model_json(text):
 def generate_narrative(kind, facts):
     """Return a narrative dict. Falls back to a template if the model is unavailable."""
     safe_facts = facts if isinstance(facts, dict) else {}
-    api_key = (current_app.config.get("ANTHROPIC_API_KEY") or "").strip()
-    if not api_key:
+    if not is_configured():
         return _fallback(kind, safe_facts)
 
-    model = current_app.config.get("ANTHROPIC_MODEL") or "claude-haiku-4-5"
     user_turn = (
         f"Report kind: {kind}\n"
         "Write the MentorLink report narrative from this dossier only:\n"
         + json.dumps(safe_facts, ensure_ascii=True, default=str)
     )
-    payload = {
-        "model": model,
-        "max_tokens": 700,
-        "temperature": 0.2,
-        "system": SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": user_turn}],
-    }
     try:
-        response = requests.post(
-            ANTHROPIC_URL,
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json=payload,
-            timeout=25,
+        (narrative, highlights), provider, _ = complete_text_with_source(
+            SYSTEM_PROMPT, user_turn, max_tokens=700, temperature=0.2, parse=_parse_model_json,
         )
-        if response.status_code >= 400:
-            raise RuntimeError(f"anthropic_{response.status_code}")
-        body = response.json()
-        parts = [
-            block.get("text", "")
-            for block in body.get("content") or []
-            if isinstance(block, dict) and block.get("type") == "text"
-        ]
-        narrative, highlights = _parse_model_json(" ".join(parts))
         return {
             "narrative": narrative,
             "highlights": highlights or _fallback(kind, safe_facts)["highlights"],
-            "generated_with": "anthropic",
+            "generated_with": provider,
         }
     except Exception:
         current_app.logger.exception("Report narrative generation failed")
