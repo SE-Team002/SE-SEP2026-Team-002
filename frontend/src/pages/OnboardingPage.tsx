@@ -170,7 +170,7 @@ export default function OnboardingPage() {
         })
         .catch(() => {});
     }
-  }, [token, user]);
+  }, [token, user, awaitingApproval]);
 
   function handleStudentDegreeChange(nextDegree: string) {
     const nextConfig = getDegreeDomainConfig(nextDegree);
