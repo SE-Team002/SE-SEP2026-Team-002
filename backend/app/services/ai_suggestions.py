@@ -47,6 +47,113 @@ PLAN_SYSTEM = (
 )
 
 
+TRANSCRIPT_SYSTEM = (
+    "You read a mentoring transcript for an IIT Madras BS student: call notes, a meeting "
+    "transcript, or coursework grades. Find what the student is already good at and what they "
+    "still need to work on, then suggest next milestones and lessons. "
+    "Use only what the transcript and the dossier say. Do not invent skills, grades, or events. "
+    "This is non-evaluative mentoring: never assign grades, ratings, or numeric scores. "
+    "Name skills in short, standard form (e.g. Python, SQL, Docker, System Design), max 32 characters. "
+    "Return JSON only with keys source_type, summary, strong_skills, focus_gap_skills, "
+    "topics, milestones, and lessons. "
+    "source_type is academic (grades or coursework), meeting (call or chat notes), or mixed. "
+    "summary is one or two plain sentences, max 240 characters. "
+    "strong_skills is up to 5 skills the student shows clearly. "
+    "focus_gap_skills is up to 5 skills the student needs to work on, most important first. "
+    "topics is up to 6 courses or topics mentioned. "
+    "milestones is 1 to 3 items with keys title (max 72 characters), domain (max 32), "
+    "timeframe (like 3-5 days or 1 week), and rationale (one short sentence, max 96). "
+    "lessons is 1 to 3 items with keys title (max 72), focus_skill, objective (one sentence, "
+    "max 110), and minutes (30 to 90). "
+    "No markdown, no headings, no long dashes."
+)
+
+TRANSCRIPT_MAX_CHARS = 12000
+SOURCE_TYPES = {"academic", "meeting", "mixed"}
+
+
+def analyze_transcript(user, relationship, text, is_new_mentee=False):
+    """Read a mentee transcript and return skills, milestones and lessons."""
+    context = build_context(user, relationship)
+    ask = {
+        "student": context.get("student"),
+        "target_role": context.get("target_role"),
+        "skills_on_file": context.get("skills"),
+        "recent_tasks": context.get("recent_tasks"),
+        "new_mentee": bool(is_new_mentee),
+    }
+    user_turn = (
+        "Dossier:\n"
+        + _json(ask)
+        + "\n\nTranscript:\n"
+        + str(text)[:TRANSCRIPT_MAX_CHARS]
+    )
+    data = complete_json(TRANSCRIPT_SYSTEM, user_turn, max_tokens=1200, temperature=0.2)
+
+    strong = _skill_list(data.get("strong_skills"), 5)
+    gaps = _skill_list(data.get("focus_gap_skills"), 5)
+    gap_keys = {g.lower() for g in gaps}
+    strong = [s for s in strong if s.lower() not in gap_keys]
+
+    milestones = []
+    for item in (data.get("milestones") or [])[:3]:
+        if not isinstance(item, dict) or not _clip(item.get("title"), 72):
+            continue
+        milestones.append(
+            {
+                "title": _clip(item.get("title"), 72),
+                "domain": _clip(item.get("domain"), 32) or "Skill Growth",
+                "timeframe": _clip(item.get("timeframe"), 24) or "1 week",
+                "rationale": _clip(item.get("rationale"), 96) or "Suggested from the transcript.",
+            }
+        )
+
+    lessons = []
+    for item in (data.get("lessons") or [])[:3]:
+        if not isinstance(item, dict) or not _clip(item.get("title"), 72):
+            continue
+        try:
+            minutes = int(item.get("minutes") or 45)
+        except (TypeError, ValueError):
+            minutes = 45
+        lessons.append(
+            {
+                "title": _clip(item.get("title"), 72),
+                "focus_skill": _clip(item.get("focus_skill"), 32) or (gaps[0] if gaps else "Skill Focus"),
+                "objective": _clip(item.get("objective"), 110),
+                "minutes": max(30, min(90, minutes)),
+            }
+        )
+
+    summary = _clip(data.get("summary"), 240)
+    if not summary and not strong and not gaps:
+        raise AIUnavailable("empty_reply")
+
+    source_type = str(data.get("source_type") or "").strip().lower()
+    return {
+        "source_type": source_type if source_type in SOURCE_TYPES else "mixed",
+        "summary": summary,
+        "strong_skills": strong,
+        "focus_gap_skills": gaps,
+        "topics": _skill_list(data.get("topics"), 6),
+        "milestones": milestones,
+        "lessons": lessons,
+    }
+
+
+def _skill_list(value, count):
+    if not isinstance(value, list):
+        return []
+    seen = set()
+    out = []
+    for item in value:
+        label = _clip(item, 32)
+        if label and label.lower() not in seen:
+            seen.add(label.lower())
+            out.append(label)
+    return out[:count]
+
+
 def _clip(value, limit):
     text = "" if value is None else str(value).strip()
     return text[:limit]

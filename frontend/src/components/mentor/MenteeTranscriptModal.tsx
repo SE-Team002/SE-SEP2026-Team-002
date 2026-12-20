@@ -63,6 +63,8 @@ export default function MenteeTranscriptModal({
   const [savedRecord, setSavedRecord] = useState<MenteeTranscriptRecord | null>(
     existingTranscript ?? null,
   );
+  // The exact text the saved record was made from (rawExcerpt is only a short excerpt).
+  const [savedText, setSavedText] = useState<string>(existingTranscript?.rawExcerpt?.trim() || '');
   const [justSaved, setJustSaved] = useState(false);
   const [allottingTitle, setAllottingTitle] = useState<string | null>(null);
   const [allottedTitles, setAllottedTitles] = useState<Record<string, boolean>>({});
@@ -76,6 +78,7 @@ export default function MenteeTranscriptModal({
     setJustSaved(false);
     setAllottedTitles({});
     setSavedRecord(existingTranscript ?? null);
+    setSavedText(existingTranscript?.rawExcerpt?.trim() || '');
     setFileName(existingTranscript?.fileName ?? null);
     setRawText(existingTranscript?.rawExcerpt || '');
   }, [open, existingTranscript, relationshipId]);
@@ -148,6 +151,7 @@ export default function MenteeTranscriptModal({
         isNewMentee,
       });
       setSavedRecord(record);
+      setSavedText(clean);
       setJustSaved(true);
       await onSaved?.(record);
     } catch {
@@ -185,7 +189,7 @@ export default function MenteeTranscriptModal({
     `Hi ${firstName}, I just reviewed your transcript and prepared a tailored plan. Let's schedule our kickoff session this week. Which of my open slots works best for you?`,
   )}`;
 
-  const displayAnalysis = savedRecord && rawText.trim() === (savedRecord.rawExcerpt || '').trim()
+  const displayAnalysis = savedRecord && rawText.trim() === savedText
     ? savedRecord
     : livePreview;
 
@@ -346,8 +350,24 @@ export default function MenteeTranscriptModal({
                       : 'Live Preview from Transcript'}
                   </span>
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-black/65 dark:text-white/70 uppercase">
-                  {displayAnalysis.sourceType}
+                <span className="flex items-center gap-1.5">
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                      displayAnalysis.analyzedWith === 'ai'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-black/5 dark:bg-white/10 text-black/65 dark:text-white/70'
+                    }`}
+                    title={
+                      displayAnalysis.analyzedWith === 'ai'
+                        ? 'Read by AI when the transcript was saved.'
+                        : 'Quick keyword match. Saving runs the AI analysis when it is available.'
+                    }
+                  >
+                    {displayAnalysis.analyzedWith === 'ai' ? 'AI analysis' : 'Keyword match'}
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-black/65 dark:text-white/70 uppercase">
+                    {displayAnalysis.sourceType}
+                  </span>
                 </span>
               </div>
 

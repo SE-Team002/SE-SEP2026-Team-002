@@ -21,6 +21,7 @@ from app.services.mentorship import (
 from app.services.session_planner import build_session_plan
 from app.services.ai_client import AIUnavailable, is_configured
 from app.services.ai_suggestions import (
+    analyze_transcript,
     draft_session_prep,
     suggest_session_plan,
     suggest_study_guides,
@@ -1006,6 +1007,46 @@ def ai_study_guides_suggest(relationship_id):
         current_app.logger.exception("Study-guide AI suggestion failed")
         return error("Could not suggest guides just now. Try again in a moment.", 502)
     return success(data=suggestion)
+
+
+# ----------------------------------------------------------
+# POST /api/v1/mentorships/{id}/transcript/ai-analyze
+# ----------------------------------------------------------
+
+@api_bp.route("/mentorships/<uuid:relationship_id>/transcript/ai-analyze", methods=["POST"])
+@limiter.limit("12 per minute")
+@roles_required("mentor")
+def ai_transcript_analyze(relationship_id):
+    """Read a mentee transcript with AI: strengths, gaps, milestones and lessons.
+
+    Returns the analysis only; the frontend saves it as the transcript record.
+    """
+    user = current_user()
+    relationship = _relationship(relationship_id)
+    if relationship is None:
+        return error("Mentorship not found.", 404)
+    if pair_role(relationship, user.id) != "mentor":
+        return error("Only the mentor in this mentorship can analyze a transcript.", 403)
+    if str(relationship.status) != "active":
+        return error("Transcripts can only be analyzed for an active mentorship.", 409)
+    if not is_configured():
+        return error("AI transcript analysis is not available right now.", 503)
+
+    data = json_body() or {}
+    text = data.get("text")
+    if not isinstance(text, str) or len(text.strip()) < 10:
+        return error("text is required (at least 10 characters).", 400)
+    if len(text) > 50000:
+        return error("text cannot exceed 50000 characters.", 400)
+
+    try:
+        analysis = analyze_transcript(
+            user, relationship, text.strip(), is_new_mentee=bool(data.get("is_new_mentee"))
+        )
+    except AIUnavailable:
+        current_app.logger.exception("Transcript AI analysis failed")
+        return error("Could not analyze the transcript just now. Try again in a moment.", 502)
+    return success(data=analysis)
 
 
 def _plan_edit_target(relationship_id, item_key):

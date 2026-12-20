@@ -149,3 +149,61 @@ def test_ai_endpoints_report_unavailable_without_key(client, app):
     assert prep.status_code == 503
     assert plan.status_code == 503
     assert guides.status_code == 503
+
+
+def test_transcript_ai_analyze_is_mentor_only_and_cleaned(client, app, monkeypatch):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = _activate(client, app, student_headers, mentor_headers)
+    url = f"/api/v1/mentorships/{relationship_id}/transcript/ai-analyze"
+    text = "Reviewed the Python pipeline, strong. Needs practice with Docker and Kubernetes autoscaling."
+
+    app.config["ANTHROPIC_API_KEY"] = ""
+    assert client.post(url, headers=mentor_headers, json={"text": text}).status_code == 503
+
+    app.config["ANTHROPIC_API_KEY"] = "test-key"
+    _mock_model(
+        monkeypatch,
+        {
+            "source_type": "Meeting",
+            "summary": "Comfortable with Python pipelines; container deployment is the next step.",
+            "strong_skills": ["Python", "Docker"],
+            "focus_gap_skills": ["Docker", "Kubernetes"],
+            "topics": ["Python", "Docker", "Kubernetes"],
+            "milestones": [
+                {"title": "Containerize the pipeline", "domain": "MLOps", "timeframe": "1 week",
+                 "rationale": "Docker came up as the next step."},
+                {"domain": "no title, dropped"},
+            ],
+            "lessons": [
+                {"title": "Kubernetes basics", "focus_skill": "Kubernetes",
+                 "objective": "Deploy one service with autoscaling.", "minutes": 300},
+            ],
+        },
+    )
+
+    assert client.post(url, headers=student_headers, json={"text": text}).status_code == 403
+    assert client.post(url, headers=mentor_headers, json={"text": "short"}).status_code == 400
+
+    ok = client.post(url, headers=mentor_headers, json={"text": text})
+    assert ok.status_code == 200, ok.get_json()
+    data = ok.get_json()["data"]
+    assert data["source_type"] == "meeting"
+    # A skill listed as both strong and a gap is kept only as a gap.
+    assert data["strong_skills"] == ["Python"]
+    assert data["focus_gap_skills"] == ["Docker", "Kubernetes"]
+    assert [m["title"] for m in data["milestones"]] == ["Containerize the pipeline"]
+    assert data["lessons"][0]["minutes"] == 90
+
+
+def test_transcript_ai_analyze_bad_model_reply_is_502(client, app, monkeypatch):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = _activate(client, app, student_headers, mentor_headers)
+    app.config["ANTHROPIC_API_KEY"] = "test-key"
+    _mock_model(monkeypatch, {"summary": "", "strong_skills": [], "focus_gap_skills": []})
+
+    res = client.post(
+        f"/api/v1/mentorships/{relationship_id}/transcript/ai-analyze",
+        headers=mentor_headers,
+        json={"text": "Discussed goals for the term and nothing else yet."},
+    )
+    assert res.status_code == 502
