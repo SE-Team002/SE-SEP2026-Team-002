@@ -64,7 +64,7 @@ const ROLES: RoleStage[] = [
       },
     ],
     ctaLabel: 'Start Student Onboarding',
-    ctaPath: '/onboarding',
+    ctaPath: '/register',
   },
   {
     id: 'mentor',
@@ -273,7 +273,7 @@ export default function LandingPage() {
 
               <div className="hero-mask-rise-delay-2 flex flex-wrap items-center gap-3.5 pt-1">
                 <MagneticButton
-                  to={isAuthenticated ? dashboardUrl : '/onboarding'}
+                  to={isAuthenticated ? dashboardUrl : '/register'}
                   className="btn-primary py-3.5 px-7 rounded-full text-sm shadow-xl"
                 >
                   <span>{isAuthenticated ? 'Enter Dashboard' : 'Get Started'}</span>
@@ -636,7 +636,7 @@ export default function LandingPage() {
               <AppleReveal delayMs={120}>
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <MagneticButton
-                    to="/onboarding"
+                    to="/register"
                     className="inline-flex items-center gap-2 rounded-full bg-[#ffffff] text-[#09090b] hover:bg-emerald-50 text-sm font-extrabold px-8 py-4 shadow-2xl transition-colors"
                   >
                     <span>Start Onboarding</span>

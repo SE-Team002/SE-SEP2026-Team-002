@@ -722,6 +722,47 @@ def current_user_profile():
 
 
 # ==========================================================
+# UPDATE CURRENT USER
+# PATCH /api/auth/me
+# ==========================================================
+
+@auth_bp.route("/me", methods=["PATCH"])
+@roles_required("student", "mentor", "admin", allowed_statuses=ONBOARDING_STATUSES)
+def update_current_user_profile():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+
+    display_name = data.get("display_name")
+    if display_name is not None:
+        if not isinstance(display_name, str) or not display_name.strip():
+            return jsonify({
+                "success": False,
+                "message": "display_name must be a non-empty string.",
+            }), 400
+        display_name = display_name.strip()
+        if len(display_name) > 150:
+            return jsonify({
+                "success": False,
+                "message": "display_name must be 150 characters or fewer.",
+            }), 400
+        user.display_name = display_name
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify({
+            "success": False,
+            "message": "Unable to update profile.",
+        }), 500
+
+    return success(
+        message="Profile updated.",
+        user=user.to_dict(),
+    )
+
+
+# ==========================================================
 # VALIDATE STUDENT / MENTOR
 # GET /api/auth/validate/student, /api/auth/validate/mentor
 # ==========================================================

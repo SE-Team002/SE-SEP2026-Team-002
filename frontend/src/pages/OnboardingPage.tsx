@@ -4,6 +4,7 @@ import { currentCohort } from '@/utils/cohort';
 import { useAuth } from '@/context/AuthContext';
 import { isAwaitingApproval, portalHome } from '@/utils/routes';
 import BrandMark from '@/components/common/BrandMark';
+import { authApi } from '@/api/auth';
 import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
@@ -14,7 +15,6 @@ import {
 import { MAX_MENTOR_CAPACITY } from '@/components/mentor/MentorAvailabilityPicker';
 import { ArrowLeft, ArrowRight, Moon, Sun } from 'lucide-react';
 import OnboardingStepper from '@/components/onboarding/OnboardingStepper';
-import RoleStep from '@/components/onboarding/RoleStep';
 import StatusStep from '@/components/onboarding/StatusStep';
 import StudentProfileFields from '@/components/onboarding/StudentProfileFields';
 import MentorProfileFields from '@/components/onboarding/MentorProfileFields';
@@ -57,15 +57,16 @@ function splitGoalAndNeeds(text: string): { goal: string; needs: string[] | null
 }
 
 export default function OnboardingPage() {
-  const { user, token, loginDemo, logout } = useAuth();
+  const { user, token, loginDemo, logout, setUser } = useAuth();
   const awaitingApproval = isAwaitingApproval(user);
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [authError, setAuthError] = useState('');
 
-  const [step, setStep] = useState<OnboardingStep>('verify');
-  const [role, setRole] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
+  // Pending mentors should immediately see approval status on sign-in.
+  const [step, setStep] = useState<OnboardingStep>(awaitingApproval ? 'allotment' : 'verify');
+  const [role] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
   const stepFocusRef = useRef<HTMLDivElement | null>(null);
   const previousStepRef = useRef<OnboardingStep>(step);
 
@@ -73,6 +74,7 @@ export default function OnboardingPage() {
     name: user?.name || 'New user',
     email: user?.email || 'Google account not connected',
   };
+  const [fullName, setFullName] = useState(user?.name || '');
 
   const [studentLevel, setStudentLevel] = useState<StudentLevel>('Degree');
 
@@ -142,6 +144,11 @@ export default function OnboardingPage() {
             setMentorTimeSlots(parsed.timeSlots);
             setMentorSlots(parsed.slots);
           }
+          // If mentor already submitted onboarding and is waiting for admin approval,
+          // show the pending-approval screen instead of restarting onboarding.
+          if (awaitingApproval && profile.current_role && profile.company && Array.isArray(profile.skills) && profile.skills.length > 0) {
+            setStep('allotment');
+          }
         })
         .catch(() => {});
     } else if (user.role === 'student') {
@@ -164,14 +171,6 @@ export default function OnboardingPage() {
         .catch(() => {});
     }
   }, [token, user]);
-
-  function handleSelectRole(newRole: Role) {
-    setProfileError('');
-    setRole(newRole);
-    if (newRole === 'student' && step === 'schedule') {
-      setStep('profile');
-    }
-  }
 
   function handleStudentDegreeChange(nextDegree: string) {
     const nextConfig = getDegreeDomainConfig(nextDegree);
@@ -214,6 +213,13 @@ export default function OnboardingPage() {
   }
 
   async function saveProfile() {
+    const trimmedName = fullName.trim();
+    if (trimmedName && trimmedName !== (user?.name || '').trim()) {
+      const updatedUser = await authApi.updateMe({ display_name: trimmedName });
+      setUser(updatedUser);
+      setFullName(updatedUser.name);
+    }
+
     if (role === 'student') {
       await studentsApi.updateMeProfile({
         cohort: studentCohort || currentCohort(),
@@ -269,6 +275,11 @@ export default function OnboardingPage() {
     e.preventDefault();
     setProfileError('');
 
+    if (!fullName.trim()) {
+      setProfileError('Enter your full name.');
+      return;
+    }
+
     if (role === 'mentor') {
       const err = validateMentorProfileStep();
       if (err) {
@@ -294,6 +305,12 @@ export default function OnboardingPage() {
   async function handleScheduleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setProfileError('');
+
+    if (!fullName.trim()) {
+      setProfileError('Enter your full name.');
+      setStep('profile');
+      return;
+    }
 
     const profileErr = validateMentorProfileStep();
     if (profileErr) {
@@ -413,15 +430,6 @@ export default function OnboardingPage() {
             }}
           />
 
-          {step === 'role' && (
-            <RoleStep
-              role={role}
-              googleAccount={googleAccount}
-              handleSelectRole={handleSelectRole}
-              setStep={setStep}
-            />
-          )}
-
           {step === 'verify' && (
             <StatusStep
               role={role}
@@ -451,6 +459,11 @@ export default function OnboardingPage() {
 
               {role === 'student' && (
                 <StudentProfileFields
+                  fullName={fullName}
+                  setFullName={(value) => {
+                    setFullName(value);
+                    if (profileError) setProfileError('');
+                  }}
                   studentDegree={studentDegree}
                   onDegreeChange={handleStudentDegreeChange}
                   studentInterests={studentInterests}
@@ -464,6 +477,11 @@ export default function OnboardingPage() {
 
               {role === 'mentor' && (
                 <MentorProfileFields
+                  fullName={fullName}
+                  setFullName={(value) => {
+                    setFullName(value);
+                    if (profileError) setProfileError('');
+                  }}
                   mentorGradYear={mentorGradYear}
                   setMentorGradYear={setMentorGradYear}
                   mentorIndustry={mentorIndustry}
@@ -593,7 +611,13 @@ export default function OnboardingPage() {
               authError={authError}
               mentorVerified={mentorVerified}
               awaitingApproval={awaitingApproval}
-              onEditMentorProfile={() => navigate('/dashboard/mentor/profile')}
+              onEditMentorProfile={() => {
+                if (awaitingApproval) {
+                  setStep('profile');
+                  return;
+                }
+                navigate('/dashboard/mentor/profile');
+              }}
               handleCompleteAndGoDashboard={handleCompleteAndGoDashboard}
             />
           )}

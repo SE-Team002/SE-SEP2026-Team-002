@@ -19,8 +19,8 @@ const STEP_LABELS: Record<OnboardingStep, string> = {
 export default function OnboardingStepper({ role, step, setStep }: Props) {
   const orderedSteps: OnboardingStep[] =
     role === 'mentor'
-      ? ['role', 'verify', 'profile', 'schedule', 'allotment']
-      : ['role', 'verify', 'profile', 'allotment'];
+      ? ['verify', 'profile', 'schedule', 'allotment']
+      : ['verify', 'profile', 'allotment'];
 
   const activeIndex = orderedSteps.indexOf(step);
 

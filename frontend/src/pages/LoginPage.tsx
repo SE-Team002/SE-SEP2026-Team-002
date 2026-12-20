@@ -12,14 +12,15 @@ import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 
 /** Students and mentors who have not set up a profile yet go to onboarding first. */
-async function homeAfterSignIn(role: string): Promise<string> {
+async function homeAfterSignIn(user: { role: string; accountStatus?: string }): Promise<string> {
+  if (user.role === 'mentor' && user.accountStatus === 'pending_approval') return '/onboarding';
   try {
-    if (role === 'student' && !(await studentsApi.getMeProfile())) return '/onboarding';
-    if (role === 'mentor' && !(await mentorsApi.getMeProfile())) return '/onboarding';
+    if (user.role === 'student' && !(await studentsApi.getMeProfile())) return '/onboarding';
+    if (user.role === 'mentor' && !(await mentorsApi.getMeProfile())) return '/onboarding';
   } catch {
     // If the check fails, fall back to the normal home page.
   }
-  return portalHome(role);
+  return portalHome(user.role);
 }
 
 const DEMO_CREDENTIALS: Record<'student' | 'mentor' | 'admin', { email: string; password: string }> = {
@@ -43,7 +44,7 @@ export default function LoginPage() {
     setLoginError('');
     try {
       const signedIn = await login(email.trim(), password);
-      navigate(await homeAfterSignIn(signedIn.role));
+      navigate(await homeAfterSignIn(signedIn));
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { message?: string } }; message?: string };
       setLoginError(e2?.response?.data?.message || e2?.message || 'Unable to sign in with these credentials.');

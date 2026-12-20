@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { STUDENT_LEVEL_OPTIONS } from '@/utils/studentPrograms';
 import type { GoogleAccountSummary, OnboardingStep, Role, StudentLevel } from './types';
 
@@ -81,14 +81,6 @@ export default function StatusStep({
       )}
 
       <div className="flex gap-2.5 pt-2">
-        <button
-          type="button"
-          onClick={() => setStep('role')}
-          className="btn-secondary px-4 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-          <span>Change Role</span>
-        </button>
         <button
           type="button"
           onClick={() => setStep('profile')}

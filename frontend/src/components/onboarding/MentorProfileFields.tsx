@@ -1,6 +1,8 @@
 import MentorExpertisePicker from '@/components/onboarding/MentorExpertisePicker';
 
 interface Props {
+  fullName: string;
+  setFullName: (value: string) => void;
   mentorGradYear: number;
   setMentorGradYear: (value: number) => void;
   mentorIndustry: string;
@@ -17,6 +19,8 @@ const COHORT_YEARS = [2020, 2021, 2022, 2023, 2024, 2025];
 const INDUSTRIES = ['Technology', 'Finance', 'Consulting', 'Research', 'Healthcare', 'Automotive'];
 
 export default function MentorProfileFields({
+  fullName,
+  setFullName,
   mentorGradYear,
   setMentorGradYear,
   mentorIndustry,
@@ -33,6 +37,22 @@ export default function MentorProfileFields({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-1 sm:col-span-2">
+          <label htmlFor="onboarding-mentor-name" className="label hazy-label text-xs mb-0">
+            Full Name <span aria-hidden="true">*</span>
+          </label>
+          <input
+            id="onboarding-mentor-name"
+            name="display_name"
+            required
+            autoComplete="name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="input min-h-[42px] text-sm py-2"
+            placeholder="Your full name"
+          />
+        </div>
+
         <div className="space-y-1">
           <label htmlFor="onboarding-grad-year" className="label hazy-label text-xs mb-0">
             Cohort
@@ -88,7 +108,7 @@ export default function MentorProfileFields({
 
         <div className="space-y-1">
           <label htmlFor="onboarding-mentor-company" className="label hazy-label text-xs mb-0">
-            Company <span aria-hidden="true">*</span>
+            Company / Institution <span aria-hidden="true">*</span>
           </label>
           <input
             id="onboarding-mentor-company"
@@ -97,7 +117,7 @@ export default function MentorProfileFields({
             value={mentorCompany}
             onChange={(e) => setMentorCompany(e.target.value)}
             className="input min-h-[42px] text-sm py-2"
-            placeholder="e.g. Google"
+            placeholder="e.g. Google, IIT Delhi"
           />
         </div>
       </div>

@@ -2,8 +2,8 @@ export type OnboardingStep = 'role' | 'verify' | 'profile' | 'schedule' | 'allot
 export type Role = 'student' | 'mentor';
 export type StudentLevel = 'Diploma' | 'Degree';
 
-export const STUDENT_STEPS: readonly OnboardingStep[] = ['role', 'verify', 'profile', 'allotment'];
-export const MENTOR_STEPS: readonly OnboardingStep[] = ['role', 'verify', 'profile', 'schedule', 'allotment'];
+export const STUDENT_STEPS: readonly OnboardingStep[] = ['verify', 'profile', 'allotment'];
+export const MENTOR_STEPS: readonly OnboardingStep[] = ['verify', 'profile', 'schedule', 'allotment'];
 
 export function getOnboardingSteps(role: Role): readonly OnboardingStep[] {
   return role === 'mentor' ? MENTOR_STEPS : STUDENT_STEPS;

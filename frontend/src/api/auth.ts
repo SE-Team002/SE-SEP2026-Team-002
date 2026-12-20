@@ -92,4 +92,9 @@ export const authApi = {
     apiClient.get<{ user?: BackendUser } & BackendUser>('/auth/me').then((r) =>
       normalizeUser(r.data.user || (r.data as BackendUser))
     ),
+
+  updateMe: (data: { display_name?: string }): Promise<User> =>
+    apiClient.patch<{ user?: BackendUser } & BackendUser>('/auth/me', data).then((r) =>
+      normalizeUser(r.data.user || (r.data as BackendUser))
+    ),
 };

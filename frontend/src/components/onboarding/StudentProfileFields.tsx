@@ -7,6 +7,8 @@ import {
 } from '@/utils/studentPrograms';
 
 interface Props {
+  fullName: string;
+  setFullName: (value: string) => void;
   studentDegree: string;
   onDegreeChange: (value: string) => void;
   studentInterests: string[];
@@ -18,6 +20,8 @@ interface Props {
 }
 
 export default function StudentProfileFields({
+  fullName,
+  setFullName,
   studentDegree,
   onDegreeChange,
   studentInterests,
@@ -27,6 +31,7 @@ export default function StudentProfileFields({
   studentGoal,
   setStudentGoal,
 }: Props) {
+  const nameId = useId();
   const degreeId = useId();
   const domainsGroupId = useId();
   const needsGroupId = useId();
@@ -41,6 +46,23 @@ export default function StudentProfileFields({
 
   return (
     <div className="space-y-5">
+      <div className="space-y-1.5">
+        <label htmlFor={nameId} className="label hazy-label text-xs mb-0">
+          Full Name <span aria-hidden="true">*</span>
+        </label>
+        <input
+          id={nameId}
+          name="display_name"
+          type="text"
+          required
+          autoComplete="name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          className="input min-h-[42px] text-sm py-2"
+          placeholder="Your full name"
+        />
+      </div>
+
       <div className="space-y-1.5">
         <label htmlFor={degreeId} className="label hazy-label text-xs mb-0">
           Degree Track <span aria-hidden="true">*</span>

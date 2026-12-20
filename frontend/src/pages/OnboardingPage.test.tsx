@@ -145,7 +145,7 @@ describe('OnboardingPage', () => {
 
     // Role chosen during Google signup; skip to Profile step
     await goToProfileStep(user);
-    expect(screen.getByText(/Step 3 of 5/i)).toBeInTheDocument();
+    expect(screen.getByText(/Step 2 of 4/i)).toBeInTheDocument();
     await fillMentorBackground(user);
 
     // Add a custom domain and verify it renders once as an active chip
@@ -156,7 +156,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue to Schedule' }));
 
     expect(await screen.findByText('Capacity & Weekly Schedule')).toBeInTheDocument();
-    expect(screen.getByText(/Step 4 of 5/i)).toBeInTheDocument();
+    expect(screen.getByText(/Step 3 of 4/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/clock dial/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '3 students' }));
