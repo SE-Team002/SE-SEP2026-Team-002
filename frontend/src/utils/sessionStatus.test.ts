@@ -15,7 +15,6 @@ function makeSession(overrides: Partial<MentorshipSessionItem> = {}): Mentorship
   return {
     id: 's1',
     relationship_id: 'rel-1',
-    created_by: 'm1',
     topic: 'System Design Sync',
     notes: '',
     scheduled_at: '2026-12-20T12:00:00Z',
