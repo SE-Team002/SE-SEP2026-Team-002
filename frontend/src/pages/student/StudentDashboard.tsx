@@ -362,9 +362,12 @@ export default function StudentDashboard() {
         ).length
       : metrics.scheduledSessions;
 
-  const sessionAlerts = buildStudentSessionAlerts(sessionsListState, appNotifications).filter(
-    (a) => !dismissedAlertIds.has(a.id),
-  );
+  // Alerts belong to the current mentorship; once it ends, old ones are stale.
+  const sessionAlerts = relationshipId
+    ? buildStudentSessionAlerts(sessionsListState, appNotifications).filter(
+        (a) => !dismissedAlertIds.has(a.id),
+      )
+    : [];
   const joinWindowOpen = isJoinSessionWindowOpen(effectiveNextSession, nowMs);
 
   const totalTasks = tasks.length;
@@ -413,9 +416,11 @@ export default function StudentDashboard() {
                 <Download size={13} />
                 {exportingSummary ? 'Preparing…' : 'Download summary'}
               </button>
-              <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3 text-xs font-bold">
-                Message Mentor
-              </Link>
+              {relationshipId && (
+                <Link to="/dashboard/student/messages" className="btn-secondary py-2 px-3 text-xs font-bold">
+                  Message Mentor
+                </Link>
+              )}
               {!relationshipId && (
                 <Link to="/dashboard/student/discover" className="btn-secondary py-2 px-3 text-xs font-bold">
                   Find Mentors
