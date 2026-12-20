@@ -64,8 +64,9 @@ export default function OnboardingPage() {
 
   const [authError, setAuthError] = useState('');
 
-  // Pending mentors should immediately see approval status on sign-in.
-  const [step, setStep] = useState<OnboardingStep>(awaitingApproval ? 'allotment' : 'verify');
+  // Every new signup starts at Status, including pending mentors. The Allot
+  // step is only shown later for mentors whose onboarding is already submitted.
+  const [step, setStep] = useState<OnboardingStep>('verify');
   const [role] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
   const stepFocusRef = useRef<HTMLDivElement | null>(null);
   const previousStepRef = useRef<OnboardingStep>(step);
@@ -144,9 +145,10 @@ export default function OnboardingPage() {
             setMentorTimeSlots(parsed.timeSlots);
             setMentorSlots(parsed.slots);
           }
-          // If mentor already submitted onboarding and is waiting for admin approval,
-          // show the pending-approval screen instead of restarting onboarding.
-          if (awaitingApproval && profile.current_role && profile.company && Array.isArray(profile.skills) && profile.skills.length > 0) {
+          // If a mentor had already submitted onboarding in an earlier session,
+          // resume at the Allot screen. A new Google signup starts at Status even
+          // when the account is pending approval.
+          if (profile.current_role && profile.company && Array.isArray(profile.skills) && profile.skills.length > 0) {
             setStep('allotment');
           }
         })

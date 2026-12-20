@@ -6,7 +6,11 @@ import OnboardingPage from './OnboardingPage';
 import { studentsApi } from '@/api/students';
 import { mentorsApi } from '@/api/mentors';
 
-const authState = {
+const authState: {
+  user: { id: string; name: string; email: string; role: string; createdAt: string; accountStatus?: string };
+  token: string;
+  loginDemo: ReturnType<typeof vi.fn>;
+} = {
   user: { id: 'u1', name: 'Asha', email: 'asha@study.iitm.ac.in', role: 'student', createdAt: '' },
   token: 'token',
   loginDemo: vi.fn(),
@@ -34,6 +38,41 @@ describe('OnboardingPage', () => {
     authState.user = { id: 'u1', name: 'Asha', email: 'asha@study.iitm.ac.in', role: 'student', createdAt: '' };
     vi.spyOn(studentsApi, 'getMeProfile').mockResolvedValue(null);
     vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue(null);
+  });
+
+  it('starts a newly signed-up mentor at Status, even when approval is pending', async () => {
+    authState.user = {
+      id: 'u2',
+      name: 'Ravi',
+      email: 'ravi@example.com',
+      role: 'mentor',
+      createdAt: '',
+      accountStatus: 'pending_approval',
+    };
+    vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue(null);
+    renderPage();
+
+    expect(screen.getByText('Academic Status')).toBeInTheDocument();
+    expect(screen.queryByText(/Awaiting Admin Approval/i)).not.toBeInTheDocument();
+  });
+
+  it('resumes an already-submitted mentor at Allot', async () => {
+    authState.user = {
+      id: 'u3',
+      name: 'Meera',
+      email: 'meera@example.com',
+      role: 'mentor',
+      createdAt: '',
+      accountStatus: 'pending_approval',
+    };
+    vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue({
+      current_role: 'Software Engineer',
+      company: 'Google',
+      skills: ['Python'],
+    } as Awaited<ReturnType<typeof mentorsApi.getMeProfile>>);
+    renderPage();
+
+    expect(await screen.findByText(/Profile Submitted — Waiting for Admin Approval/i)).toBeInTheDocument();
   });
 
   it('saves the student profile and shows the completion step', async () => {

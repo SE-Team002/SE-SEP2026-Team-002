@@ -54,12 +54,24 @@ function page(Component: LazyExoticComponent<ComponentType>) {
   );
 }
 
-function PrivateRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles: string[] }) {
+function PrivateRoute({
+  children,
+  allowedRoles,
+  onboardingRoute = false,
+}: {
+  children: React.ReactNode;
+  allowedRoles: string[];
+  onboardingRoute?: boolean;
+}) {
   const { isAuthenticated, isLoading, user } = useAuth();
   if (isLoading) return <div className="min-h-screen flex items-center justify-center bg-[#08090c]"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500" /></div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   // A mentor awaiting approval can only finish onboarding.
-  if (isAwaitingApproval(user)) return <Navigate to="/onboarding" replace />;
+  if (isAwaitingApproval(user) && !onboardingRoute) return <Navigate to="/onboarding" replace />;
+  // Once approved, opening an old onboarding link should lead to the dashboard.
+  if (onboardingRoute && user!.role === 'mentor' && !isAwaitingApproval(user)) {
+    return <Navigate to={portalHome(user!.role)} replace />;
+  }
   if (!allowedRoles.includes(user!.role)) return <Navigate to={portalHome(user!.role)} replace />;
   return <>{children}</>;
 }
@@ -73,7 +85,14 @@ export default function App() {
         <Route path="/landing" element={page(LandingPage)} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={page(RegisterPage)} />
-        <Route path="/onboarding" element={page(OnboardingPage)} />
+        <Route
+          path="/onboarding"
+          element={
+            <PrivateRoute allowedRoles={['student', 'mentor']} onboardingRoute>
+              {page(OnboardingPage)}
+            </PrivateRoute>
+          }
+        />
         <Route path="/privacy" element={page(PrivacyPage)} />
 
         {/* Student routes — /dashboard/student is canonical; /student remains an alias */}
