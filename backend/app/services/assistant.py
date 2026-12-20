@@ -3,14 +3,12 @@
 import json
 import re
 
-import requests
-from flask import current_app
-
 from app.extensions import db
 from app.models.progress import ProgressUpdate
 from app.models.relationship import MentorshipRelationship
 from app.models.session import MentorshipSession
 from app.models.user import User
+from app.services.ai_client import complete_text
 from app.services.mentorship import compute_skill_bridge, pair_role
 from app.utils.auth import enum_value
 
@@ -18,7 +16,6 @@ TRANSCRIPT_START = "[TRANSCRIPT_V1]"
 TRANSCRIPT_END = "[/TRANSCRIPT_V1]"
 FINAL_REPORT_MILESTONE = "MENTORSHIP_FINAL_REPORT"
 FINAL_REPORT_TITLE = "Final Mentorship Outcome Report"
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 
 SYSTEM_PROMPT = (
     "You are Spark, the helper inside MentorLink. "
@@ -280,11 +277,6 @@ def mentions_other_student(question, names):
 
 def complete_chat(context, message, history):
     del history  # Browser history is not a source of facts. The dossier is.
-    api_key = (current_app.config.get("ANTHROPIC_API_KEY") or "").strip()
-    if not api_key:
-        raise RuntimeError("missing_key")
-
-    model = current_app.config.get("ANTHROPIC_MODEL") or "claude-haiku-4-5"
     question = _clip(message, 500)
     role = context.get("viewer_role")
     if role == "mentor":
@@ -303,35 +295,15 @@ def complete_chat(context, message, history):
         + "\n\nQuestion: "
         + question
     )
-    payload = {
-        "model": model,
-        "max_tokens": 800,
-        "temperature": 0.2,
-        "system": SYSTEM_PROMPT,
-        "messages": [{"role": "user", "content": user_turn}],
-    }
-    response = requests.post(
-        ANTHROPIC_URL,
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        },
-        json=payload,
-        timeout=40,
-    )
-    if response.status_code >= 400:
-        raise RuntimeError(f"anthropic_{response.status_code}")
-    body = response.json()
-    parts = [
-        block.get("text", "")
-        for block in body.get("content") or []
-        if isinstance(block, dict) and block.get("type") == "text"
-    ]
-    reply = _trim_reply(" ".join(parts))
-    if not reply:
-        raise RuntimeError("empty_reply")
-    return reply
+
+    def _usable(text):
+        reply = _trim_reply(text)
+        if not reply:
+            raise ValueError("empty_reply")
+        return reply
+
+    # Tries each configured provider/model in turn (see ai_client).
+    return complete_text(SYSTEM_PROMPT, user_turn, max_tokens=800, temperature=0.2, parse=_usable)
 
 
 def resolve_relationship(user, relationship_id):

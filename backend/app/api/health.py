@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, current_app
 from sqlalchemy import text
 from app.extensions import db
+from app.services.ai_client import active_providers
 from app.services.embeddings import embedding_status
 
 health_bp = Blueprint('health', __name__)
@@ -29,6 +30,8 @@ def liveness():
         'timestamp': datetime.now(timezone.utc).isoformat(),
         'uptime_seconds': uptime_seconds,
         'embedding_model': embedding_status(),
+        # Provider names only (never keys), in the order they are tried.
+        'ai': {'available': bool(active_providers()), 'providers': active_providers()},
     }), 200
 
 

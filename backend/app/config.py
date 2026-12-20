@@ -2,13 +2,24 @@
 import os
 from pathlib import Path
 from datetime import timedelta
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 # Base directory of the backend
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Load environment variables
 load_dotenv(BASE_DIR / ".env")
+
+# AI settings written in backend/.env win over the same names set elsewhere
+# (e.g. a Windows user variable), so the keys in .env are the ones used.
+# A setting left empty in .env stays empty.
+_DOTENV_FILE = dotenv_values(BASE_DIR / ".env")
+
+
+def _ai_setting(name, default=""):
+    if name in _DOTENV_FILE:
+        return (_DOTENV_FILE.get(name) or "").strip()
+    return os.getenv(name, default)
 
 
 def normalize_database_url(url):
@@ -128,9 +139,23 @@ class Config:
     # pause the CPU after each response (Cloud Run with request-based billing).
     MAIL_SEND_ASYNC = os.getenv("MAIL_SEND_ASYNC", "true").lower() == "true"
 
-    # Server-side only. The browser never receives this key.
-    ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-    ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5")
+    # AI providers. Server-side only; the browser never receives these keys.
+    # Providers are tried in AI_CHAIN order; one without a key is skipped, and
+    # each provider's models are tried in the listed order (comma-separated).
+    AI_CHAIN = _ai_setting("AI_CHAIN", "anthropic,openrouter,groq,gemini,custom")
+    AI_TIMEOUT_SECONDS = _ai_setting("AI_TIMEOUT_SECONDS", "45")
+    AI_TOTAL_TIMEOUT_SECONDS = _ai_setting("AI_TOTAL_TIMEOUT_SECONDS", "90")
+    ANTHROPIC_API_KEY = _ai_setting("ANTHROPIC_API_KEY")
+    ANTHROPIC_MODEL = _ai_setting("ANTHROPIC_MODEL", "claude-haiku-4-5")
+    OPENROUTER_API_KEY = _ai_setting("OPENROUTER_API_KEY")
+    OPENROUTER_MODELS = _ai_setting("OPENROUTER_MODELS")
+    GROQ_API_KEY = _ai_setting("GROQ_API_KEY")
+    GROQ_MODELS = _ai_setting("GROQ_MODELS")
+    GEMINI_API_KEY = _ai_setting("GEMINI_API_KEY")
+    GEMINI_MODELS = _ai_setting("GEMINI_MODELS")
+    AI_BASE_URL = _ai_setting("AI_BASE_URL")
+    AI_API_KEY = _ai_setting("AI_API_KEY")
+    AI_MODELS = _ai_setting("AI_MODELS")
 
     # Database settings
     USE_SQLITE_FALLBACK = (
@@ -179,6 +204,12 @@ class TestingConfig(Config):
     ALLOW_PASSWORD_MENTOR_REGISTRATION = True
     RATELIMIT_ENABLED = False
     MAIL_ENABLED = False
+    # Never call a real AI service from tests, whatever keys .env holds.
+    ANTHROPIC_API_KEY = ""
+    OPENROUTER_API_KEY = ""
+    GROQ_API_KEY = ""
+    GEMINI_API_KEY = ""
+    AI_API_KEY = ""
 
 
 class ProductionConfig(Config):
