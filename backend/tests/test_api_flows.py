@@ -383,6 +383,45 @@ def test_mentorship_accept_and_close(client, app):
         assert {"auth.register", "auth.login", "mentorship.accept", "mentorship.close"} <= actions
 
 
+def test_closing_mentorship_cancels_sessions_and_resets_dashboard(client, app):
+    _, student_headers, mentor_headers = setup_student_and_mentor(client, app)
+    relationship_id = create_relationship(
+        app,
+        "student@test.local",
+        "mentor@test.local",
+        status="active",
+    )
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    created = client.post(
+        f"/api/v1/mentorships/{relationship_id}/sessions",
+        headers=mentor_headers,
+        json={"topic": "Kick-off", "scheduled_at": scheduled_at},
+    )
+    assert created.status_code == 201
+    session_id = created.get_json()["data"]["session"]["id"]
+
+    before = client.get("/api/v1/dashboard/me/session-metrics", headers=student_headers).get_json()["data"]
+    assert before["next_session"]["id"] == session_id
+
+    closed = client.post(
+        f"/api/v1/mentorships/{relationship_id}/close",
+        headers=mentor_headers,
+        json={"reason": "Goals completed."},
+    )
+    assert closed.status_code == 200
+
+    for headers in (student_headers, mentor_headers):
+        after = client.get("/api/v1/dashboard/me/session-metrics", headers=headers).get_json()["data"]
+        assert after["next_session"] is None
+        assert after["metrics"]["total_sessions"] == 0
+
+    with app.app_context():
+        from app.models.session import MentorshipSession
+
+        session = db.session.get(MentorshipSession, uuid.UUID(session_id))
+        assert str(session.status) == "cancelled"
+
+
 def test_mentorship_reject_requires_reason(client, app):
     _, _, mentor_headers = setup_student_and_mentor(client, app)
     relationship_id = create_relationship(

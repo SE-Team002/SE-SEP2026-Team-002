@@ -20,6 +20,7 @@ from app.services.admin_common import (
     paginate_list,
 )
 from app.services.embeddings import build_mentor_profile_text, compute_embedding
+from app.services.mentorship import cancel_open_sessions
 from app.services.profiles import user_completeness
 from app.services import notifications
 from app.utils.audit import record_audit
@@ -332,6 +333,7 @@ def _release_mentor_mentees(mentor, account_status, actor):
         relationship.status = "cancelled"
         relationship.ended_at = now
         relationship.end_reason = end_reason
+        cancel_open_sessions(relationship, f"Cancelled because the mentor account was {account_status}.")
         student = db.session.get(User, relationship.student_id)
         student_profile = getattr(student, "student_profile", None) if student else None
         if student_profile is not None:

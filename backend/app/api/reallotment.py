@@ -15,6 +15,7 @@ from app.models.relationship import (
 )
 from app.models.user import User
 from app.services.mentorship import (
+    cancel_open_sessions,
     mentor_brief,
     pending_allotment_counts,
     relationship_brief,
@@ -330,6 +331,7 @@ def approve_reallotment(request_id):
     relationship.status = "completed"
     relationship.ended_at = now
     relationship.end_reason = "reallotment_approved"
+    cancel_open_sessions(relationship, "Cancelled because the student was moved to a new mentor.")
 
     old_mentor = db.session.get(User, item.current_mentor_id)
     if old_mentor is not None and old_mentor.mentor_profile is not None:
