@@ -540,7 +540,9 @@ def session_metrics():
     user = current_user()
     role = current_role()
 
-    relationship_query = MentorshipRelationship.query
+    # Only the current mentorship counts: once one ends, its sessions
+    # leave the dashboard and the counters start again from zero.
+    relationship_query = MentorshipRelationship.query.filter_by(status="active")
     if role == "student":
         relationship_query = relationship_query.filter_by(student_id=user.id)
     else:

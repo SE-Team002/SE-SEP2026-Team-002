@@ -11,6 +11,7 @@ from app.models.relationship import MentorshipRelationship, ReallotmentRequest
 from app.models.session import MentorshipSession
 from app.models.user import User
 from app.services.mentorship import (
+    cancel_open_sessions,
     mentor_brief,
     relationship_brief,
     session_brief,
@@ -384,6 +385,7 @@ def close_mentorship(relationship_id):
     relationship.status = "completed"
     relationship.ended_at = datetime.now(timezone.utc)
     relationship.end_reason = reason
+    cancelled_sessions = cancel_open_sessions(relationship, "Cancelled because the mentorship was closed.")
 
     mentor = db.session.get(User, relationship.mentor_id)
     mentor_profile = _mentor_profile(mentor)
@@ -407,6 +409,7 @@ def close_mentorship(relationship_id):
             "student_id": str(relationship.student_id),
             "mentor_id": str(relationship.mentor_id),
             "reason": reason,
+            "cancelled_session_ids": [str(s.id) for s in cancelled_sessions],
         },
     )
     notifications.on_mentorship_closed(relationship, role, reason)

@@ -13,6 +13,24 @@ from app.utils.auth import enum_value
 from app.utils.validation import extract_available_slots, iso
 
 
+def cancel_open_sessions(relationship, note):
+    """Cancel a mentorship's scheduled sessions that have no attendance yet.
+
+    Called when the mentorship ends so nobody can still join a session
+    of a pairing that no longer exists. Returns the cancelled sessions.
+    """
+    sessions = MentorshipSession.query.filter(
+        MentorshipSession.relationship_id == relationship.id,
+        MentorshipSession.status == "scheduled",
+        MentorshipSession.mentor_confirmed.isnot(True),
+        MentorshipSession.student_confirmed.isnot(True),
+    ).all()
+    for session in sessions:
+        session.status = "cancelled"
+        session.notes = f"{session.notes}\n{note}" if session.notes else note
+    return sessions
+
+
 def user_brief(user):
     if user is None:
         return None
