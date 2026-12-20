@@ -6,6 +6,7 @@ import {
   type SessionPlanItem,
   type SkillRadarAxis,
 } from '@/api/mentorships';
+import { aiApi, type TranscriptAnalysis } from '@/api/ai';
 
 export const TRANSCRIPT_MILESTONE = 'MENTEE_TRANSCRIPT_V1';
 export const TRANSCRIPT_EVENT = 'mentorlink:transcript-updated';
@@ -39,6 +40,8 @@ export interface MenteeTranscriptRecord {
   coursesOrTopics: string[];
   suggestedMilestones: MenteeTranscriptMilestoneSuggestion[];
   customLessons: MenteeTranscriptLessonItem[];
+  /** How the record was produced: Claude, or the built-in keyword matcher. */
+  analyzedWith?: 'ai' | 'keywords';
 }
 
 interface SkillPatternDef {
@@ -453,6 +456,39 @@ export function analyzeTranscriptText(
     coursesOrTopics,
     suggestedMilestones: suggestedMilestones.slice(0, 3),
     customLessons: customLessons.slice(0, 3),
+    analyzedWith: 'keywords',
+  };
+}
+
+/** Turn the backend's AI analysis into a transcript record (same shape as the keyword one). */
+export function recordFromAiAnalysis(
+  analysis: TranscriptAnalysis,
+  fallback: MenteeTranscriptRecord,
+): MenteeTranscriptRecord {
+  const strongSkills = analysis.strong_skills.slice(0, 6);
+  const focusGapSkills = analysis.focus_gap_skills.slice(0, 6);
+  const topics = analysis.topics.length
+    ? analysis.topics
+    : dedupeStrings([...strongSkills, ...focusGapSkills]);
+  return {
+    ...fallback,
+    sourceType: analysis.source_type || fallback.sourceType,
+    summary: analysis.summary || fallback.summary,
+    strongSkills,
+    focusGapSkills,
+    coursesOrTopics: topics.slice(0, 8),
+    suggestedMilestones: analysis.milestones.length
+      ? analysis.milestones.slice(0, 3)
+      : fallback.suggestedMilestones,
+    customLessons: analysis.lessons.length
+      ? analysis.lessons.slice(0, 3).map((l) => ({
+          title: l.title,
+          focusSkill: l.focus_skill,
+          objective: l.objective,
+          suggestedDurationMinutes: l.minutes || 45,
+        }))
+      : fallback.customLessons,
+    analyzedWith: 'ai',
   };
 }
 
@@ -478,6 +514,7 @@ export function encodeTranscriptNotes(record: MenteeTranscriptRecord): string {
       o: l.objective.slice(0, 110),
       m: l.suggestedDurationMinutes,
     })),
+    aw: record.analyzedWith === 'ai' ? 'ai' : undefined,
   };
 
   let serialized = `${TRANSCRIPT_TAG_START}${JSON.stringify(compactPayload)}${TRANSCRIPT_TAG_END}`;
@@ -512,6 +549,7 @@ export function decodeTranscriptNotes(
       ct?: string[];
       ml?: Array<{ t?: string; d?: string; tf?: string; r?: string }>;
       cl?: Array<{ t?: string; f?: string; o?: string; m?: number }>;
+      aw?: 'ai';
     };
 
     return {
@@ -544,6 +582,7 @@ export function decodeTranscriptNotes(
               suggestedDurationMinutes: Number(l.m) || 45,
             }))
         : [],
+      analyzedWith: parsed.aw === 'ai' ? 'ai' : 'keywords',
     };
   } catch {
     return null;
@@ -609,10 +648,22 @@ export async function saveTranscriptRecord(
     isNewMentee?: boolean;
   },
 ): Promise<{ record: MenteeTranscriptRecord; syncedToBackend: boolean }> {
-  const record = analyzeTranscriptText(rawText, {
+  const keywordRecord = analyzeTranscriptText(rawText, {
     ...options,
     relationshipId,
   });
+
+  // Prefer the AI reading; keep the keyword one if AI is off or fails.
+  let record = keywordRecord;
+  try {
+    const analysis = await aiApi.analyzeTranscript(relationshipId, {
+      text: stripSubtitleTimestamps(rawText),
+      is_new_mentee: Boolean(options?.isNewMentee),
+    });
+    record = recordFromAiAnalysis(analysis, keywordRecord);
+  } catch {
+    // AI unavailable: keyword analysis stands
+  }
 
   saveTranscriptToStorage(record);
 

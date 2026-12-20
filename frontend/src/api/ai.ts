@@ -20,7 +20,29 @@ export interface StudyGuideSuggestion {
   search_query?: string;
 }
 
+export interface TranscriptAnalysis {
+  source_type: 'academic' | 'meeting' | 'mixed';
+  summary: string;
+  strong_skills: string[];
+  focus_gap_skills: string[];
+  topics: string[];
+  milestones: { title: string; domain: string; timeframe: string; rationale: string }[];
+  lessons: { title: string; focus_skill: string; objective: string; minutes: number }[];
+}
+
 export const aiApi = {
+  /** Mentor only: read a mentee transcript with AI (strengths, gaps, milestones, lessons). */
+  analyzeTranscript: (
+    relationshipId: string,
+    payload: { text: string; is_new_mentee?: boolean },
+  ): Promise<TranscriptAnalysis> =>
+    apiClient
+      .post<{ data: TranscriptAnalysis }>(
+        `/v1/mentorships/${relationshipId}/transcript/ai-analyze`,
+        payload,
+      )
+      .then((r) => r.data.data),
+
   /** Draft a session-prep message and questions for the student or mentor. */
   draftSessionPrep: (
     relationshipId: string,
