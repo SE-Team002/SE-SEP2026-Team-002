@@ -424,7 +424,7 @@ paths:
     put:
       tags: [Profiles]
       summary: Create or update the signed-in mentor profile
-      description: "Creates or updates the signed-in mentor's profile including specialization, domains, guidance areas, capacity (`max_mentees`), and availability slots."
+      description: "Creates or updates the signed-in mentor's profile including specialization, custom or predefined `industry` domain (trimmed, max 100 characters), guidance areas, capacity (`max_mentees`), and availability slots."
       operationId: upsertMentorProfile
       x-api-id: API-012
       x-user-stories: [Story 5.1, Story 5.2]
@@ -938,7 +938,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create a progress or milestone record
-      description: "Records a milestone or quantitative progress checkpoint entry for an active mentorship."
+      description: "Records a milestone or quantitative progress checkpoint entry for an active mentorship. Duplicate task allocations (same case-insensitive `goal_title` at 0% incomplete) are rejected with `409 Conflict`, while progress/completion updates and internal milestones remain permitted."
       operationId: createProgressUpdate
       x-api-id: API-032
       x-user-stories: [Story 6.3, Story 4.1]
@@ -1879,7 +1879,7 @@ paths:
         - {name: unread, in: query, schema: {type: boolean}}
       responses:
         "200":
-          description: "`data`: notifications[] (id, event, title, body, link, is_read, created_at, read_at), unread_count, email_notifications."
+          description: "`data`: notifications[] (id, event, title, body, link, is_read, created_at, read_at), unread_count, email_notifications (always true; email notifications are sent by default for every notification event)."
         "401": {$ref: "#/components/responses/Unauthorized"}
     delete:
       tags: [Notifications]
@@ -1925,8 +1925,8 @@ paths:
   /notifications/settings:
     put:
       tags: [Notifications]
-      summary: Turn notification emails on or off
-      description: The in-app bell is always on; this only controls emails.
+      summary: Notification email delivery status (always enabled by default)
+      description: Email notifications are sent by default for every notification event. This endpoint remains for backward compatibility and always keeps `email_notifications` enabled (`true`).
       operationId: updateNotificationSettings
       requestBody:
         required: true
@@ -1938,7 +1938,7 @@ paths:
               properties:
                 email_notifications: {type: boolean}
       responses:
-        "200": {description: Saved.}
+        "200": {description: "Returns `data.email_notifications: true`."}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
