@@ -10,9 +10,9 @@ import { mentorsApi } from '@/api/mentors';
 import { useTheme } from '@/context/ThemeContext';
 import {
   buildAvailabilityPayload,
+  MAX_MENTOR_CAPACITY,
   parseMentorAvailability,
 } from '@/utils/mentorAvailability';
-import { MAX_MENTOR_CAPACITY } from '@/components/mentor/MentorAvailabilityPicker';
 import { ArrowLeft, ArrowRight, Moon, Sun } from 'lucide-react';
 import OnboardingStepper from '@/components/onboarding/OnboardingStepper';
 import StatusStep from '@/components/onboarding/StatusStep';

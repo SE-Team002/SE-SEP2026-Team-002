@@ -5,7 +5,7 @@ import {
   WEEK_DAYS,
   normalizeDayLabel,
 } from '@/utils/mentorAvailability';
-import { MAX_MENTOR_CAPACITY } from '@/components/mentor/MentorAvailabilityPicker';
+import { MAX_MENTOR_CAPACITY } from '@/utils/mentorAvailability';
 
 interface MentorScheduleStepProps {
   days: string[];
