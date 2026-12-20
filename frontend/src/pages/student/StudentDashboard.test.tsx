@@ -220,10 +220,10 @@ describe('StudentDashboard', () => {
     );
 
     await screen.findByRole('region', { name: 'Schedule Calendar Preview' });
-    await user.click(screen.getByRole('button', { name: /Dec 20/i }));
+    await user.click(screen.getByRole('button', { name: /(?:Dec 20|20 Dec)/i }));
     expect(await screen.findByText(/1 meeting \(Distributed Cache Tradeoffs\)/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Dec 21/i }));
+    await user.click(screen.getByRole('button', { name: /(?:Dec 21|21 Dec)/i }));
     expect(await screen.findByText(/No sessions scheduled/)).toBeInTheDocument();
     expect(screen.queryByText(/Mon 19:00/)).not.toBeInTheDocument();
 

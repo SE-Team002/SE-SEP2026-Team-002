@@ -146,9 +146,9 @@ describe('MentorMentees', () => {
     expect(await screen.findByText('Introductory Call')).toBeInTheDocument();
 
     // Clicking actual concluded date (Dec 9) on Day view still displays the concluded date and original scheduled date
-    await user.click(screen.getByRole('button', { name: /Dec 9, concluded session/i }));
-    expect(await screen.findByText(/Originally scheduled:\s*Dec 7/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Concluded:\s*.*Dec 9/i).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: /(?:Dec 9|9 Dec), concluded session/i }));
+    expect(await screen.findByText(/Originally scheduled:\s*(?:Dec 7|7 Dec)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Concluded:\s*.*(?:Dec 9|9 Dec)/i).length).toBeGreaterThan(0);
 
     // Opening Post-Session Note on a concluded session also includes the Session Date & Time field
     await user.click(screen.getAllByRole('button', { name: /Edit Feedback/i })[0]);
@@ -158,8 +158,8 @@ describe('MentorMentees', () => {
     await user.click(screen.getByRole('button', { name: /Close post-session progress modal/i }));
 
     // Clicking scheduled date (Dec 22) in Day view still displays full date + time on the session card
-    await user.click(screen.getByRole('button', { name: /Dec 22, scheduled session/i }));
-    expect(await screen.findByText(/Dec 22,.*· 45m · Rohan Mehta/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /(?:Dec 22|22 Dec), scheduled session/i }));
+    expect(await screen.findByText(/(?:Dec 22|22 Dec),.*· 45m · Rohan Mehta/i)).toBeInTheDocument();
 
     // Send Detailed Report is disabled on radar card when only 1/2 sessions are concluded
     expect(screen.getByRole('button', { name: /^Send Detailed Report$/i })).toBeDisabled();

@@ -102,7 +102,7 @@ describe('StudentMentorship', () => {
     expect(screen.queryByText(/Available .* Slots/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Today/i }));
-    const scheduledDayBtn = screen.getByRole('button', { name: /Dec 23, scheduled session/i });
+    const scheduledDayBtn = screen.getByRole('button', { name: /(?:Dec 23|23 Dec), scheduled session/i });
     expect(scheduledDayBtn).toHaveAttribute('data-has-scheduled', 'true');
     expect(scheduledDayBtn.className).toContain('bg-emerald-500/20');
 
