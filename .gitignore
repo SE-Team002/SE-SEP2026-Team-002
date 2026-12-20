@@ -25,6 +25,7 @@ venv/
 backend/logs/
 backend/uploads/
 backend/instance/spark_cache/
+*.log
 
 # IDE & OS files
 .DS_Store
