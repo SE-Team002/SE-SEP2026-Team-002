@@ -206,7 +206,11 @@ export default function IncomingRequestsPanel({
         </div>
       ))}
       {profileStudent && (
-        <StudentProfileModal student={profileStudent} onClose={() => setProfileStudent(null)} />
+        <StudentProfileModal
+          student={profileStudent}
+          showPreferredSlots={false}
+          onClose={() => setProfileStudent(null)}
+        />
       )}
     </div>
   );

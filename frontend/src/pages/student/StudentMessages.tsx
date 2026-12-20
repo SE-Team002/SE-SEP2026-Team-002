@@ -19,6 +19,23 @@ function formatTime(value: string) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}, ${formatTime(value)}`;
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 function formatFileSize(bytes?: number | null) {
   if (!bytes || bytes <= 0) return '';
   if (bytes < 1024) return `${bytes} B`;
@@ -172,11 +189,23 @@ export default function StudentMessages() {
             No messages yet. Start the conversation.
           </p>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, index) => {
             const isOwn = msg.sender_id === user?.id;
             const senderName = isOwn ? 'You' : msg.sender?.display_name || peerName;
+            const previous = index > 0 ? messages[index - 1] : null;
+            const showDay =
+              !previous ||
+              new Date(previous.sent_at).toDateString() !== new Date(msg.sent_at).toDateString();
             return (
-              <div key={msg.id} className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
+              <div key={msg.id} className="space-y-3">
+              {showDay && dayLabel(msg.sent_at) && (
+                <div className="flex justify-center">
+                  <span className="rounded-full bg-black/5 dark:bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-black/55 dark:text-white/55">
+                    {dayLabel(msg.sent_at)}
+                  </span>
+                </div>
+              )}
+              <div className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
                 {!isOwn && (
                   <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-white shadow-xs">
                     {senderName.charAt(0)}
@@ -212,9 +241,10 @@ export default function StudentMessages() {
                     )}
                   </div>
                   <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
-                    {formatTime(msg.sent_at)}
+                    <time dateTime={msg.sent_at}>{formatDateTime(msg.sent_at)}</time>
                   </p>
                 </div>
+              </div>
               </div>
             );
           })

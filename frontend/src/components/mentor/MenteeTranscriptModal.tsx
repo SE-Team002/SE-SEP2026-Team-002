@@ -73,6 +73,7 @@ export default function MenteeTranscriptModal({
 
   useEffect(() => {
     if (!open) return;
+    let active = true;
     setError(null);
     setFileWarning(null);
     setJustSaved(false);
@@ -81,7 +82,40 @@ export default function MenteeTranscriptModal({
     setSavedText(existingTranscript?.rawExcerpt?.trim() || '');
     setFileName(existingTranscript?.fileName ?? null);
     setRawText(existingTranscript?.rawExcerpt || '');
+
+    if (relationshipId && relationshipId.includes('-') && relationshipId.length >= 30) {
+      const internal = new Set([
+        'MENTEE_TRANSCRIPT_V1',
+        'MENTORSHIP_FINAL_REPORT',
+        'MENTORLINK_PRE_CALL_PULSE',
+        'MENTORLINK_ARTIFACT_PIN',
+      ]);
+      mentorshipsApi
+        .getProgress(relationshipId)
+        .then((entries) => {
+          if (!active) return;
+          const found: Record<string, boolean> = {};
+          for (const entry of entries) {
+            if (internal.has(entry.milestone || '')) continue;
+            const title = (entry.goal_title || '').trim();
+            if (title) found[title] = true;
+          }
+          setAllottedTitles((prev) => ({ ...found, ...prev }));
+        })
+        .catch(() => undefined);
+    }
+
+    return () => {
+      active = false;
+    };
   }, [open, existingTranscript, relationshipId]);
+
+  function isTitleAllotted(title: string) {
+    const wanted = title.trim().slice(0, 255).toLowerCase();
+    return Object.keys(allottedTitles).some(
+      (item) => allottedTitles[item] && item.trim().toLowerCase() === wanted,
+    );
+  }
 
   const firstName = studentName.split(' ')[0] || 'Mentee';
 
@@ -162,7 +196,7 @@ export default function MenteeTranscriptModal({
   }
 
   async function handleAllotSuggested(m: MenteeTranscriptMilestoneSuggestion) {
-    if (allottingTitle || allottedTitles[m.title]) return;
+    if (allottingTitle || isTitleAllotted(m.title)) return;
     setAllottingTitle(m.title);
     setError(null);
     try {
@@ -178,8 +212,14 @@ export default function MenteeTranscriptModal({
         });
       }
       setAllottedTitles((prev) => ({ ...prev, [m.title]: true }));
-    } catch {
-      setError(`Could not allot "${m.title}". Try allotting it from Allotted Tasks.`);
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message || '';
+      if (message.includes('already been allotted')) {
+        setAllottedTitles((prev) => ({ ...prev, [m.title]: true }));
+      } else {
+        setError(`Could not allot "${m.title}". Try allotting it from Allotted Tasks.`);
+      }
     } finally {
       setAllottingTitle(null);
     }
@@ -424,7 +464,7 @@ export default function MenteeTranscriptModal({
                   </span>
                   <div className="space-y-1.5">
                     {displayAnalysis.suggestedMilestones.map((m) => {
-                      const isDone = Boolean(allottedTitles[m.title]);
+                      const isDone = isTitleAllotted(m.title);
                       const isBusy = allottingTitle === m.title;
                       return (
                         <div
@@ -439,21 +479,18 @@ export default function MenteeTranscriptModal({
                               {m.domain} · Suggested timeframe: {m.timeframe}
                             </p>
                           </div>
+                          {isDone ? (
+                            <span className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                              <CheckCircle2 size={11} /> Allotted
+                            </span>
+                          ) : (
                           <button
                             type="button"
-                            disabled={isDone || Boolean(allottingTitle)}
+                            disabled={Boolean(allottingTitle)}
                             onClick={() => handleAllotSuggested(m)}
-                            className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                              isDone
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 cursor-default'
-                                : 'btn-primary'
-                            }`}
+                            className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors btn-primary"
                           >
-                            {isDone ? (
-                              <>
-                                <CheckCircle2 size={11} /> Allotted
-                              </>
-                            ) : isBusy ? (
+                            {isBusy ? (
                               <>
                                 <Loader2 size={11} className="animate-spin" /> Saving
                               </>
@@ -463,6 +500,7 @@ export default function MenteeTranscriptModal({
                               </>
                             )}
                           </button>
+                          )}
                         </div>
                       );
                     })}

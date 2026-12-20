@@ -31,6 +31,22 @@ from app.utils.audit import record_audit
 from app.utils.auth import current_role, current_user, roles_required
 
 OVERALL_PROGRESS_VALUES = {"on_track", "needs_attention", "excellent"}
+NON_TASK_MILESTONES = {
+    "MENTEE_TRANSCRIPT_V1",
+    "MENTORSHIP_FINAL_REPORT",
+    "MENTORLINK_PRE_CALL_PULSE",
+    "MENTORLINK_ARTIFACT_PIN",
+}
+NON_TASK_TITLES = {
+    "mentee transcript context",
+    "final mentorship outcome report",
+}
+
+
+def _is_task_record(milestone, goal_title):
+    if (milestone or "") in NON_TASK_MILESTONES:
+        return False
+    return (goal_title or "").strip().casefold() not in NON_TASK_TITLES
 FORBIDDEN_RATING_KEYS = ("rating", "ratings", "score", "stars", "rating_fields")
 from app.utils.responses import error, success
 from app.utils.validation import (
@@ -477,6 +493,25 @@ def create_progress_update(relationship_id):
     task_completed = data.get("task_completed", False)
     if not isinstance(task_completed, bool):
         return error("task_completed must be a boolean.", 400)
+
+    # A new allocation starts at 0% and is incomplete. Later progress and
+    # completion updates for the same task are allowed. Transcripts, reports,
+    # session updates and shared links can repeat their titles.
+    is_allocation = (
+        not task_completed
+        and progress_percent == 0
+        and _is_task_record(milestone, goal_title)
+    )
+    if is_allocation:
+        MentorshipRelationship.query.filter_by(id=relationship.id).with_for_update().first()
+        existing = ProgressUpdate.query.filter_by(relationship_id=relationship.id).all()
+        wanted = goal_title.casefold()
+        if any(
+            _is_task_record(item.milestone, item.goal_title)
+            and (item.goal_title or "").strip().casefold() == wanted
+            for item in existing
+        ):
+            return error("This task has already been allotted.", 409)
 
     update = ProgressUpdate(
         relationship_id=relationship.id,

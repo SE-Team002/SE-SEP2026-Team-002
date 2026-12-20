@@ -89,4 +89,49 @@ describe('IncomingRequestsPanel (compact dashboard behavior)', () => {
     expect(await screen.findByText('Incoming mentorship requests')).toBeInTheDocument();
     expect(screen.getByText('Aarav')).toBeInTheDocument();
   });
+
+  it('hides preferred slots when clicking View profile on a mentorship request', async () => {
+    const userEvent = (await import('@testing-library/user-event')).default.setup();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.setAttribute('open', '');
+      };
+    }
+    vi.spyOn(mentorsApi, 'getMeRequests').mockResolvedValue([
+      {
+        id: 'req-2',
+        student_id: 'stu-2',
+        mentor_id: 'm1',
+        problem_statement: 'Need system design coaching',
+        status: 'submitted',
+        student: {
+          id: 'stu-2',
+          display_name: 'Diya Patel',
+          email: 'diya@study.iitm.ac.in',
+          preferred_slots: ['Weekday evenings', 'Sun 10:00'],
+          skills: ['Python'],
+        },
+      },
+    ]);
+    vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue({
+      current_role: 'Engineer',
+      company: 'Acme',
+      industry: 'Technology',
+      years_experience: 4,
+      skills: ['Python'],
+      specializations: ['System Design'],
+      available_slots: ['Mon 19:00'],
+      is_available: true,
+      max_mentees: 4,
+      active_mentee_count: 1,
+    });
+
+    render(<IncomingRequestsPanel />);
+    const viewBtn = await screen.findByRole('button', { name: /View profile/i });
+    await userEvent.click(viewBtn);
+
+    expect(screen.getByText('diya@study.iitm.ac.in')).toBeInTheDocument();
+    expect(screen.queryByText('Preferred slots')).not.toBeInTheDocument();
+    expect(screen.queryByText('Weekday evenings')).not.toBeInTheDocument();
+  });
 });

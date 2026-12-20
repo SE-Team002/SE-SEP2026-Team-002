@@ -140,7 +140,7 @@ def test_bell_endpoints(client, app):
     assert _bell(client, mentor_headers)["notifications"]
 
 
-def test_email_switch_stops_emails_but_keeps_the_bell(client, app):
+def test_email_notifications_stay_on_for_every_event(client, app):
     _, student_headers, mentor_headers, relationship_id = _paired(client, app)
     assert client.put(
         "/api/v1/notifications/settings", headers=student_headers, json={"email_notifications": "no"}
@@ -149,7 +149,8 @@ def test_email_switch_stops_emails_but_keeps_the_bell(client, app):
         "/api/v1/notifications/settings", headers=student_headers, json={"email_notifications": False}
     )
     assert response.status_code == 200
-    assert _bell(client, student_headers)["email_notifications"] is False
+    assert response.get_json()["data"]["email_notifications"] is True
+    assert _bell(client, student_headers)["email_notifications"] is True
 
     mailer.OUTBOX.clear()
     when = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
@@ -159,7 +160,7 @@ def test_email_switch_stops_emails_but_keeps_the_bell(client, app):
         json={"topic": "SQL joins", "scheduled_at": when},
     )
     assert _titles(client, student_headers)[0] == "New session scheduled"
-    assert not _mails_to(STUDENT_MAIL)
+    assert _mails_to(STUDENT_MAIL)
 
 
 def test_nothing_is_sent_when_the_action_rolls_back(app):

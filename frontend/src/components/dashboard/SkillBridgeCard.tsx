@@ -461,8 +461,46 @@ export default function SkillBridgeCard({
     setLocalTranscript(
       transcriptProp ?? extractLatestTranscript(progressEntries || [], effectiveRelId),
     );
-    setAllottedMilestones({});
   }, [transcriptProp, progressEntries, effectiveRelId]);
+
+  useEffect(() => {
+    let active = true;
+    setAllottedMilestones({});
+    const internal = new Set([
+      'MENTEE_TRANSCRIPT_V1',
+      'MENTORSHIP_FINAL_REPORT',
+      'MENTORLINK_PRE_CALL_PULSE',
+      'MENTORLINK_ARTIFACT_PIN',
+    ]);
+    const remember = (entries: ProgressEntry[]) => {
+      if (!active) return;
+      const found: Record<string, boolean> = {};
+      for (const entry of entries) {
+        if (internal.has(entry.milestone || '')) continue;
+        const title = (entry.goal_title || '').trim();
+        if (!title) continue;
+        found[title] = true;
+      }
+      setAllottedMilestones((prev) => ({ ...found, ...prev }));
+    };
+    if (progressEntries) remember(progressEntries);
+    if (effectiveRelId && effectiveRelId.includes('-') && effectiveRelId.length >= 30) {
+      mentorshipsApi
+        .getProgress(effectiveRelId)
+        .then(remember)
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [progressEntries, effectiveRelId, refreshKey]);
+
+  function isMilestoneAllotted(title: string) {
+    const wanted = title.trim().slice(0, 255).toLowerCase();
+    return Object.keys(allottedMilestones).some(
+      (item) => allottedMilestones[item] && item.trim().toLowerCase() === wanted,
+    );
+  }
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -631,7 +669,7 @@ export default function SkillBridgeCard({
   }
 
   async function handleQuickAllotMilestone(milestone: MenteeTranscriptMilestoneSuggestion) {
-    if (!effectiveRelId || allottingMilestone || allottedMilestones[milestone.title]) return;
+    if (!effectiveRelId || allottingMilestone || isMilestoneAllotted(milestone.title)) return;
     setAllottingMilestone(milestone.title);
     try {
       if (onAllotMilestone) {
@@ -647,8 +685,12 @@ export default function SkillBridgeCard({
       }
       setAllottedMilestones((prev) => ({ ...prev, [milestone.title]: true }));
       await loadBridge();
-    } catch {
-      // leave allot button actionable if API fails
+    } catch (err: unknown) {
+      const message =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message || '';
+      if (message.includes('already been allotted')) {
+        setAllottedMilestones((prev) => ({ ...prev, [milestone.title.slice(0, 255)]: true }));
+      }
     } finally {
       setAllottingMilestone(null);
     }
@@ -800,28 +842,30 @@ export default function SkillBridgeCard({
                     {activeTranscript.suggestedMilestones[0].timeframe})
                   </span>
                 </div>
+                {!isMilestoneAllotted(activeTranscript.suggestedMilestones[0].title) && (
                 <button
                   type="button"
-                  disabled={
-                    Boolean(allottedMilestones[activeTranscript.suggestedMilestones[0].title]) ||
-                    allottingMilestone === activeTranscript.suggestedMilestones[0].title
-                  }
+                  disabled={allottingMilestone === activeTranscript.suggestedMilestones[0].title}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleQuickAllotMilestone(activeTranscript.suggestedMilestones[0]);
                   }}
                   className="tracker-ghost-btn shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/80 hover:bg-emerald-500 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-70"
                 >
-                  {allottedMilestones[activeTranscript.suggestedMilestones[0].title] ? (
-                    <>
-                      <CheckCircle2 size={10} /> Allotted
-                    </>
+                  {allottingMilestone === activeTranscript.suggestedMilestones[0].title ? (
+                    <Loader2 size={10} className="animate-spin" />
                   ) : (
                     <>
                       <Plus size={10} /> Allot
                     </>
                   )}
                 </button>
+                )}
+                {isMilestoneAllotted(activeTranscript.suggestedMilestones[0].title) && (
+                  <span className="shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-100 text-[10px] font-bold inline-flex items-center gap-1">
+                    <CheckCircle2 size={10} /> Allotted
+                  </span>
+                )}
               </div>
             )}
 
@@ -1118,7 +1162,7 @@ export default function SkillBridgeCard({
                               {activeTranscript.summary}
                             </p>
                             {activeTranscript.suggestedMilestones.map((ms) => {
-                              const isAllotted = Boolean(allottedMilestones[ms.title]);
+                              const isAllotted = isMilestoneAllotted(ms.title);
                               const isBusy = allottingMilestone === ms.title;
                               return (
                                 <div
@@ -1133,21 +1177,18 @@ export default function SkillBridgeCard({
                                       {ms.domain} · {ms.timeframe}
                                     </p>
                                   </div>
+                                  {isAllotted ? (
+                                    <span className="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                                      <CheckCircle2 size={10} /> Allotted
+                                    </span>
+                                  ) : (
                                   <button
                                     type="button"
-                                    disabled={isAllotted || Boolean(allottingMilestone)}
+                                    disabled={Boolean(allottingMilestone)}
                                     onClick={() => handleQuickAllotMilestone(ms)}
-                                    className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                                      isAllotted
-                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 cursor-default'
-                                        : 'btn-primary'
-                                    }`}
+                                    className="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer btn-primary"
                                   >
-                                    {isAllotted ? (
-                                      <>
-                                        <CheckCircle2 size={10} /> Allotted
-                                      </>
-                                    ) : isBusy ? (
+                                    {isBusy ? (
                                       <Loader2 size={10} className="animate-spin" />
                                     ) : (
                                       <>
@@ -1155,6 +1196,7 @@ export default function SkillBridgeCard({
                                       </>
                                     )}
                                   </button>
+                                  )}
                                 </div>
                               );
                             })}

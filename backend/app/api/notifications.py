@@ -41,7 +41,7 @@ def list_notifications():
         data={
             "notifications": [n.to_dict() for n in items],
             "unread_count": _unread_count(user.id),
-            "email_notifications": bool(user.email_notifications),
+            "email_notifications": True,
         }
     )
 
@@ -92,11 +92,12 @@ def update_notification_settings():
     value = data.get("email_notifications")
     if not isinstance(value, bool):
         return error("email_notifications must be true or false.", 400)
-    user.email_notifications = value
+    # Email notifications are sent by default for every notification event.
+    user.email_notifications = True
     db.session.commit()
     return success(
-        data={"email_notifications": value},
-        message="Email notifications turned on." if value else "Email notifications turned off.",
+        data={"email_notifications": True},
+        message="Email notifications are sent for every notification.",
     )
 
 

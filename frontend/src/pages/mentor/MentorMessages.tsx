@@ -7,8 +7,27 @@ import { openAuthenticatedUpload } from '@/api/uploads';
 import type { PersonBrief } from '@/api/messages';
 import type { Message } from '@/types';
 import { useLiveMessages } from '@/hooks/useLiveMessages';
-import { mergeMessages } from '@/utils/messages';
-import { triggerMessagesRefresh, triggerNotificationsRefresh } from '@/utils/liveNotifications';
+import { latestSentAt, mergeMessages } from '@/utils/messages';
+import {
+  MESSAGES_REFRESH_EVENT,
+  triggerMessagesRefresh,
+  triggerNotificationsRefresh,
+} from '@/utils/liveNotifications';
+
+function latestTime(chat: MenteeChat) {
+  const latest = latestSentAt(chat.messages);
+  if (!latest) return 0;
+  const value = new Date(latest).getTime();
+  return Number.isNaN(value) ? 0 : value;
+}
+
+function sortByLatestMessage(chats: MenteeChat[]) {
+  return [...chats].sort((a, b) => {
+    const diff = latestTime(b) - latestTime(a);
+    if (diff !== 0) return diff;
+    return a.student.display_name.localeCompare(b.student.display_name);
+  });
+}
 
 interface MenteeChat {
   relationshipId: string;
@@ -35,6 +54,31 @@ function formatTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}, ${formatTime(value)}`;
+}
+
+function formatListTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return formatTime(value);
+  return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function formatFileSize(bytes?: number | null) {
@@ -95,12 +139,13 @@ export default function MentorMessages() {
         );
 
         if (!active) return;
-        setChats(loaded);
-        if (loaded.length > 0) {
+        const ordered = sortByLatestMessage(loaded);
+        setChats(ordered);
+        if (ordered.length > 0) {
           const matching = targetMenteeParam
-            ? loaded.find((c) => c.relationshipId === targetMenteeParam)
+            ? ordered.find((c) => c.relationshipId === targetMenteeParam)
             : null;
-          setSelectedId(matching ? matching.relationshipId : loaded[0].relationshipId);
+          setSelectedId(matching ? matching.relationshipId : ordered[0].relationshipId);
         } else {
           setNotice('No mentees assigned yet. Conversations appear after allotment.');
         }
@@ -139,15 +184,61 @@ export default function MentorMessages() {
   useLiveMessages(selectedId, messages, (incoming) => {
     const relationshipId = incoming[0]?.relationship_id;
     setChats((prev) =>
-      prev.map((chat) =>
-        chat.relationshipId === relationshipId
-          ? { ...chat, messages: mergeMessages(chat.messages, incoming) }
-          : chat
+      sortByLatestMessage(
+        prev.map((chat) =>
+          chat.relationshipId === relationshipId
+            ? { ...chat, messages: mergeMessages(chat.messages, incoming) }
+            : chat
+        )
       )
     );
   });
 
-  const filteredChats = chats.filter((chat) => {
+  // Refresh every conversation so a new message in another chat moves it to the top.
+  useEffect(() => {
+    if (loading || chats.length === 0) return;
+    let active = true;
+    const ids = chats.map((chat) => chat.relationshipId);
+
+    async function refreshAll() {
+      if (document.visibilityState !== 'visible') return;
+      const results = await Promise.all(
+        ids.map(async (relationshipId) => {
+          try {
+            return [relationshipId, await messagesApi.getMessages(relationshipId)] as const;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (!active) return;
+      setChats((prev) => {
+        let changed = false;
+        const next = prev.map((chat) => {
+          const result = results.find((item) => item && item[0] === chat.relationshipId);
+          if (!result) return chat;
+          const merged = mergeMessages(chat.messages, result[1]);
+          if (merged !== chat.messages) changed = true;
+          return merged === chat.messages ? chat : { ...chat, messages: merged };
+        });
+        return changed ? sortByLatestMessage(next) : prev;
+      });
+    }
+
+    const timer = window.setInterval(refreshAll, 5000);
+    window.addEventListener(MESSAGES_REFRESH_EVENT, refreshAll);
+    window.addEventListener('focus', refreshAll);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener(MESSAGES_REFRESH_EVENT, refreshAll);
+      window.removeEventListener('focus', refreshAll);
+    };
+    // Restart only when the set of conversations changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, chats.map((chat) => chat.relationshipId).join('|')]);
+
+  const filteredChats = [...chats].sort((a, b) => latestTime(b) - latestTime(a) || a.student.display_name.localeCompare(b.student.display_name)).filter((chat) => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return true;
     return [chat.student.display_name, chat.student.email, chat.student.cohort]
@@ -168,10 +259,12 @@ export default function MentorMessages() {
       const message = await messagesApi.sendMessage(selectedChat.relationshipId, body);
       setMessages((prev) => mergeMessages(prev, [message]));
       setChats((prev) =>
-        prev.map((chat) =>
-          chat.relationshipId === selectedChat.relationshipId
-            ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
-            : chat
+        sortByLatestMessage(
+          prev.map((chat) =>
+            chat.relationshipId === selectedChat.relationshipId
+              ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
+              : chat
+          )
         )
       );
       setInput('');
@@ -194,10 +287,12 @@ export default function MentorMessages() {
       const message = await messagesApi.uploadAttachment(relationshipId, file, input);
       setMessages((prev) => mergeMessages(prev, [message]));
       setChats((prev) =>
-        prev.map((chat) =>
-          chat.relationshipId === relationshipId
-            ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
-            : chat
+        sortByLatestMessage(
+          prev.map((chat) =>
+            chat.relationshipId === relationshipId
+              ? { ...chat, messages: mergeMessages(chat.messages, [message]) }
+              : chat
+          )
         )
       );
       setInput('');
@@ -276,7 +371,7 @@ export default function MentorMessages() {
                         </h3>
                         {preview && (
                           <span className="text-[10px] text-black/40 dark:text-white/40 font-mono shrink-0">
-                            {formatTime(preview.sent_at)}
+                            {formatListTime(preview.sent_at)}
                           </span>
                         )}
                       </div>
@@ -335,11 +430,23 @@ export default function MentorMessages() {
                     No messages yet. Start the conversation.
                   </p>
                 ) : (
-                  messages.map((msg) => {
+                  messages.map((msg, index) => {
                     const isOwn = msg.sender_id === user?.id;
                     const senderName = isOwn ? 'You' : msg.sender?.display_name || studentName;
+                    const previous = index > 0 ? messages[index - 1] : null;
+                    const showDay =
+                      !previous ||
+                      new Date(previous.sent_at).toDateString() !== new Date(msg.sent_at).toDateString();
                     return (
-                      <div key={msg.id} className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
+                      <div key={msg.id} className="space-y-3">
+                      {showDay && dayLabel(msg.sent_at) && (
+                        <div className="flex justify-center">
+                          <span className="rounded-full bg-black/5 dark:bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold text-black/55 dark:text-white/55">
+                            {dayLabel(msg.sent_at)}
+                          </span>
+                        </div>
+                      )}
+                      <div className={`flex gap-2.5 ${isOwn ? 'flex-row-reverse' : ''}`}>
                         {!isOwn && (
                           <div className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-black text-xs shrink-0 mt-0.5 bg-white shadow-xs">
                             {senderName.charAt(0)}
@@ -377,9 +484,10 @@ export default function MentorMessages() {
                             )}
                           </div>
                           <p className="text-[10px] text-black/40 dark:text-white/40 mt-1 font-mono">
-                            {formatTime(msg.sent_at)}
+                            <time dateTime={msg.sent_at}>{formatDateTime(msg.sent_at)}</time>
                           </p>
                         </div>
+                      </div>
                       </div>
                     );
                   })

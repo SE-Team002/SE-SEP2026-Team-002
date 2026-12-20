@@ -79,7 +79,6 @@ export default function NotificationDropdown() {
   const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [panelPos, setPanelPos] = useState({ top: 0, right: 0 });
@@ -114,9 +113,6 @@ export default function NotificationDropdown() {
     ])
       .then(([backendData, liveItems]) => {
         const backendItems = backendData ? backendData.notifications.map(toItem) : [];
-        if (backendData) {
-          setEmailEnabled(backendData.email_notifications);
-        }
         const seen = new Set<string>();
         const merged: NotificationItem[] = [];
         for (const item of [...liveItems, ...backendItems]) {
@@ -222,13 +218,6 @@ export default function NotificationDropdown() {
     }
     setNotifications([]);
     notificationsApi.clearAll().catch(refresh);
-  }
-
-  function toggleEmail() {
-    if (emailEnabled === null) return;
-    const next = !emailEnabled;
-    setEmailEnabled(next);
-    notificationsApi.setEmailEnabled(next).catch(() => setEmailEnabled(!next));
   }
 
   function renderIcon(item: NotificationItem) {
@@ -430,21 +419,9 @@ export default function NotificationDropdown() {
 
           {/* Footer */}
           <div className="p-2.5 px-4 bg-black/[0.02] dark:bg-white/[0.02] border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-1 text-[11px]">
-            {emailEnabled === null ? (
-              <span className="text-black/50 dark:text-white/50 text-[10px]">
-                {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
-              </span>
-            ) : (
-              <label className="flex items-center gap-1.5 text-black/60 dark:text-white/60 text-[10px] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={emailEnabled}
-                  onChange={toggleEmail}
-                  className="accent-emerald-600 cursor-pointer"
-                />
-                Email me these updates
-              </label>
-            )}
+            <span className="text-black/50 dark:text-white/50 text-[10px]">
+              {notifications.length} {notifications.length === 1 ? 'notification' : 'notifications'}
+            </span>
             {notifications.length > 0 && (
               <button
                 type="button"

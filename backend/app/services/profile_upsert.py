@@ -251,6 +251,19 @@ def create_or_update_mentor_profile(user_id, data):
                 "message": "Invalid mentor category"
             }, 400
 
+    if "industry" in data:
+        if not isinstance(data["industry"], str) or not data["industry"].strip():
+            return {
+                "status": "error",
+                "message": "industry is required"
+            }, 400
+        data = {**data, "industry": data["industry"].strip()}
+        if len(data["industry"]) > 100:
+            return {
+                "status": "error",
+                "message": "industry cannot exceed 100 characters"
+            }, 400
+
     # Validate JSON list fields
     for field in ["skills", "specializations"]:
         if field in data and not isinstance(data[field], list):

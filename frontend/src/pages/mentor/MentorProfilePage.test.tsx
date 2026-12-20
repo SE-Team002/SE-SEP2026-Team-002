@@ -118,4 +118,57 @@ describe('MentorProfilePage', () => {
     expect(screen.getByText('Expertise & Guidance Domains')).toBeInTheDocument();
     expect(screen.getByText('Alumni Affiliation, Role & Statement')).toBeInTheDocument();
   });
+
+  it('allows adding a custom industry domain via + button and Others selection', async () => {
+    const user = userEvent.setup();
+    const updateSpy = vi.spyOn(mentorsApi, 'updateMeProfile').mockResolvedValue({
+      user_id: 'mentor-1',
+      category: 'bs_alumni',
+      degree_track: 'BS in Data Science & Applications',
+      graduation_year: 2021,
+      current_role: 'Staff Data Engineer',
+      company: 'Acme Analytics',
+      industry: 'Climate Tech',
+      years_experience: 6,
+      skills: ['System Design', 'Python'],
+      specializations: ['Interview Prep'],
+      availability: { days: ['Mon', 'Wed'], time_slots: ['19:00'] },
+      available_slots: ['Mon 19:00', 'Wed 19:00'],
+      is_available: true,
+      max_mentees: 2,
+      active_mentee_count: 1,
+      preferred_communication: 'async_messaging',
+      bio: 'Helping BS students build strong systems.',
+      linkedin_url: 'https://linkedin.com/in/mentor',
+    });
+
+    render(
+      <MemoryRouter>
+        <MentorProfilePage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Weekly Slot Timings & Student Capacity');
+    await user.click(screen.getAllByRole('button', { name: /Alumni & Bio/i })[0]);
+
+    // Add via "+" button
+    await user.click(screen.getByRole('button', { name: /Add custom industry domain/i }));
+    await user.type(screen.getByLabelText('New custom industry domain'), 'Biotech');
+    await user.click(screen.getByRole('button', { name: /^Add$/i }));
+    expect((screen.getByLabelText('Industry Domain') as HTMLSelectElement).value).toBe('Biotech');
+
+    // Select "Others" -> shows text input and saves custom value
+    await user.selectOptions(screen.getByLabelText('Industry Domain'), 'Others');
+    const customInput = screen.getByLabelText('Custom industry domain');
+    await user.type(customInput, 'Climate Tech');
+
+    await user.click(screen.getByRole('button', { name: /Save Mentoring Settings/i }));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          industry: 'Climate Tech',
+        }),
+      );
+    });
+  });
 });

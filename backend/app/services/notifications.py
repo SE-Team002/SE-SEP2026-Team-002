@@ -1,7 +1,7 @@
 """Notify users about things that happened to them.
 
-``notify()`` adds an in-app notification (the header bell) and, unless the
-user turned emails off, queues an email. Both are written on the current
+``notify()`` adds an in-app notification (the header bell) and queues an
+email for every notification event. Both are written on the current
 database session, so they only take effect when the caller commits.
 
 The ``on_*`` helpers below hold the wording for each event so endpoints only
@@ -42,8 +42,7 @@ def _name(user_or_id, fallback="Someone"):
 def _email_body(user, title, body, url, calendar_url=None):
     greeting = f"Hi {user.display_name or 'there'},"
     footer = (
-        "You are getting this email because you have a MentorLink account. "
-        "You can turn these emails off from the notifications menu in the app."
+        "You are getting this email because you have a MentorLink account."
     )
     calendar_line = f"\n\nAdd to Google Calendar: {calendar_url}" if calendar_url else ""
     text = f"{greeting}\n\n{body}{calendar_line}\n\nOpen MentorLink: {url}\n\n--\n{footer}\n"
@@ -92,7 +91,7 @@ def notify(user_or_id, event, title, body="", link=None, email=True, bell=True, 
                 link=(str(link)[:300] if link else None),
             )
             db.session.add(item)
-        if email and getattr(user, "email_notifications", True) and is_deliverable(user.email):
+        if email and is_deliverable(user.email):
             path = (link or "").split("?", 1)[0]
             url = current_app.config.get("FRONTEND_URL", "http://localhost:5173") + path
             text, html = _email_body(user, title, body, url, calendar_url=calendar_url)

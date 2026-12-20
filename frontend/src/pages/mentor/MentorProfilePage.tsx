@@ -6,6 +6,7 @@ import {
   GraduationCap,
   Layers,
   LayoutList,
+  Plus,
   Save,
 } from 'lucide-react';
 import { mentorsApi } from '@/api/mentors';
@@ -100,7 +101,10 @@ const INDUSTRY_OPTIONS = [
   'Research',
   'Healthcare',
   'Automotive',
+  'Others',
 ];
+
+const INDUSTRY_MAX_LENGTH = 100;
 
 const SPECIALIZATION_OPTIONS = [
   'Interview Prep',
@@ -122,6 +126,11 @@ export default function MentorProfilePage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const [customIndustries, setCustomIndustries] = useState<string[]>([]);
+  const [addingIndustry, setAddingIndustry] = useState(false);
+  const [newIndustry, setNewIndustry] = useState('');
+  const [otherIndustry, setOtherIndustry] = useState('');
+  const [usingOtherIndustry, setUsingOtherIndustry] = useState(false);
 
   useEffect(() => {
     mentorsApi
@@ -161,14 +170,60 @@ export default function MentorProfilePage() {
           linkedinUrl: profile.linkedin_url || '',
           githubUrl: backendGithub,
         });
+        const savedIndustry = (profile.industry || '').trim();
+        if (savedIndustry && !INDUSTRY_OPTIONS.includes(savedIndustry)) {
+          setCustomIndustries((prev) =>
+            prev.some((item) => item.toLowerCase() === savedIndustry.toLowerCase())
+              ? prev
+              : [...prev, savedIndustry],
+          );
+        }
       })
       .catch(() => {});
   }, []);
+
+  function rememberIndustry(value: string) {
+    const clean = value.trim().slice(0, INDUSTRY_MAX_LENGTH);
+    if (!clean || INDUSTRY_OPTIONS.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+      return clean;
+    }
+    setCustomIndustries((prev) =>
+      prev.some((item) => item.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean],
+    );
+    return clean;
+  }
+
+  function addCustomIndustry() {
+    const clean = newIndustry.trim().slice(0, INDUSTRY_MAX_LENGTH);
+    if (!clean) {
+      setSaveError('Enter a custom industry domain before adding it.');
+      return;
+    }
+    if (clean.toLowerCase() === 'others') {
+      setUsingOtherIndustry(true);
+      setForm((prev) => ({ ...prev, industry: 'Others' }));
+      setAddingIndustry(false);
+      setNewIndustry('');
+      return;
+    }
+    const saved = rememberIndustry(clean);
+    const existing = [...INDUSTRY_OPTIONS, ...customIndustries].find(
+      (item) => item.toLowerCase() === saved.toLowerCase(),
+    );
+    setForm((prev) => ({ ...prev, industry: existing || saved }));
+    setUsingOtherIndustry(false);
+    setAddingIndustry(false);
+    setNewIndustry('');
+    setSaveError('');
+  }
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
   ) {
     const { name, value } = e.target;
+    if (name === 'industry') {
+      setUsingOtherIndustry(value === 'Others');
+    }
     const numeric = ['graduationYear', 'yearsExperience', 'maxMentees'];
     setForm((prev) => ({
       ...prev,
@@ -210,6 +265,19 @@ export default function MentorProfilePage() {
       return;
     }
 
+    const customDomain = otherIndustry.trim().slice(0, INDUSTRY_MAX_LENGTH);
+    if (usingOtherIndustry && !customDomain) {
+      setActiveSection('background');
+      setSaveError('Enter a custom industry domain.');
+      return;
+    }
+    const industryToSave = usingOtherIndustry ? customDomain : form.industry.trim();
+    if (!industryToSave || industryToSave === 'Others') {
+      setActiveSection('background');
+      setSaveError('Choose or enter an industry domain.');
+      return;
+    }
+
     setSaving(true);
     const trimmedGithub = form.githubUrl.trim();
     try {
@@ -219,7 +287,7 @@ export default function MentorProfilePage() {
         graduation_year: form.graduationYear,
         current_role: form.currentRole,
         company: form.company,
-        industry: form.industry,
+        industry: industryToSave,
         years_experience: form.yearsExperience,
         max_mentees: form.maxMentees,
         is_available: form.isAvailable,
@@ -232,6 +300,11 @@ export default function MentorProfilePage() {
         github_url: trimmedGithub || null,
       });
       persistStoredGithubUrl(trimmedGithub, updated?.user_id || mentorUserId);
+      if (usingOtherIndustry) {
+        rememberIndustry(industryToSave);
+        setForm((prev) => ({ ...prev, industry: industryToSave }));
+        setUsingOtherIndustry(false);
+      }
       if (updated) {
         const parsedSchedule = parseMentorAvailability(updated.availability, updated.available_slots);
         setActiveMenteeCount(Number(updated.active_mentee_count ?? activeMenteeCount));
@@ -618,22 +691,81 @@ export default function MentorProfilePage() {
                   </div>
 
                   <div>
-                    <label htmlFor="mentor-industry" className="label">
-                      Industry Domain
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="mentor-industry" className="label">
+                        Industry Domain
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAddingIndustry((open) => !open)}
+                        aria-label="Add custom industry domain"
+                        title="Add custom industry domain"
+                        aria-expanded={addingIndustry}
+                        className="mb-1 inline-flex h-6 w-6 items-center justify-center rounded-full border border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300 cursor-pointer"
+                      >
+                        <Plus size={13} />
+                      </button>
+                    </div>
                     <select
                       id="mentor-industry"
                       name="industry"
-                      value={form.industry}
+                      value={usingOtherIndustry ? 'Others' : form.industry}
                       onChange={handleChange}
                       className="input text-xs"
                     >
-                      {INDUSTRY_OPTIONS.map((i) => (
+                      {Array.from(
+                        new Set([
+                          ...INDUSTRY_OPTIONS.filter((item) => item !== 'Others'),
+                          ...customIndustries,
+                          ...(!usingOtherIndustry &&
+                          form.industry &&
+                          form.industry !== 'Others' &&
+                          !INDUSTRY_OPTIONS.includes(form.industry)
+                            ? [form.industry]
+                            : []),
+                          'Others',
+                        ]),
+                      ).map((i) => (
                         <option key={i} value={i} className="bg-white text-black dark:bg-[#0c0d12] dark:text-white">
                           {i}
                         </option>
                       ))}
                     </select>
+                    {addingIndustry && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <input
+                          aria-label="New custom industry domain"
+                          value={newIndustry}
+                          maxLength={INDUSTRY_MAX_LENGTH}
+                          onChange={(e) => setNewIndustry(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addCustomIndustry();
+                            }
+                          }}
+                          placeholder="Custom industry domain"
+                          className="input text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={addCustomIndustry}
+                          className="btn-secondary py-2 px-3 text-xs font-semibold cursor-pointer"
+                        >
+                          Add
+                        </button>
+                      </div>
+                    )}
+                    {usingOtherIndustry && (
+                      <input
+                        aria-label="Custom industry domain"
+                        value={otherIndustry}
+                        maxLength={INDUSTRY_MAX_LENGTH}
+                        onChange={(e) => setOtherIndustry(e.target.value)}
+                        placeholder="Enter custom industry domain"
+                        className="input text-xs mt-2"
+                      />
+                    )}
                   </div>
 
                   <div>

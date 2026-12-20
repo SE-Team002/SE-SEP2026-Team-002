@@ -197,7 +197,9 @@ export const mentorshipsApi = {
 
   getProgress: (relationshipId: string): Promise<ProgressEntry[]> =>
     apiClient
-      .get<{ data: { progress: ProgressEntry[] } }>(`/v1/mentorships/${relationshipId}/progress`)
+      .get<{ data: { progress: ProgressEntry[] } }>(`/v1/mentorships/${relationshipId}/progress`, {
+        params: { per_page: 100 },
+      })
       .then((r) => r.data.data.progress || []),
 
   getProgressReports: (relationshipId: string): Promise<ProgressEntry[]> =>

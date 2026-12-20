@@ -22,6 +22,8 @@ interface StudentProfileModalProps {
   open?: boolean;
   pinnedArtifacts?: PinnedArtifactItem[];
   onClose: () => void;
+  /** Mentorship request profiles hide preferred slots. Scheduling views keep them. */
+  showPreferredSlots?: boolean;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -62,6 +64,7 @@ export default function StudentProfileModal({
   open,
   pinnedArtifacts = [],
   onClose,
+  showPreferredSlots = true,
 }: StudentProfileModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -122,7 +125,9 @@ export default function StudentProfileModal({
     ['Preferred domains', <Chips key="domains" items={student?.preferred_domains} />],
     ['Industries', <Chips key="industries" items={student?.target_industries} />],
     ['Mentoring needs', student?.mentoring_needs || 'Not specified'],
-    ['Preferred slots', <Chips key="slots" items={student?.preferred_slots} />],
+    ...(showPreferredSlots
+      ? ([['Preferred slots', <Chips key="slots" items={student?.preferred_slots} />]] as Array<[string, React.ReactNode]>)
+      : []),
   ];
 
   return (
