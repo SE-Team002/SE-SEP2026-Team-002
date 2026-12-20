@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { afterGoogleSignIn, isAwaitingApproval } from './routes';
 
 describe('Google sign-in routing', () => {
-  it('sends a mentor awaiting approval to onboarding, even on later sign-ins', () => {
+  it('sends a new pending mentor to onboarding and returning pending mentors to their dashboard', () => {
     const user = { role: 'mentor', accountStatus: 'pending_approval' };
     expect(isAwaitingApproval(user)).toBe(true);
     expect(afterGoogleSignIn({ isNewUser: true, user })).toBe('/onboarding');
-    expect(afterGoogleSignIn({ isNewUser: false, user })).toBe('/onboarding');
+    expect(afterGoogleSignIn({ isNewUser: false, user })).toBe('/dashboard/mentor');
   });
 
   it('keeps the usual routes for active accounts', () => {

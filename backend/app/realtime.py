@@ -40,7 +40,10 @@ def _user_from_token(token):
         user = db.session.get(User, uuid.UUID(str(claims.get("sub"))))
     except (TypeError, ValueError):
         return None
-    if user is None or enum_value(user.account_status) != "active":
+    if user is None or (
+        enum_value(user.account_status) != "active"
+        and not (enum_value(user.role) == "mentor" and enum_value(user.account_status) == "pending_approval")
+    ):
         return None
     if enum_value(user.role) not in {"student", "mentor"}:
         return None

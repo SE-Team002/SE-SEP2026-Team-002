@@ -16,12 +16,11 @@ const base = {
 };
 
 describe('CompletionStep', () => {
-  it('tells a mentor awaiting approval to wait instead of opening the dashboard', () => {
+  it('lets a mentor awaiting approval open the dashboard while explaining Discover visibility waits for approval', () => {
     render(<MemoryRouter><CompletionStep {...base} awaitingApproval /></MemoryRouter>);
-    expect(screen.getByText(/An admin will review your mentor account/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Done \(Sign out\)/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Edit Profile/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Go to Dashboard/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/appear in Student Discover once an admin approves your account/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Go to Dashboard/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit in Mentor Profile/ })).toBeInTheDocument();
   });
 
   it('keeps the dashboard button for approved mentors', () => {

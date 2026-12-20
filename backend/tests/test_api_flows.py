@@ -181,8 +181,17 @@ def test_auth_lifecycle_and_pending_mentor_login(client, app):
     assert client.get("/api/auth/me", headers=student_headers).status_code == 401
 
     pending_login = login(client, "mentor@test.local")
-    assert pending_login.status_code == 403
-    assert pending_login.get_json()["account_status"] == "pending_approval"
+    assert pending_login.status_code == 200
+    assert pending_login.get_json()["user"]["account_status"] == "pending_approval"
+
+    # Pending mentor can access dashboard/profile endpoints but stays hidden from Student Discover.
+    mentor_headers = {"Authorization": f"Bearer {pending_login.get_json()['access_token']}"}
+    assert client.get("/api/v1/mentors/me/mentees", headers=mentor_headers).status_code == 200
+    student_headers = bearer(client, "student@test.local")
+    discover = client.get("/api/v1/mentors", headers=student_headers)
+    assert discover.status_code == 200
+    discovered_emails = [m.get("email") for m in discover.get_json().get("mentors", [])]
+    assert "mentor@test.local" not in discovered_emails
 
 
 def test_admin_approval_onboarding_and_reporting(client, app):

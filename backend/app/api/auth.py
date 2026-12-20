@@ -293,8 +293,10 @@ def login_user():
                 "message": "This account does not have platform access."
             }), 403
 
-        # Verify account status
-        if status != "active":
+        # Verify account status — mentors awaiting admin approval can access
+        # their dashboard and profile, while remaining hidden from Student Discover
+        # until an admin approves them.
+        if status != "active" and not (role == "mentor" and status == "pending_approval"):
             return jsonify({
                 "success": False,
                 "message": "Your account is not active.",
@@ -475,10 +477,11 @@ def google_auth():
                 "message": "This account does not have platform access."
             }), 403
 
-        # A mentor awaiting approval may only fill in their profile: they get
-        # an onboarding-scoped session instead of being turned away.
-        onboarding_only = status == "pending_approval" and role == "mentor"
-        if status != "active" and not onboarding_only:
+        # Mentors awaiting admin approval can complete onboarding and access
+        # their mentor dashboard; their profile stays hidden from Student
+        # Discover until an admin approves the account.
+        pending_mentor = status == "pending_approval" and role == "mentor"
+        if status != "active" and not pending_mentor:
             return jsonify({
                 "success": False,
                 "message": "Your account is not active.",
@@ -486,18 +489,12 @@ def google_auth():
             }), 403
 
         access_claims = {"role": role, "email": user.email, "provider": "google"}
-        refresh_claims = None
-        if onboarding_only:
-            access_claims["access_scope"] = ONBOARDING_SCOPE
-            refresh_claims = {"access_scope": ONBOARDING_SCOPE}
-
         access_token = create_access_token(
             identity=str(user.id),
             additional_claims=access_claims,
         )
         refresh_token = create_refresh_token(
             identity=str(user.id),
-            additional_claims=refresh_claims,
         )
 
         record_audit(
@@ -512,9 +509,9 @@ def google_auth():
         response = jsonify({
             "success": True,
             "message": (
-                "Mentor sign-up received. Complete your profile; an admin will review "
-                "your account and you can use MentorLink once it is approved."
-                if onboarding_only
+                "Mentor sign-up received. Complete your profile to access your mentor "
+                "dashboard; students will see your profile after admin approval."
+                if pending_mentor
                 else "Google authentication successful."
             ),
             "access_token": access_token,
@@ -523,7 +520,7 @@ def google_auth():
             "user": user.to_dict(),
             "is_new_user": is_new_user,
             "account_status": status,
-            "onboarding_only": onboarding_only,
+            "onboarding_only": False,
         })
         set_refresh_cookies(response, refresh_token)
         return response, 200
@@ -575,13 +572,9 @@ def refresh_access_token():
                 "message": "Account role is not permitted."
             }), 403
 
-        onboarding_refresh = (
-            status == "pending_approval"
-            and role == "mentor"
-            and refresh_scope == ONBOARDING_SCOPE
-        )
+        pending_mentor_refresh = status == "pending_approval" and role == "mentor"
 
-        if status != "active" and not onboarding_refresh:
+        if status != "active" and not pending_mentor_refresh:
             return jsonify({
                 "success": False,
                 "message": "Account is not active.",
@@ -589,7 +582,7 @@ def refresh_access_token():
             }), 403
 
         new_claims = {"role": role, "email": user.email}
-        if onboarding_refresh:
+        if pending_mentor_refresh and refresh_scope == ONBOARDING_SCOPE:
             new_claims["access_scope"] = ONBOARDING_SCOPE
 
         new_access_token = create_access_token(

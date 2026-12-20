@@ -56,25 +56,6 @@ describe('OnboardingPage', () => {
     expect(screen.queryByText(/Awaiting Admin Approval/i)).not.toBeInTheDocument();
   });
 
-  it('resumes an already-submitted mentor at Allot', async () => {
-    authState.user = {
-      id: 'u3',
-      name: 'Meera',
-      email: 'meera@example.com',
-      role: 'mentor',
-      createdAt: '',
-      accountStatus: 'pending_approval',
-    };
-    vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue({
-      current_role: 'Software Engineer',
-      company: 'Google',
-      skills: ['Python'],
-    } as Awaited<ReturnType<typeof mentorsApi.getMeProfile>>);
-    renderPage();
-
-    expect(await screen.findByText(/Profile Submitted — Waiting for Admin Approval/i)).toBeInTheDocument();
-  });
-
   it('saves the student profile and shows the completion step', async () => {
     const update = vi.spyOn(studentsApi, 'updateMeProfile').mockResolvedValue(
       {} as Awaited<ReturnType<typeof studentsApi.updateMeProfile>>,
@@ -207,6 +188,39 @@ describe('OnboardingPage', () => {
     expect(update.mock.calls[0][0].max_mentees).toBe(3);
     expect(update.mock.calls[0][0].skills).toContain('FastAPI');
     expect((update.mock.calls[0][0].availability as { slots: string[] }).slots).toContain('Mon 17:00');
+  });
+
+  it('starts a brand-new pending mentor at step 1 instead of jumping to approval screen', async () => {
+    authState.user = {
+      id: 'm-new',
+      name: 'New Mentor',
+      email: 'newmentor@gmail.com',
+      role: 'mentor',
+      account_status: 'pending_approval',
+      createdAt: '',
+    } as typeof authState.user;
+    vi.spyOn(mentorsApi, 'getMeProfile').mockResolvedValue(null);
+
+    renderPage();
+
+    expect(screen.getByRole('button', { name: 'Proceed' })).toBeInTheDocument();
+    expect(screen.queryByText(/Profile Submitted — Waiting for Admin Approval/i)).not.toBeInTheDocument();
+  });
+
+  it('never falls back to demo login when token is missing during onboarding', async () => {
+    const prevToken = authState.token;
+    authState.token = '';
+    const update = vi.spyOn(studentsApi, 'updateMeProfile');
+    const user = userEvent.setup();
+    renderPage();
+
+    await goToProfileStep(user);
+    await user.click(screen.getByRole('button', { name: 'Save Profile & Continue' }));
+
+    expect(await screen.findByText(/Your session expired/i)).toBeInTheDocument();
+    expect(authState.loginDemo).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    authState.token = prevToken;
   });
 });
 

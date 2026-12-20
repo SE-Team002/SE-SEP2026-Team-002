@@ -40,14 +40,12 @@ export default function CompletionStep({
       <div>
         <h3 className="text-xl font-semibold hazy-title">
           {role === 'mentor'
-            ? awaitingApproval
-              ? 'Profile Submitted — Waiting for Admin Approval'
-              : 'Mentor Schedule & Capacity Saved'
+            ? 'Mentor Schedule & Capacity Saved'
             : 'Student Profile Ready'}
         </h3>
         <p className="text-xs hazy-subtitle mt-1">
           {role === 'mentor' && awaitingApproval
-            ? 'Your profile is saved. An admin will review your mentor account. You’ll be able to sign in and use the mentor dashboard once your account is approved.'
+            ? 'Your profile is saved and you can access your mentor dashboard now. Your profile will appear in Student Discover once an admin approves your account.'
             : role === 'mentor'
             ? mentorVerified
               ? 'Students can now discover your profile and send requests for these times.'
@@ -113,7 +111,7 @@ export default function CompletionStep({
             onClick={onEditMentorProfile}
             className="btn-secondary flex-1 py-2.5 text-xs font-bold cursor-pointer"
           >
-            {awaitingApproval ? 'Edit Profile' : 'Edit in Mentor Profile'}
+            Edit in Mentor Profile
           </button>
         )}
         <button
@@ -121,7 +119,7 @@ export default function CompletionStep({
           onClick={handleCompleteAndGoDashboard}
           className="btn-primary flex-1 py-2.5 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
         >
-          <span>{awaitingApproval ? 'Done (Sign out)' : 'Go to Dashboard'}</span>
+          <span>Go to Dashboard</span>
           <ArrowRight size={14} />
         </button>
       </div>

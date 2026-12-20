@@ -11,13 +11,12 @@ export function profilePath(role?: string): string {
   return '/dashboard/student/profile';
 }
 
-/** A mentor who signed up and waits for admin approval may only fill in onboarding. */
+/** A mentor who signed up and waits for admin approval (hidden from Student Discover until approved). */
 export function isAwaitingApproval(user: { role?: string; accountStatus?: string } | null | undefined): boolean {
   return user?.role === 'mentor' && user?.accountStatus === 'pending_approval';
 }
 
 /** Where to send someone right after they sign in with Google. */
 export function afterGoogleSignIn(session: { isNewUser: boolean; user: { role: string; accountStatus?: string } }): string {
-  if (isAwaitingApproval(session.user)) return '/onboarding';
   return session.isNewUser && session.user.role !== 'admin' ? '/onboarding' : portalHome(session.user.role);
 }

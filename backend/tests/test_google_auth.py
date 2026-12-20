@@ -86,10 +86,11 @@ def test_google_mentor_signup_waits_for_admin_approval(google_app, client, monke
     )
     body = response.get_json()
 
-    # The mentor gets an onboarding-only session so they can fill in their profile.
+    # The mentor can complete onboarding and access their mentor dashboard
+    # while remaining pending_approval (hidden from Student Discover until approved).
     assert response.status_code == 200, body
     assert body["account_status"] == "pending_approval"
-    assert body["onboarding_only"] is True
+    assert body["onboarding_only"] is False
     assert body["is_new_user"] is True
     assert calls == ["alumni.mentor@gmail.com"]
     with google_app.app_context():
@@ -106,23 +107,22 @@ def test_google_mentor_signup_waits_for_admin_approval(google_app, client, monke
     assert saved.status_code in (200, 201), saved.get_json()
     assert client.get("/api/v1/mentors/me/profile", headers=headers).status_code == 200
 
-    # Nothing else is open until an admin approves the account.
+    # Mentor dashboard endpoints are accessible after profile creation.
     for path in ["/api/v1/mentors/me/mentees", "/api/v1/notifications", "/api/v1/mentors/me/allotments"]:
-        blocked = client.get(path, headers=headers)
-        assert blocked.status_code == 403, path
-        assert blocked.get_json()["account_status"] == "pending_approval"
+        allowed = client.get(path, headers=headers)
+        assert allowed.status_code == 200, (path, allowed.get_json())
 
-    # The refresh cookie keeps the onboarding scope, so a reload stays limited.
+    # Refresh cookie continues to work for pending mentors.
     refreshed = client.post("/api/auth/refresh")
     assert refreshed.status_code == 200, refreshed.get_json()
     again_headers = {"Authorization": f"Bearer {refreshed.get_json()['access_token']}"}
     assert client.get("/api/auth/me", headers=again_headers).status_code == 200
-    assert client.get("/api/v1/mentors/me/mentees", headers=again_headers).status_code == 403
+    assert client.get("/api/v1/mentors/me/mentees", headers=again_headers).status_code == 200
 
-    # Signing in again before approval returns the same limited session.
+    # Signing in again before approval returns an active dashboard session with pending status.
     again = client.post("/api/auth/google", json={"id_token": "valid-google-token"})
     assert again.status_code == 200
-    assert again.get_json()["onboarding_only"] is True
+    assert again.get_json()["onboarding_only"] is False
     assert again.get_json()["is_new_user"] is False
 
 

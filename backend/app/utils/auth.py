@@ -61,14 +61,24 @@ def roles_required(*roles, allowed_statuses=None):
             role = enum_value(user.role)
             account_status = enum_value(user.account_status)
 
-            if account_status not in statuses:
+            mentor_pending_allowed = (
+                role == "mentor"
+                and account_status == "pending_approval"
+                and (allowed_statuses is None or "pending_approval" in statuses)
+            )
+
+            if account_status not in statuses and not mentor_pending_allowed:
                 return error(
                     "Account is not active.",
                     403,
                     account_status=account_status,
                 )
 
-            if account_status != "active" and get_jwt().get("access_scope") != ONBOARDING_SCOPE:
+            if (
+                account_status != "active"
+                and not mentor_pending_allowed
+                and get_jwt().get("access_scope") != ONBOARDING_SCOPE
+            ):
                 return error(
                     "This token only allows onboarding.",
                     403,

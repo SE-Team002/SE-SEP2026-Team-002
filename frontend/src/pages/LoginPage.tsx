@@ -13,7 +13,6 @@ import { mentorsApi } from '@/api/mentors';
 
 /** Students and mentors who have not set up a profile yet go to onboarding first. */
 async function homeAfterSignIn(user: { role: string; accountStatus?: string }): Promise<string> {
-  if (user.role === 'mentor' && user.accountStatus === 'pending_approval') return '/onboarding';
   try {
     if (user.role === 'student' && !(await studentsApi.getMeProfile())) return '/onboarding';
     if (user.role === 'mentor' && !(await mentorsApi.getMeProfile())) return '/onboarding';

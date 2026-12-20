@@ -57,17 +57,16 @@ function splitGoalAndNeeds(text: string): { goal: string; needs: string[] | null
 }
 
 export default function OnboardingPage() {
-  const { user, token, loginDemo, logout, setUser } = useAuth();
+  const { user, token, setUser } = useAuth();
   const awaitingApproval = isAwaitingApproval(user);
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const [authError, setAuthError] = useState('');
 
-  // Every new signup starts at Status, including pending mentors. The Allot
-  // step is only shown later for mentors whose onboarding is already submitted.
+  // Every new signup starts at Status, including pending mentors.
   const [step, setStep] = useState<OnboardingStep>('verify');
-  const [role] = useState<Role>(user?.role === 'mentor' ? 'mentor' : 'student');
+  const role: Role = user?.role === 'mentor' ? 'mentor' : 'student';
   const stepFocusRef = useRef<HTMLDivElement | null>(null);
   const previousStepRef = useRef<OnboardingStep>(step);
 
@@ -76,6 +75,12 @@ export default function OnboardingPage() {
     email: user?.email || 'Google account not connected',
   };
   const [fullName, setFullName] = useState(user?.name || '');
+
+  useEffect(() => {
+    if (user?.name && !fullName) {
+      setFullName(user.name);
+    }
+  }, [user?.name, fullName]);
 
   const [studentLevel, setStudentLevel] = useState<StudentLevel>('Degree');
 
@@ -145,12 +150,6 @@ export default function OnboardingPage() {
             setMentorTimeSlots(parsed.timeSlots);
             setMentorSlots(parsed.slots);
           }
-          // If a mentor had already submitted onboarding in an earlier session,
-          // resume at the Allot screen. A new Google signup starts at Status even
-          // when the account is pending approval.
-          if (profile.current_role && profile.company && Array.isArray(profile.skills) && profile.skills.length > 0) {
-            setStep('allotment');
-          }
         })
         .catch(() => {});
     } else if (user.role === 'student') {
@@ -172,7 +171,7 @@ export default function OnboardingPage() {
         })
         .catch(() => {});
     }
-  }, [token, user, awaitingApproval]);
+  }, [token, user]);
 
   function handleStudentDegreeChange(nextDegree: string) {
     const nextConfig = getDegreeDomainConfig(nextDegree);
@@ -258,11 +257,12 @@ export default function OnboardingPage() {
   }
 
   async function persistAndComplete() {
+    if (!token || !user) {
+      setProfileError('Your session expired. Please sign in again to save your profile.');
+      return;
+    }
     setSavingProfile(true);
     try {
-      if (!token || user?.role !== role) {
-        await loginDemo(role);
-      }
       await saveProfile();
       setStep('allotment');
     } catch (err: unknown) {
@@ -346,18 +346,11 @@ export default function OnboardingPage() {
   async function handleCompleteAndGoDashboard() {
     setAuthError('');
     try {
-      if (awaitingApproval) {
-        // Nothing else opens until an admin approves the account.
-        await logout();
-        return;
-      }
       if (user && token) {
         navigate(portalHome(user.role));
         return;
       }
-      await loginDemo(role);
-      await saveProfile();
-      navigate(portalHome(role));
+      navigate('/login');
     } catch (err) {
       const authError = err as { response?: { data?: { message?: string } }; message?: string };
       setAuthError(authError.response?.data?.message || authError.message || 'Sign in failed.');
@@ -613,13 +606,7 @@ export default function OnboardingPage() {
               authError={authError}
               mentorVerified={mentorVerified}
               awaitingApproval={awaitingApproval}
-              onEditMentorProfile={() => {
-                if (awaitingApproval) {
-                  setStep('profile');
-                  return;
-                }
-                navigate('/dashboard/mentor/profile');
-              }}
+              onEditMentorProfile={() => navigate('/dashboard/mentor/profile')}
               handleCompleteAndGoDashboard={handleCompleteAndGoDashboard}
             />
           )}
